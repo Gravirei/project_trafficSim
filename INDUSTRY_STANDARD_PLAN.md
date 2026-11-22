@@ -4,6 +4,11 @@
 > **Stack:** Node.js/Express + Next.js + PostgreSQL + Socket.IO + TypeScript  
 > **Goal:** Reshape the codebase to production-grade, maintainable, secure, and team-scalable standards.
 
+> **Historical document:** This is a snapshot of an earlier refactor plan; its
+> audit, statuses, and unchecked tasks are not a current project report. For
+> the current architecture and assignment evidence, see
+> [the ordered documentation](docs/README.md).
+
 ---
 
 ## 1. Codebase Audit — Current State (post-`fa00726`)
@@ -38,7 +43,7 @@ After the `refactor: make codebase industry standard` commit, the foundational p
 | No `console.log` left in `src/`                                                                                                | grep clean                                                   | Done   |
 | Only `bcryptjs` (no `bcrypt` confusion)                                                                                        | `backend/package.json`                                       | Done   |
 | No hardcoded `secret_key_for_dev_only` in src                                                                                  | grep clean                                                   | Done   |
-| No `Design.html` orphan at root                                                                                                | moved to `docs/legacy-canvas-demo.html`                      | Done   |
+| No `Design.html` orphan at root                                                                                                | moved to `docs/reference/legacy-canvas-demo.html`            | Done   |
 
 ### 1.2 Remaining gaps (15% — polish, not structural)
 
@@ -133,7 +138,7 @@ project_trafficSim/
 - [ ] `initDb.ts` records applied migrations and runs only the missing ones
 - [ ] `migrate.ts` becomes the single CLI for forward migrations
 - [ ] Keep `database/seed.sql` as bootstrap but generated password via env (`ADMIN_PASSWORD`) instead of hardcoded hash
-- [ ] Document the migration workflow in `docs/database.md`
+- [ ] Document the migration workflow in `docs/reference/database_migrations.md`
 
 **Verification:** Drop & recreate DB → `npm run db:migrate` reproduces the full schema; re-running is a no-op.
 

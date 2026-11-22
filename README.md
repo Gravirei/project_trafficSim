@@ -1,58 +1,57 @@
 # Traffic Simulation System
 
-![CI](https://github.com/anomalyco/opencode/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/Gravirei/project_trafficSim/actions/workflows/ci.yml/badge.svg)
 ![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-A real-time traffic control center simulation built as a 3rd year project. Models intersections using finite state machines and queue theory, with a live dashboard, adaptive AI mode, and role-based access control with user safety first.
+A web-based traffic-intersection simulation and operator console. The browser models junction phases, vehicles, and queues; a PostgreSQL-backed API stores supported configuration and audit events. It is a simulation, not a connection to real traffic infrastructure.
 
 ## Features
 
-- **Real-time simulation** — traffic signals cycle through states (FSM) with vehicle queue modeling per intersection
-- **Two control modes** — Manual (operator-set timings) and Adaptive AI (auto-adjusts based on queue lengths)
-- **Live dashboard** — WebSocket-powered updates for signal states, queue lengths, and throughput
-- **Analytics & History** — charts for vehicle throughput, wait times, and historical simulation runs
-- **JWT Auth + RBAC** — Admin operators can control the simulation; Viewers get read-only access
+- **Browser-based junction simulation** — signal phases, vehicle movement, queues, pedestrian calls, and emergency handling
+- **Five junction layouts** — cross, round, Y, T, and penta, with a map and a control desk for each
+- **Operator controls** — fixed, actuated, and manual modes with selected commands forwarded to the audit API
+- **JWT authentication and roles** — email/password login with `ADMIN` and `VIEWER` route permissions
+- **Backend audit and telemetry** — REST API compares phase-level client snapshots and stores supported events
+- **Demo dashboard metrics** — fleet, alert, and uptime figures are static presentation data, not live measurements
 
 ## Tech Stack
 
-| Layer    | Tech                                                         |
-| -------- | ------------------------------------------------------------ |
-| Frontend | Next.js 16, React 19, TypeScript, Chart.js, Socket.IO client |
-| Backend  | Node.js, Express 5, TypeScript, Socket.IO                    |
-| Database | PostgreSQL                                                   |
-| Auth     | JWT (jsonwebtoken) + bcryptjs                                |
-| Dev DB   | Docker + pgAdmin                                             |
+| Layer    | Tech                                               |
+| -------- | -------------------------------------------------- |
+| Frontend | Next.js 16, React 19, TypeScript, Socket.IO client |
+| Backend  | Node.js, Express 5, TypeScript, Socket.IO          |
+| Database | PostgreSQL                                         |
+| Auth     | JWT (jsonwebtoken) + bcryptjs                      |
+| Dev DB   | Docker + pgAdmin                                   |
 
-## Project Structure (Industry Standard)
+## Project Structure
 
 ```
 project_trafficSim/
-├── docker-compose.yml        # full stack (postgres + backend + frontend + pgadmin)
-├── Dockerfile.backend / frontend
-├── .github/workflows/ci.yml  # lint + typecheck + test + docker smoke
+├── docker-compose.yml       # postgres + backend + frontend; optional pgAdmin profile
+├── .github/workflows/ci.yml # lint + typecheck + test + Docker build
 ├── backend/
 │   ├── src/
-│   │   ├── config/    # env.ts (zod), db.ts, logger.ts (pino), initDb.ts
-│   │   ├── lib/       # errors.ts (AppError, asyncHandler)
-│   │   ├── middleware/ # auth, validate (zod), rateLimit, requestId, errorHandler
-│   │   ├── engine/    # simulationEngine, signalFSM, queueModel (pure domain)
-│   │   ├── routes/    # auth, signals, simulation, history, analytics
-│   │   ├── models/    # pg queries
-│   │   └── websocket/ # Socket.IO + JWT auth
-│   ├── database/      # schema.sql, seed.sql, migrate.ts
+│   │   ├── config/     # environment, database, migrations, logging, OpenAPI
+│   │   ├── engine/     # simulation and audit engines
+│   │   ├── routes/     # auth, junctions, commands, telemetry + legacy routes
+│   │   ├── models/     # PostgreSQL queries
+│   │   └── websocket/  # Socket.IO + JWT auth
+│   ├── database/migrations/ # versioned PostgreSQL migrations
 │   └── Dockerfile
 ├── frontend/
 │   ├── src/
-│   │   ├── app/       # Next.js App Router (dashboard, config, login, history, analytics)
-│   │   ├── components/ # ui/ErrorBoundary, dashboard, layout
-│   │   ├── lib/       # api.ts, socket.ts, env.ts
-│   │   └── context/   # AuthContext
-│   └── Dockerfile (standalone)
-└── docs/              # archived plans + legacy demo
+│   │   ├── app/        # dashboard, desk, login, and map routes
+│   │   ├── components/ # auth, layout, and shared UI
+│   │   └── lib/        # API client, auth session, and simulation modules
+│   └── Dockerfile
+└── docs/              # numbered assignment report + reference/archive material
 ```
 
-See `INDUSTRY_STANDARD_PLAN.md` for the full transformation audit and phased plan.
+See [Assignment documentation](docs/README.md) for requirements, the selected
+process model, prototype, design, testing, and submission evidence. The
+root-level `INDUSTRY_STANDARD_PLAN.md` is a historical refactor plan.
 
 ## Getting Started
 
@@ -100,9 +99,8 @@ npm run db:up          # cross-platform: docker compose -f postgres-setup/docker
 # Configure backend/.env from backend/.env.example and set JWT_SECRET and
 # ADMIN_PASSWORD before the first migration.
 
-# 2. Backend — cross-platform DB setup (no `psql` CLI needed)
-npm run db:setup --workspace=backend   # runs node scripts/db-setup.mjs via pg (Windows/macOS/Linux)
-# or: npm run db:migrate --workspace=backend
+# 2. Apply versioned migrations (also run automatically when the backend starts)
+npm run db:migrate --workspace=backend
 
 # 3. Run backend + frontend together (cross-platform)
 npm run dev            # → node scripts/dev.mjs (Windows-safe, no PowerShell && issue)
@@ -122,7 +120,7 @@ npm run dev --workspace=frontend  # http://localhost:3000
 
 - Use **PowerShell** or **CMD** — `npm run dev` now uses `node scripts/dev.mjs` so `&&` and `PGPASSWORD=...` are not required.
 - If `docker` not found, install **Docker Desktop** and enable WSL2 backend.
-- `psql` is **not required** — `scripts/db-setup.mjs` uses Node `pg` driver.
+- `psql` is **not required** — the backend migration runner uses the Node `pg` driver.
 - Line endings are normalized to `LF` via `.gitattributes:1` — no CRLF issues on clone.
 - If `npm ci` fails on native deps, run `npm install` or `npm rebuild`.
 
@@ -142,7 +140,7 @@ npm run dev --workspace=frontend  # http://localhost:3000
 npm run lint              # eslint across workspaces
 npm run typecheck         # tsc --noEmit
 npm run build             # build both apps
-npm run test              # jest --forceExit (backend, 34 tests)
+npm run test              # backend Jest + frontend Vitest suites
 npm run format            # prettier write
 npm run db:up             # docker compose postgres up -d
 npm run db:down           # docker compose postgres down
@@ -153,56 +151,46 @@ npm run dev:docker:down   # docker compose down
 
 ## Environment Variables
 
-| Var                               | Required  | Default                     | Description                       |
-| --------------------------------- | --------- | --------------------------- | --------------------------------- |
-| `JWT_SECRET`                      | ✅        | —                           | Set a random secret of at least 32 characters |
-| `ADMIN_PASSWORD`                  | ✅ (first migration) | —                | Unique initial admin password; set before first migration |
-| `CORS_ORIGIN`                     | —         | `http://localhost:3000`     | Comma-separated allowlist         |
-| `DB_HOST/PORT/USER/PASSWORD/NAME` | —         | `localhost:5432/admin/mydb` | Postgres                          |
-| `NEXT_PUBLIC_API_URL`             | —         | `http://localhost:3001`     | Frontend API base                 |
+| Var                               | Required             | Default                     | Description                                               |
+| --------------------------------- | -------------------- | --------------------------- | --------------------------------------------------------- |
+| `JWT_SECRET`                      | ✅                   | —                           | Set a random secret of at least 32 characters             |
+| `ADMIN_PASSWORD`                  | ✅ (first migration) | —                           | Unique initial admin password; set before first migration |
+| `CORS_ORIGIN`                     | —                    | `http://localhost:3000`     | Comma-separated allowlist                                 |
+| `DB_HOST/PORT/USER/PASSWORD/NAME` | —                    | `localhost:5432/admin/mydb` | Postgres                                                  |
+| `NEXT_PUBLIC_API_URL`             | —                    | `http://localhost:3001`     | Frontend API base                                         |
 
 See `backend/.env.example` and `frontend/.env.example`.
 
 ## Initial Admin Account
 
-| Username | Email                     | Password |
-| -------- | ------------------------- | -------- |
+| Username | Email                     | Password                                                                       |
+| -------- | ------------------------- | ------------------------------------------------------------------------------ |
 | `admin`  | `admin_auth@gravirei.com` | Set `ADMIN_PASSWORD` in the backend environment before starting the migrations |
 
-The migrations hash this value and never store it in the seed SQL. For an existing
-installation, set `ADMIN_PASSWORD` before the next startup so migration V007 can
-replace the seeded admin password once.
+The migration runner hashes this value when it applies a seed migration. V007
+updates an existing installation only if that migration is still pending; once
+V007 has been recorded, changing `ADMIN_PASSWORD` does not rotate the account.
 
 ## API Overview
 
-| Endpoint                 | Method | Auth | Admin Only |
-| ------------------------ | ------ | ---- | ---------- |
-| `/api/docs`              | GET    | ❌   | ❌         |
-| `/api/openapi.json`      | GET    | ❌   | ❌         |
-| `/api/auth/login`        | POST   | ❌   | ❌         |
-| `/api/auth/me`           | GET    | ✅   | ❌         |
-| `/api/auth/register`     | POST   | ✅   | ✅         |
-| `/api/simulation/status` | GET    | ✅   | ❌         |
-| `/api/simulation/start`  | POST   | ✅   | ✅         |
-| `/api/simulation/stop`   | POST   | ✅   | ✅         |
-| `/api/simulation/mode`   | POST   | ✅   | ✅         |
-| `/api/signals`           | GET    | ✅   | ❌         |
-| `/api/signals`           | POST   | ✅   | ✅         |
-| `/api/analytics/summary` | GET    | ✅   | ❌         |
-| `/api/history`           | GET    | ✅   | ❌         |
-| WebSocket `tick-update`  | —      | ✅   | ❌         |
+The current frontend primarily uses the authenticated junction, command, and
+telemetry APIs. The backend also retains older signal, simulation, history,
+and analytics routes for compatibility. See the
+[backend integration reference](docs/reference/backend_integration.md) for the
+current route surface and boundaries.
 
-- `GET /api/docs` — Swagger UI (interactive API documentation)
-- `GET /api/openapi.json` — OpenAPI 3.0 spec (raw JSON)
+- `GET /api/docs` — Swagger UI
+- `GET /api/openapi.json` — generated OpenAPI 3.0 document
 
 ## Running Tests
 
 ```bash
-cd backend
 npm test
 ```
 
-Tests cover the simulation FSM, queue model, and API route protection.
+This runs the configured backend and frontend test suites. See
+[the testing report](docs/05_testing.md) for current evidence and coverage
+limitations.
 
 ## License
 
