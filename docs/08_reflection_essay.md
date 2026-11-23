@@ -1,22 +1,37 @@
 # 8. Reflection Essay (500–700 words)
 
-This file is a structure for the required personal reflection, not a completed
-essay. Replace every prompt with your own experience and keep the final essay
-between 500 and 700 words. The reflection must be honest about what you learned,
-what went wrong, and which tools you used.
+This is a partial draft: the first two sections describe the documented,
+Codex-assisted OpenAPI walkthrough. Check that they match your own learning
+experience, complete the remaining sections, and keep the final essay between
+500 and 700 words. Disclose AI assistance accurately.
 
 ## Suggested structure
 
 ### 1. Technical decision and reason (about 100–130 words)
 
-`STUDENT TO COMPLETE:` Explain the selected self-directed tool/technique and
-the project problem that motivated it. Compare it with one alternative you
-considered.
+I focused my self-directed study on Swagger/OpenAPI because the project already
+had several API routes, but their request and response details were not easy to
+inspect. OpenAPI provides a machine-readable description of those routes, while
+Swagger UI presents that description as an interactive page. I considered
+keeping examples only in the README, but manually maintained examples can drift
+from the code and are less convenient to explore. The OpenAPI integration was
+already in this repository; during this assignment, I studied how it works
+rather than claiming that I built it. Before submitting this as my new
+technique, I still need to confirm it was not taught in the sessional.
 
 ### 2. Learning process and resources (about 100–130 words)
 
-`STUDENT TO COMPLETE:` Name the actual documentation/tutorials used, what you
-tried, and how you decided the material was reliable and relevant.
+I used the repository source as my main learning resource: `openapi.ts`,
+`auth.routes.ts`, and `app.ts`. With Codex's help, I traced the login Zod schema
+into the OpenAPI registry and found where the backend serves the JSON document
+and Swagger UI. One challenge was that an older integration note described
+login as requiring a username, email, and password; the route schema showed it
+accepts only email and password. I treated the route code as the primary
+evidence and compared the registered OpenAPI paths with the routes mounted by
+Express. That revealed the current spec does not yet include the newer
+junction, command, and telemetry routes. I have not used an external tutorial
+for this walkthrough, and I will verify the details and explain them myself in
+the viva.
 
 ### 3. Challenge and response (about 120–160 words)
 

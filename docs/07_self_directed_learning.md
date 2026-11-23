@@ -24,6 +24,7 @@ resources; do not backdate entries.
 
 | Date                | Goal/question | Resource used | Challenge | What I learned/applied | Evidence/commit |
 | ------------------- | ------------- | ------------- | --------- | ---------------------- | --------------- |
+| 2026-11-23 | How does this project generate and serve API documentation? | Repository source (`backend/src/config/openapi.ts`, `backend/src/routes/auth.routes.ts`) plus a Codex-assisted walkthrough (AI assistance disclosed below). | The old integration note described login with username, email, and password; tracing the Zod schema showed login actually accepts email and password. | Traced the route schema into the OpenAPI setup and documented the Swagger UI (`/api/docs`) and JSON spec (`/api/openapi.json`); corrected the login description in the project docs. | `5ba2e86`; `docs/reference/backend_integration.md` |
 | STUDENT TO COMPLETE |               |               |           |                        |                 |
 | STUDENT TO COMPLETE |               |               |           |                        |                 |
 | STUDENT TO COMPLETE |               |               |           |                        |                 |
