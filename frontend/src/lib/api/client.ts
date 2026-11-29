@@ -4,8 +4,14 @@
  * through every call site. The base URL comes from NEXT_PUBLIC_API_URL.
  */
 import type {
+  AnalyticsBucket,
+  AnalyticsWindow,
+  ApiAnalyticsPoint,
+  ApiAnalyticsSummary,
   ApiCommandResult,
   ApiEvent,
+  ApiHistoryQuery,
+  ApiHistoryResponse,
   ApiJunction,
   ApiLoginResponse,
   ApiSnapshot,
@@ -38,6 +44,13 @@ export interface ApiClient {
   getEvents(id: string, sinceMs?: number, limit?: number): Promise<ApiEvent[]>;
   getSpark(id: string, windowSec?: number): Promise<ApiSparkPoint[]>;
   getDrifts(id: string): Promise<unknown[]>;
+  getAnalyticsSummary(window?: AnalyticsWindow, junctionId?: string): Promise<ApiAnalyticsSummary>;
+  getAnalyticsSeries(
+    window?: AnalyticsWindow,
+    bucket?: AnalyticsBucket,
+    junctionId?: string,
+  ): Promise<ApiAnalyticsPoint[]>;
+  getHistory(query?: ApiHistoryQuery): Promise<ApiHistoryResponse>;
   command(id: string, kind: string, body?: unknown): Promise<ApiCommandResult>;
   pushSnapshot(snapshot: ApiSnapshot): Promise<ApiCommandResult>;
 }
@@ -47,6 +60,39 @@ function makeHeaders(token: string | null, hasBody: boolean): Record<string, str
   if (hasBody) h['Content-Type'] = 'application/json';
   if (token) h['Authorization'] = `Bearer ${token}`;
   return h;
+}
+
+/**
+ * Build an encoded query string from an explicit allowlist. The JWT travels
+ * only in the Authorization header — never in a URL (where it could end up in
+ * browser history, server logs, or Referer headers). Bad values are dropped
+ * client-side as defence in depth; the server validates them again.
+ */
+const SAFE_JUNCTION_ID = /^[a-z0-9_-]{1,32}$/;
+const SAFE_WINDOWS = ['15m', '1h', '24h', '7d'];
+const SAFE_BUCKETS = ['1', '5', '15', '60'];
+
+function safeQuery(params: Record<string, string | number | undefined>): string {
+  const p = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined) continue;
+    if (key === 'junction_id') {
+      if (typeof value !== 'string' || !SAFE_JUNCTION_ID.test(value)) continue;
+    } else if (key === 'window') {
+      if (!SAFE_WINDOWS.includes(String(value))) continue;
+    } else if (key === 'bucket') {
+      if (!SAFE_BUCKETS.includes(String(value))) continue;
+    } else if (key === 'limit' || key === 'page') {
+      if (!Number.isInteger(value) || Number(value) < 1) continue;
+      if (key === 'limit' && Number(value) > 500) continue;
+      if (key === 'page' && Number(value) > 200) continue;
+    } else if (key === 'from' || key === 'to') {
+      if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) continue;
+    }
+    p.set(key, String(value));
+  }
+  const encoded = p.toString();
+  return encoded ? `?${encoded}` : '';
 }
 
 export function createApi(opts: ApiClientOptions): ApiClient {
@@ -109,6 +155,31 @@ export function createApi(opts: ApiClientOptions): ApiClient {
       const res = await call<{ data: unknown[] }>('GET', `/api/telemetry/junction/${id}/drifts`);
       return res.data;
     },
+    getAnalyticsSummary: async (window = '1h', junctionId) => {
+      const res = await call<{ data: ApiAnalyticsSummary }>(
+        'GET',
+        `/api/analytics/summary${safeQuery({ window, junction_id: junctionId })}`,
+      );
+      return res.data;
+    },
+    getAnalyticsSeries: async (window = '1h', bucket = '15', junctionId) => {
+      const res = await call<{ data: ApiAnalyticsPoint[] }>(
+        'GET',
+        `/api/analytics/series${safeQuery({ window, bucket, junction_id: junctionId })}`,
+      );
+      return res.data;
+    },
+    getHistory: (query = {}) =>
+      call<ApiHistoryResponse>(
+        'GET',
+        `/api/history${safeQuery({
+          junction_id: query.junctionId,
+          limit: query.limit,
+          page: query.page,
+          from: query.from,
+          to: query.to,
+        })}`,
+      ),
     command: (id, kind, body) =>
       call<ApiCommandResult>('POST', `/api/commands/${id}/${kind}`, body ?? {}),
     pushSnapshot: (snapshot) =>

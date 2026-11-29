@@ -2,7 +2,6 @@ import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 import { AppError } from '../lib/errors';
 import { logger } from '../config/logger';
-import { env } from '../config/env';
 
 export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction): void {
   const requestId = req.requestId;
@@ -28,12 +27,10 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
     return;
   }
 
+  // Full details stay in server logs. Never return err.message/stack to the
+  // client — even in development — because DB/JWT internals can leak there.
   logger.error({ err, requestId, stack: err.stack }, 'Unhandled error');
-  res.status(500).json({
-    error: 'Internal server error',
-    message: env.NODE_ENV === 'development' ? err.message : undefined,
-    requestId,
-  });
+  res.status(500).json({ error: 'Internal server error', requestId });
 }
 
 export function notFoundHandler(_req: Request, res: Response): void {

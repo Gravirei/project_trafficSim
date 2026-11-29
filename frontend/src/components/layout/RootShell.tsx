@@ -15,7 +15,12 @@ export function RootShell({ children }: { children: ReactNode }) {
       document.body.dataset.view = 'control';
     } else if (pathname.startsWith('/map')) {
       document.body.dataset.view = 'map';
-    } else if (pathname.startsWith('/dashboard')) {
+    } else if (
+      pathname.startsWith('/dashboard') ||
+      pathname.startsWith('/analytics') ||
+      pathname.startsWith('/history')
+    ) {
+      // The analytics/history screens share the dashboard's shell styling.
       document.body.dataset.view = 'dashboard';
     } else {
       document.body.dataset.view = 'landing';

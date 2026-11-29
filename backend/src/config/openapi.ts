@@ -21,6 +21,10 @@ import {
   thresholdSchema,
 } from '../routes/simulation.routes';
 import { historyQuerySchema } from '../routes/history.routes';
+import {
+  analyticsSummaryQuerySchema,
+  analyticsSeriesQuerySchema,
+} from '../routes/analytics.routes';
 
 const registry = new OpenAPIRegistry();
 
@@ -392,10 +396,27 @@ registry.registerPath({
 // ---------------------------------------------------------------------------
 // History
 // ---------------------------------------------------------------------------
+const metricsRowSchema = z.object({
+  id: z.number(),
+  junction_id: z.string(),
+  recorded_at: z.string(),
+  sim_t: z.number(),
+  phase: z.number(),
+  interval: z.string(),
+  queues: z.array(z.number()),
+  queue_max: z.number(),
+  queue_avg: z.number(),
+  wait_avg: z.number(),
+  wait_max: z.number(),
+  served: z.number(),
+  ped_active: z.boolean(),
+  preempt_active: z.boolean(),
+});
+
 registry.registerPath({
   method: 'get',
   path: '/api/history',
-  summary: 'Fetch historical queue data',
+  summary: 'Raw snapshot history for drill-down (last 7 days)',
   tags: ['History'],
   security: bearer,
   request: { query: historyQuerySchema },
@@ -405,38 +426,108 @@ registry.registerPath({
       content: {
         'application/json': {
           schema: z.object({
-            data: z.array(z.any()),
-            meta: z.object({ limit: z.number(), count: z.number() }),
+            data: z.array(metricsRowSchema),
+            meta: z.object({
+              limit: z.number(),
+              page: z.number(),
+              count: z.number(),
+              hasMore: z.boolean(),
+              junctionId: z.string().nullable(),
+              from: z.string(),
+              to: z.string(),
+            }),
           }),
         },
       },
     },
+    400: { description: 'Invalid query or time range', content: { 'application/json': { schema: ErrorResponse } } },
+    401: { description: 'Unauthenticated', content: { 'application/json': { schema: ErrorResponse } } },
   },
 });
 
 // ---------------------------------------------------------------------------
 // Analytics
 // ---------------------------------------------------------------------------
+const analyticsKpiSchema = z.object({
+  window: z.string(),
+  junctionId: z.string().nullable(),
+  avgWait: z.number(),
+  p95Queue: z.number(),
+  peakQueue: z.number(),
+  avgQueue: z.number(),
+  samples: z.number(),
+  served: z.number(),
+  pedCalls: z.number(),
+  preempts: z.number(),
+  byJunction: z.array(
+    z.object({
+      junctionId: z.string(),
+      samples: z.number(),
+      avgWait: z.number(),
+      p95Queue: z.number(),
+      peakQueue: z.number(),
+    }),
+  ),
+});
+
 registry.registerPath({
   method: 'get',
   path: '/api/analytics/summary',
-  summary: 'Aggregated system metrics',
+  summary: 'Aggregated signal performance KPIs for a fixed time window',
   tags: ['Analytics'],
   security: bearer,
+  request: { query: analyticsSummaryQuerySchema },
   responses: {
     200: {
-      description: 'System summary',
+      description: 'System summary plus per-junction breakdown',
       content: {
         'application/json': {
           schema: z.object({
-            systemAvgWait: z.number(),
-            peakQueueLength: z.number(),
-            avgUtilization: z.number(),
-            totalRecords: z.number(),
+            data: analyticsKpiSchema,
+            meta: z.object({ windowMinutes: z.number(), generatedAt: z.string() }),
           }),
         },
       },
     },
+    400: { description: 'Invalid query', content: { 'application/json': { schema: ErrorResponse } } },
+    401: { description: 'Unauthenticated', content: { 'application/json': { schema: ErrorResponse } } },
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/analytics/series',
+  summary: 'Time-bucketed trend points for charts',
+  tags: ['Analytics'],
+  security: bearer,
+  request: { query: analyticsSeriesQuerySchema },
+  responses: {
+    200: {
+      description: 'Trend points',
+      content: {
+        'application/json': {
+          schema: z.object({
+            data: z.array(
+              z.object({
+                t: z.string(),
+                avgWait: z.number(),
+                p95Queue: z.number(),
+                peakQueue: z.number(),
+                samples: z.number(),
+              }),
+            ),
+            meta: z.object({
+              window: z.string(),
+              bucketMinutes: z.number(),
+              junctionId: z.string().nullable(),
+              count: z.number(),
+            }),
+          }),
+        },
+      },
+    },
+    400: { description: 'Invalid query', content: { 'application/json': { schema: ErrorResponse } } },
+    401: { description: 'Unauthenticated', content: { 'application/json': { schema: ErrorResponse } } },
   },
 });
 

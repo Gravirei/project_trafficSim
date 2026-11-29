@@ -22,7 +22,13 @@ export interface ClientSnapshot {
   served: number;
   waitAvg: number;
   waitMax: number;
-  pushedAt: number; // wall-clock ms
+  pushedAt: number; // wall-clock ms (never used as a DB timestamp)
+  // Optional so older callers/tests keep compiling; the REST validator fills
+  // them with safe defaults before a snapshot is stored or audited.
+  resting?: boolean;
+  pedPending?: boolean;
+  pedActive?: boolean;
+  preempt?: { k: number; evId: string } | null;
 }
 
 interface DriftEntry {

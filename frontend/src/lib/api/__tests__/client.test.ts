@@ -58,6 +58,60 @@ describe('createApi', () => {
     await expect(api.me()).rejects.toBeInstanceOf(ApiError);
   });
 
+  it('getAnalyticsSummary puts the token only in the header, never in the URL', async () => {
+    let captured: { url: string; init: RequestInit } | null = null;
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      captured = { url, init };
+      return new Response(JSON.stringify({ data: { avgWait: 1 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+    const api = createApi({ baseUrl: 'http://x', getToken: () => 'secret-token', fetchImpl });
+    const data = await api.getAnalyticsSummary('24h', 'cross');
+    expect(data).toEqual({ avgWait: 1 });
+    expect(captured!.url).toBe('http://x/api/analytics/summary?window=24h&junction_id=cross');
+    expect(captured!.url).not.toContain('secret-token');
+    expect((captured!.init.headers as Record<string, string>).Authorization).toBe(
+      'Bearer secret-token',
+    );
+  });
+
+  it('getAnalyticsSeries uses only allowlisted window/bucket values', async () => {
+    let url = '';
+    const fetchImpl = (async (u: string) => {
+      url = u;
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+    const api = createApi({ baseUrl: 'http://x', getToken: () => null, fetchImpl });
+    await api.getAnalyticsSeries('1h', '15');
+    expect(url).toBe('http://x/api/analytics/series?window=1h&bucket=15');
+  });
+
+  it('getHistory URL-encodes ranges and drops unsafe values', async () => {
+    let url = '';
+    const fetchImpl = (async (u: string) => {
+      url = u;
+      return new Response(JSON.stringify({ data: [], meta: {} }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+    const api = createApi({ baseUrl: 'http://x', getToken: () => null, fetchImpl });
+    await api.getHistory({
+      junctionId: "cross' OR 1=1--",
+      limit: 10000,
+      page: 2,
+      from: 'not-a-date',
+    });
+    expect(url).toBe('http://x/api/history?page=2');
+    expect(url).not.toContain('OR');
+    expect(url).not.toContain('cross');
+  });
+
   it('command builds the right URL and sends body', async () => {
     let captured: { url: string; init: RequestInit } | null = null;
     const fetchImpl = (async (url: string, init: RequestInit) => {

@@ -59,12 +59,17 @@ the API requires a valid bearer JWT. Admin-only routes also require the
 | `GET /telemetry/junctions`, `GET /telemetry/junction/:id`                 | Authenticated | Read current audit-engine status.                                     |
 | `GET /telemetry/junction/:id/events`, `GET /telemetry/junction/:id/spark` | Authenticated | Read event rows or phase-derived history points.                      |
 | `GET /telemetry/junction/:id/drifts`                                      | Admin         | Read recent audit discrepancies.                                      |
+| `GET /analytics/summary`, `GET /analytics/series`                          | Authenticated | Rolling KPIs and time-bucketed trends from desk snapshots.            |
+| `GET /history`                                                            | Authenticated | Raw snapshot rows with bounded pagination and a 7-day range.          |
 | `GET /docs`, `GET /openapi.json`                                          | Public        | View Swagger UI or the generated OpenAPI document.                    |
 
-The older `/signals`, `/simulation`, `/history`, and `/analytics` routes remain
-in the backend for compatibility. The current frontend does not provide
-dedicated history or analytics screens, and dashboard summary figures are demo
-values.
+The older `/signals` and `/simulation` routes remain for compatibility.
+`/history` and `/analytics` are now first-class read-only surfaces: the desk's
+validated snapshots are stored in `metrics_snapshots` (migration V008), and the
+dashboard KPIs plus the `/analytics` and `/history` screens read from them.
+Both endpoints require a JWT, accept only allowlisted/parameterised inputs,
+and return simulation measurements only — never account data. Time ranges are
+capped at 7 days to match retention.
 
 ## Authentication and session behavior
 
@@ -83,6 +88,8 @@ one-time seeded-admin password behavior.
 ## Useful implementation locations
 
 - `frontend/src/lib/sim/sync.ts` — command forwarding and periodic snapshots.
+- `frontend/src/views/analytics/AnalyticsView.tsx`, `frontend/src/views/history/HistoryView.tsx` — KPI/dashboard and raw drill-down screens.
+- `backend/src/models/metrics.model.ts` — parameterised metric aggregation and raw reads.
 - `backend/src/engine/auditRunner.ts` and `junctionEngine.ts` — audit lifecycle
   and phase-level state.
 - `backend/src/routes/commands.routes.ts` — validated commands and snapshot

@@ -77,3 +77,73 @@ export interface ApiSparkPoint {
   t: number;
   v: number;
 }
+
+// ── Analytics + history (authenticated read-only) ─────────────────────────
+export type AnalyticsWindow = '15m' | '1h' | '24h' | '7d';
+export type AnalyticsBucket = '1' | '5' | '15' | '60';
+
+export interface ApiAnalyticsSummary {
+  window: AnalyticsWindow;
+  junctionId: string | null;
+  avgWait: number;
+  p95Queue: number;
+  peakQueue: number;
+  avgQueue: number;
+  samples: number;
+  served: number;
+  pedCalls: number;
+  preempts: number;
+  byJunction: Array<{
+    junctionId: string;
+    samples: number;
+    avgWait: number;
+    p95Queue: number;
+    peakQueue: number;
+  }>;
+}
+
+export interface ApiAnalyticsPoint {
+  t: string;
+  avgWait: number;
+  p95Queue: number;
+  peakQueue: number;
+  samples: number;
+}
+
+export interface ApiHistoryRow {
+  id: number;
+  junction_id: string;
+  recorded_at: string;
+  sim_t: number;
+  phase: number;
+  interval: string;
+  queues: number[];
+  queue_max: number;
+  queue_avg: number;
+  wait_avg: number;
+  wait_max: number;
+  served: number;
+  ped_active: boolean;
+  preempt_active: boolean;
+}
+
+export interface ApiHistoryResponse {
+  data: ApiHistoryRow[];
+  meta: {
+    limit: number;
+    page: number;
+    count: number;
+    hasMore: boolean;
+    junctionId: string | null;
+    from: string;
+    to: string;
+  };
+}
+
+export interface ApiHistoryQuery {
+  junctionId?: string;
+  limit?: number;
+  page?: number;
+  from?: string;
+  to?: string;
+}

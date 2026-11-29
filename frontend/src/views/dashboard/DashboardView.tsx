@@ -19,8 +19,11 @@ import {
   ChevronUp,
   ChevronLeft,
   ChevronRight,
+  ChartNoAxesCombined,
+  History as HistoryIcon,
 } from 'lucide-react';
 import { JUNCS, JUNCTION_IDS, fmtClock } from '@/lib/sim';
+import type { ApiAnalyticsPoint, ApiAnalyticsSummary } from '@/lib/api/types';
 import { useViewController } from '@/hooks/useViewController';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
@@ -99,10 +102,10 @@ const INITIAL_ALERTS: AlertItem[] = [
   },
 ];
 
-const UPTIME: number[] = [
-  99, 100, 100, 98, 100, 100, 100, 97, 100, 100, 99, 100, 100, 100, 96, 100, 100, 99, 100, 100, 100, 98, 100, 100,
-  100, 99, 100, 100, 95, 100,
-];
+function fmtMetric(value: number | undefined, digits = 1): string {
+  if (value === undefined || !Number.isFinite(value)) return '—';
+  return value.toFixed(digits);
+}
 
 function fmtAgo(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -116,7 +119,7 @@ function fmtAgo(sec: number): string {
 export function DashboardView() {
   const router = useRouter();
   const { showLanding, showMap } = useViewController();
-  const { user, logout } = useAuth();
+  const { user, logout, api } = useAuth();
 
   const [search, setSearch] = useState('');
   const [fleetFilter, setFleetFilter] = useState<'all' | 'issue'>('all');
@@ -125,8 +128,9 @@ export function DashboardView() {
   const [clockStr, setClockStr] = useState('07:00:00');
   const [fleetCollapsed, setFleetCollapsed] = useState(false);
   const [alertsCollapsed, setAlertsCollapsed] = useState(false);
+  const [metrics, setMetrics] = useState<ApiAnalyticsSummary | null>(null);
+  const [trend, setTrend] = useState<ApiAnalyticsPoint[]>([]);
 
-  const sparkRef = useRef<HTMLCanvasElement | null>(null);
   const mapCvRef = useRef<HTMLCanvasElement | null>(null);
 
   // Network map controller integration
@@ -155,28 +159,26 @@ export function DashboardView() {
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  // Draw 30-day uptime sparkline
+  // Network KPI feed — read-only. The JWT stays in the API client's header;
+  // no token is read, stored, or rendered by this view.
   useEffect(() => {
-    const cv = sparkRef.current;
-    if (!cv) return;
-    const ctx = cv.getContext('2d');
-    if (!ctx) return;
-
-    const w = cv.width;
-    const h = cv.height;
-    ctx.clearRect(0, 0, w, h);
-
-    const bw = w / UPTIME.length;
-    UPTIME.forEach((val, i) => {
-      const barH = ((val - 92) / 8) * (h - 4);
-      ctx.fillStyle = val < 98 ? '#e5484d' : '#f0a63c';
-      ctx.fillRect(i * bw + 1, h - Math.max(2, barH), bw - 2, Math.max(2, barH));
-    });
-
-    ctx.strokeStyle = '#26282e';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
-  }, []);
+    let cancelled = false;
+    Promise.all([api.getAnalyticsSummary('1h'), api.getAnalyticsSeries('1h', '5')])
+      .then(([summary, points]) => {
+        if (cancelled) return;
+        setMetrics(summary);
+        setTrend(points.slice(-48));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        // Never render a raw error body on an overview panel.
+        setMetrics(null);
+        setTrend([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
 
   const handleAck = useCallback((id: number) => {
     setAlerts((prev) => prev.map((a) => (a.id === id ? { ...a, ack: !a.ack } : a)));
@@ -195,7 +197,21 @@ export function DashboardView() {
   );
   const openAlerts = useMemo(() => alerts.filter((a) => !a.ack), [alerts]);
   const critOpenCount = useMemo(() => openAlerts.filter((a) => a.sev === 'critical').length, [openAlerts]);
-  const avgUptime = useMemo(() => (UPTIME.reduce((a, b) => a + b, 0) / UPTIME.length).toFixed(1), []);
+  // Real queue trend from the analytics API (no hardcoded uptime sample).
+  const sparkPoints = useMemo(() => {
+    if (trend.length === 0) return '';
+    const values = trend.map((p) => p.peakQueue);
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const span = Math.max(1, max - min);
+    const step = trend.length > 1 ? 230 / (trend.length - 1) : 0;
+    return trend
+      .map(
+        (p, i) =>
+          `${(i * step).toFixed(1)},${(40 - ((p.peakQueue - min) / span) * 36).toFixed(1)}`,
+      )
+      .join(' ');
+  }, [trend]);
 
   const filteredFleet = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -278,6 +294,24 @@ export function DashboardView() {
             <LucideMap size={14} strokeWidth={2} /> FULL MAP
           </button>
 
+          <button
+            className={s.tbBtn}
+            type="button"
+            onClick={() => router.push('/analytics')}
+            aria-label="Open analytics"
+          >
+            <ChartNoAxesCombined size={14} strokeWidth={2} /> ANALYTICS
+          </button>
+
+          <button
+            className={s.tbBtn}
+            type="button"
+            onClick={() => router.push('/history')}
+            aria-label="Open raw history"
+          >
+            <HistoryIcon size={14} strokeWidth={2} /> HISTORY
+          </button>
+
           <ThemeToggle />
 
           <span className={s.clock} role="timer" aria-label="Network ops clock">
@@ -338,30 +372,43 @@ export function DashboardView() {
                   </div>
                 </div>
                 <div className={s.sg}>
-                  <div className={s.k}>OPEN ALERTS</div>
-                  <div className={s.v}>{openAlerts.length}</div>
-                </div>
-                <div className={s.sg}>
-                  <div className={s.k}>DESKS OPEN</div>
-                  <div className={s.v}>{junctions.length}</div>
-                </div>
-                <div className={s.sg}>
-                  <div className={s.k}>MTTR (30D)</div>
+                  <div className={s.k}>AVG WAIT · 1H</div>
                   <div className={s.v}>
-                    38<b>min</b>
+                    {fmtMetric(metrics?.avgWait)}
+                    <b>s</b>
                   </div>
+                </div>
+                <div className={s.sg}>
+                  <div className={s.k}>P95 QUEUE · 1H</div>
+                  <div className={s.v}>{fmtMetric(metrics?.p95Queue, 0)}</div>
+                </div>
+                <div className={s.sg}>
+                  <div className={s.k}>SERVED · 1H</div>
+                  <div className={s.v}>{fmtMetric(metrics?.served, 0)}</div>
                 </div>
               </div>
 
-              <canvas
-                ref={sparkRef}
+              <svg
                 className={s.uptimeSpark}
-                width={230}
-                height={42}
-                aria-label="30-day uptime sparkline"
-              />
+                viewBox="0 0 230 42"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label="Peak queue over the last hour"
+              >
+                {sparkPoints ? (
+                  <polyline
+                    points={sparkPoints}
+                    fill="none"
+                    stroke="var(--amber)"
+                    strokeWidth="2"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ) : (
+                  <line x1="0" y1="41" x2="230" y2="41" stroke="var(--line)" strokeWidth="1" />
+                )}
+              </svg>
               <div className={s.sparkCap}>
-                UPTIME · LAST 30 DAYS · <span>{avgUptime}% AVG</span>
+                QUEUE PEAK · LAST 1H · <span>{fmtMetric(metrics?.avgWait)}s AVG WAIT</span>
               </div>
             </Block>
           </Panel>
@@ -373,7 +420,7 @@ export function DashboardView() {
             </PanelHeader>
             <Block>
               <div className={s.meta}>
-                PREEMPTIONS TODAY <b>3</b>
+                PREEMPTIONS · 1H <b>{fmtMetric(metrics?.preempts, 0)}</b>
                 <br />
                 ALARMS OPENED <b>{alerts.length}</b> · CLOSED{' '}
                 <b>{alerts.filter((a) => a.ack).length}</b>

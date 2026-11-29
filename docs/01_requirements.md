@@ -78,5 +78,6 @@ they exceed the assignment minimum of five functional modules.
 - The dashboard's fleet-health, alert, and uptime fields are demonstration data.
 - The browser is authoritative for vehicle motion; the server is an audit model
   for junction phases and selected commands.
-- Dedicated analytics/history screens are not present in the current frontend,
-  although backend endpoints exist.
+- `/analytics` and `/history` are authenticated read-only screens backed by
+  validated desk snapshots (`metrics_snapshots`). Fleet-health and alert
+  entries remain demonstration data.
