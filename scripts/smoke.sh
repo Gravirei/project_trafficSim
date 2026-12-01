@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # scripts/smoke.sh — end-to-end smoke for the GREENWAVE backend.
 # Run after `docker compose up -d postgres` and `npm run migrate`.
-#
 # Exits non-zero on the first failure. Intended for CI and pre-deploy.
 set -euo pipefail
 
