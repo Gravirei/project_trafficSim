@@ -1,11 +1,7 @@
 /**
- * View manager + hash router.
- * Verbatim port of traffic.html lines 612-633.
- *
- * Tracks:
- *  - current view: 'landing' | 'map' | 'control'
- *  - current junction id (when view === 'control')
- *  - hashLock so we don't double-fire on hashchange
+ * View manager + hash router. Verbatim port of traffic.html lines 612-633.
+ * Tracks current view ('landing' | 'map' | 'control'), current junction id
+ * when view === 'control', and hashLock to avoid double-firing on hashchange.
  */
 
 import { JUNCTION_IDS } from './constants';
