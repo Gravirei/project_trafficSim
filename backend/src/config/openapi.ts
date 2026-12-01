@@ -28,9 +28,7 @@ import {
 
 const registry = new OpenAPIRegistry();
 
-// ---------------------------------------------------------------------------
 // Security scheme (Bearer JWT)
-// ---------------------------------------------------------------------------
 registry.registerComponent('securitySchemes', 'bearerAuth', {
   type: 'http',
   scheme: 'bearer',
@@ -38,9 +36,7 @@ registry.registerComponent('securitySchemes', 'bearerAuth', {
   description: 'JWT token issued by POST /api/auth/login',
 });
 
-// ---------------------------------------------------------------------------
 // Reusable response shapes
-// ---------------------------------------------------------------------------
 const ErrorResponse = z.object({
   error: z.string(),
   details: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
@@ -48,9 +44,7 @@ const ErrorResponse = z.object({
 
 const bearer = [{ bearerAuth: [] }];
 
-// ---------------------------------------------------------------------------
 // Auth
-// ---------------------------------------------------------------------------
 registry.registerPath({
   method: 'post',
   path: '/api/auth/login',
@@ -164,9 +158,7 @@ registry.registerPath({
   },
 });
 
-// ---------------------------------------------------------------------------
 // Signals
-// ---------------------------------------------------------------------------
 registry.registerPath({
   method: 'get',
   path: '/api/signals',
@@ -248,9 +240,7 @@ registry.registerPath({
   },
 });
 
-// ---------------------------------------------------------------------------
 // Simulation
-// ---------------------------------------------------------------------------
 const SimulationStatus = z.object({
   running: z.boolean(),
   currentTick: z.number(),
@@ -393,9 +383,7 @@ registry.registerPath({
   },
 });
 
-// ---------------------------------------------------------------------------
 // History
-// ---------------------------------------------------------------------------
 const metricsRowSchema = z.object({
   id: z.number(),
   junction_id: z.string(),
@@ -445,9 +433,7 @@ registry.registerPath({
   },
 });
 
-// ---------------------------------------------------------------------------
 // Analytics
-// ---------------------------------------------------------------------------
 const analyticsKpiSchema = z.object({
   window: z.string(),
   junctionId: z.string().nullable(),
@@ -531,9 +517,7 @@ registry.registerPath({
   },
 });
 
-// ---------------------------------------------------------------------------
 // Document generation
-// ---------------------------------------------------------------------------
 export function generateOpenApiDocument(): ReturnType<OpenApiGeneratorV3['generateDocument']> {
   const generator = new OpenApiGeneratorV3(registry.definitions);
   return generator.generateDocument({
