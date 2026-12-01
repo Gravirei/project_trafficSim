@@ -129,7 +129,7 @@ export function LoginView() {
 
         <div className="auth-aside" aria-hidden="true">
           <div className="aside-card">
-            <div className="aside-eyebrow">// SESSION</div>
+            <div className="aside-eyebrow">{'// SESSION'}</div>
             <div className="aside-row">
               <span>VIEW</span>
               <b>{theme === 'light' ? 'LIGHT' : 'DARK'}</b>

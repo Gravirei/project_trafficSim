@@ -44,7 +44,8 @@ export function updateHud(S: SimState, refs: HudRefs): void {
     R: ['ALL-RED', 'cR'],
     WALK: ['WALK', 'cP'],
   };
-  let [txt, cls] = map[ctl.interval];
+  const [baseTxt, cls] = map[ctl.interval];
+  let txt = baseTxt;
   if (ctl.interval === 'G' && ctl.preempt) txt = 'PREEMPT';
   if (ctl.interval === 'G' && ctl.resting) txt = 'REST';
   refs.hudInt.textContent = txt;

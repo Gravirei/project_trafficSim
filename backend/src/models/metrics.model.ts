@@ -1,16 +1,9 @@
 /**
- * metrics.model — time-series measurements used by the analytics and history
- * routes.
- *
- * Security notes:
- *  - Every value that can be influenced by a request is passed as a bound
- *    parameter ($1, $2, ...). No user text is ever concatenated into SQL,
- *    including ORDER BY (which is a fixed literal).
- *  - The table contains simulation measurements only — no usernames, emails,
- *    password hashes or tokens — so a successful read cannot expose account
- *    data.
- *  - `recorded_at` is always set by the database (NOW()), never from a
- *    client-supplied timestamp.
+ * Time-series measurements for the analytics and history routes.
+ * Security: request-influenced values are bound parameters ($1, $2, ...);
+ * no user text is concatenated into SQL, including ORDER BY (fixed literal).
+ * The table holds simulation data only — no usernames, emails, password hashes
+ * or tokens. `recorded_at` is set by the DB (NOW()), never by a client.
  */
 import pool from '../config/db';
 import type { ClientSnapshot } from '../engine/auditRunner';

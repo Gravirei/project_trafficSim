@@ -104,7 +104,6 @@ function applyOrRespond(
   return true;
 }
 
-// POST /api/commands/:id/reset
 router.post(
   '/:id/reset',
   authorize('ADMIN'),
@@ -120,7 +119,6 @@ router.post(
   })
 );
 
-// POST /api/commands/:id/set-mode
 router.post(
   '/:id/set-mode',
   authorize('ADMIN'),
@@ -137,7 +135,6 @@ router.post(
   })
 );
 
-// POST /api/commands/:id/preempt
 router.post(
   '/:id/preempt',
   authorize('ADMIN'),
@@ -154,7 +151,6 @@ router.post(
   })
 );
 
-// POST /api/commands/:id/ped-call
 router.post(
   '/:id/ped-call',
   authorize('ADMIN'),
@@ -171,7 +167,6 @@ router.post(
   })
 );
 
-// POST /api/commands/:id/force-phase
 router.post(
   '/:id/force-phase',
   authorize('ADMIN'),
@@ -188,7 +183,7 @@ router.post(
   })
 );
 
-// POST /api/commands/:id/snapshot — client pushes its current snapshot
+// Client pushes its current snapshot.
 // (used by the frontend audit sync, see frontend/src/lib/sim/audit.ts).
 // We do NOT require ADMIN here — any authenticated client may push.
 router.post(
