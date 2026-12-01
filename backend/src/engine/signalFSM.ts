@@ -4,14 +4,8 @@ import { logger } from '../config/logger';
 export type SignalState = 'GREEN' | 'YELLOW' | 'RED';
 
 /**
- * Finite State Machine for Traffic Signal
- * States: RED → GREEN → YELLOW → RED (deterministic cycle)
- * 
- * Formal definition:
- *   Q = {GREEN, YELLOW, RED}
- *   Σ = {timer_expired}
- *   δ: deterministic transition function
- *   q₀ = RED (initial state)
+ * Traffic signal FSM: RED → GREEN → YELLOW → RED (deterministic cycle).
+ * Q = {GREEN, YELLOW, RED}; Σ = {timer_expired}; δ deterministic; q₀ = RED.
  */
 export class SignalFSM {
     public id: number;
