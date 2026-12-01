@@ -26,7 +26,6 @@ const idParamSchema = z.object({ id: z.coerce.number().int().positive() });
 
 export { createSignalSchema, updateSignalSchema, idParamSchema };
 
-// GET /api/signals — List all signals
 router.get(
   '/',
   asyncHandler(async (_req: Request, res: Response) => {
@@ -35,7 +34,6 @@ router.get(
   })
 );
 
-// POST /api/signals — Create a new signal
 router.post(
   '/',
   authorize('ADMIN'),
@@ -49,7 +47,6 @@ router.post(
   })
 );
 
-// PUT /api/signals/:id — Update signal configuration
 router.put(
   '/:id',
   authorize('ADMIN'),
@@ -67,7 +64,6 @@ router.put(
   })
 );
 
-// GET /api/signals/:id/stats — Get current metrics for a signal
 router.get(
   '/:id/stats',
   validate({ params: idParamSchema }),
@@ -107,7 +103,6 @@ router.get(
   })
 );
 
-// DELETE /api/signals/:id — Delete a signal
 router.delete(
   '/:id',
   authorize('ADMIN'),

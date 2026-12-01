@@ -20,7 +20,6 @@ const durationPatchSchema = z.object({
 
 export { idParamSchema, durationPatchSchema };
 
-// GET /api/junctions — list all junction definitions
 router.get(
   '/',
   asyncHandler(async (_req: Request, res: Response) => {
@@ -29,7 +28,6 @@ router.get(
   })
 );
 
-// GET /api/junctions/:id — single junction
 router.get(
   '/:id',
   validate({ params: idParamSchema }),
@@ -44,7 +42,6 @@ router.get(
   })
 );
 
-// PUT /api/junctions/:id/durations — update phase_durations
 router.put(
   '/:id/durations',
   authorize('ADMIN'),
@@ -73,7 +70,6 @@ router.put(
   })
 );
 
-// GET /api/junctions/:id/snapshot — latest EngineSnapshot
 router.get(
   '/:id/snapshot',
   validate({ params: idParamSchema }),
