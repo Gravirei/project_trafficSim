@@ -16,7 +16,6 @@ const eventsQuerySchema = z.object({
 
 export { idParamSchema, eventsQuerySchema };
 
-// GET /api/telemetry/junctions — list of all junctions with current snapshot
 router.get(
   '/junctions',
   asyncHandler(async (_req: Request, res: Response) => {
@@ -41,7 +40,6 @@ router.get(
   })
 );
 
-// GET /api/telemetry/junction/:id — full snapshot
 router.get(
   '/junction/:id',
   validate({ params: idParamSchema }),
@@ -56,7 +54,6 @@ router.get(
   })
 );
 
-// GET /api/telemetry/junction/:id/events?sinceMs=&limit=
 router.get(
   '/junction/:id/events',
   validate({ params: idParamSchema, query: eventsQuerySchema }),
@@ -72,7 +69,6 @@ router.get(
   })
 );
 
-// GET /api/telemetry/junction/:id/drifts — recent drift entries
 // (auth-required: only operators should see audit discrepancies)
 router.get(
   '/junction/:id/drifts',
@@ -88,7 +84,6 @@ router.get(
   })
 );
 
-// GET /api/telemetry/junction/:id/spark?windowSec=90
 // Audit runner doesn't yet model per-second queue/served history. For now,
 // return the served count history from event_log (PHASE entries imply a
 // served phase boundary). The frontend builds sparklines locally; this

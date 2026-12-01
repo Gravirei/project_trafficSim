@@ -19,7 +19,6 @@ const thresholdSchema = z.object({ threshold: z.number().int().min(1).max(50) })
 
 export { modeSchema, speedSchema, lambdaSchema, thresholdSchema };
 
-// POST /api/simulation/start — Start the simulation
 router.post(
   '/start',
   authorize('ADMIN'),
@@ -34,7 +33,6 @@ router.post(
   })
 );
 
-// POST /api/simulation/stop — Stop the simulation
 router.post(
   '/stop',
   authorize('ADMIN'),
@@ -44,7 +42,6 @@ router.post(
   })
 );
 
-// POST /api/simulation/reset — Reset everything
 router.post(
   '/reset',
   authorize('ADMIN'),
@@ -54,12 +51,10 @@ router.post(
   })
 );
 
-// GET /api/simulation/status — Get current status
 router.get('/status', (_req: Request, res: Response) => {
   res.json(simulationEngine.getStatus());
 });
 
-// POST /api/simulation/speed — Set speed multiplier
 router.post(
   '/speed',
   authorize('ADMIN'),
@@ -71,7 +66,6 @@ router.post(
   })
 );
 
-// POST /api/simulation/mode — Set simulation mode
 router.post(
   '/mode',
   authorize('ADMIN'),
@@ -83,7 +77,6 @@ router.post(
   })
 );
 
-// POST /api/simulation/arrival-rate — Set arrival rate (λ)
 router.post(
   '/arrival-rate',
   authorize('ADMIN'),
@@ -95,7 +88,6 @@ router.post(
   })
 );
 
-// POST /api/simulation/adaptive-threshold — Set adaptive threshold
 router.post(
   '/adaptive-threshold',
   authorize('ADMIN'),

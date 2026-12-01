@@ -13,13 +13,10 @@ import { auditRunner } from './engine/auditRunner';
 
 const PORT = env.PORT;
 
-// Create HTTP server from Express app
 const server = http.createServer(app);
 
-// Initialize WebSocket
 initializeWebSocket(server, env.CORS_ORIGIN);
 
-// Test DB connection and start server
 async function start(): Promise<void> {
   try {
     const result = await pool.query('SELECT NOW()');
@@ -56,7 +53,6 @@ async function start(): Promise<void> {
       60 * 60 * 1000
     );
 
-    // Graceful shutdown
     const shutdown = async (signal: string): Promise<void> => {
       logger.info({ signal }, 'Shutting down gracefully');
       clearInterval(retentionInterval);
@@ -71,7 +67,6 @@ async function start(): Promise<void> {
         }
         process.exit(0);
       });
-      // Force exit after 10s if not closed
       setTimeout(() => {
         logger.warn('Forced shutdown after timeout');
         process.exit(1);
