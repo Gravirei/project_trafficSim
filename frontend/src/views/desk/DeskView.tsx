@@ -25,7 +25,7 @@ import { createSimSync, type SimSync } from '@/lib/sim/sync';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { RequireAuth } from '@/components/auth/RequireAuth';
 import { NavBack } from '@/components/layout/NavBack';
-import type { SimState } from '@/lib/sim/types';
+import type { PathPoint, SimState, Vehicle } from '@/lib/sim/types';
 import { ControlPanel } from './ControlPanel';
 import { Stage } from './Stage';
 import { TelemetryPanel } from './TelemetryPanel';
@@ -370,7 +370,7 @@ function DeskViewInner({ id }: { id: string }) {
         const sc = SZ / r.width;
         const x = (e.clientX - r.left) * sc;
         const y = (e.clientY - r.top) * sc;
-        let best: any = null;
+        let best: Vehicle | null = null;
         let bd = 500;
         for (const v of S.vehs) {
           const dx = v.x - x;
@@ -542,10 +542,10 @@ function DeskViewInner({ id }: { id: string }) {
       showToast('PREEMPTION ALREADY ACTIVE');
       return;
     }
-    const p = S.mvMap[k].T || S.mvMap[k].L || (Object.values(S.mvMap[k])[0] as any);
+    const p: PathPoint | undefined = S.mvMap[k].T || S.mvMap[k].L || Object.values(S.mvMap[k])[0];
     if (!p) return;
     for (const u of S.vehs) {
-      if (u.laneId === (p as any).laneId && u.s < 95) {
+      if (u.laneId === p.laneId && u.s < 95) {
         showToast('APPROACH OCCUPIED — TRY AGAIN');
         return;
       }
@@ -561,7 +561,7 @@ function DeskViewInner({ id }: { id: string }) {
     showToast('PREEMPT · ' + S.J.legNames[k] + ' APPROACH');
     void syncRef.current?.notifyCommand('preempt', { leg: k });
   }
-  function selectVeh(v: any) {
+  function selectVeh(v: Vehicle | null) {
     if (!S) return;
     S.sel = v;
     const insp = document.getElementById('insp');
@@ -616,7 +616,8 @@ function DeskViewInner({ id }: { id: string }) {
       R: ['ALL-RED', 'cR'],
       WALK: ['WALK', 'cP'],
     };
-    let [txt, cls] = intvMap[s.ctl.interval];
+    const [baseTxt, cls] = intvMap[s.ctl.interval];
+    let txt = baseTxt;
     if (s.ctl.interval === 'G' && s.ctl.preempt) txt = 'PREEMPT';
     if (s.ctl.interval === 'G' && s.ctl.resting) txt = 'REST';
     const hudInt = document.getElementById('hudInt');
