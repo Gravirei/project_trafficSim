@@ -36,7 +36,6 @@ async function requireKnownJunction(id: string | undefined): Promise<void> {
   if (!junction) throw new AppError(404, 'Junction not found', 'NOT_FOUND');
 }
 
-// GET /api/analytics/summary?window=1h&junction_id=cross
 // Aggregated KPIs for the dashboard. Both roles may read; no account data is
 // selected anywhere in this route.
 router.get(
@@ -68,7 +67,6 @@ router.get(
   })
 );
 
-// GET /api/analytics/series?window=24h&bucket=15&junction_id=cross
 // Time-bucketed trend points for charts. Bucket is an enum, never SQL text.
 router.get(
   '/series',

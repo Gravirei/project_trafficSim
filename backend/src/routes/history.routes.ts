@@ -26,7 +26,6 @@ export const historyQuerySchema = z
 const MAX_RANGE_MS = 7 * 24 * 60 * 60 * 1000;
 const CLOCK_SKEW_MS = 5 * 60 * 1000;
 
-// GET /api/history?junction_id=cross&limit=100&page=1&from=...&to=...
 // Read-only raw measurements for drill-down. No user/account columns exist
 // in this table, and every value used by the query is bound or validated.
 router.get(

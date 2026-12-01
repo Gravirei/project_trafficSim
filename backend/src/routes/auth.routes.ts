@@ -30,7 +30,6 @@ const changePasswordSchema = z.object({
 
 export { loginSchema, registerSchema, changePasswordSchema };
 
-// POST /api/auth/login
 router.post(
   '/login',
   loginRateLimiter,
@@ -59,12 +58,11 @@ router.post(
   })
 );
 
-// GET /api/auth/me
 router.get('/me', authenticate, (req: Request, res: Response) => {
   res.json({ user: req.user });
 });
 
-// POST /api/auth/register (Admin Only)
+// Admin only.
 router.post(
   '/register',
   authenticate,
@@ -87,7 +85,7 @@ router.post(
   })
 );
 
-// POST /api/auth/change-password (Admin Only)
+// Admin only.
 router.post(
   '/change-password',
   authenticate,
