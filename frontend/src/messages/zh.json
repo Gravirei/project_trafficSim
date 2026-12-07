@@ -1,0 +1,184 @@
+{
+  "common": {
+    "appName": "GREENWAVE",
+    "loading": "加载中",
+    "retry": "重试",
+    "cancel": "取消",
+    "save": "保存",
+    "close": "关闭",
+    "search": "搜索路口、指令…",
+    "searchShortcut": "⌘K",
+    "viewOnly": "仅查看",
+    "notAssigned": "未分配",
+    "online": "在线",
+    "offline": "离线",
+    "noResults": "暂无内容"
+  },
+  "nav": {
+    "operations": "运营",
+    "administration": "管理",
+    "dashboard": "总览",
+    "networkMap": "路网地图",
+    "myJunctions": "我的路口",
+    "analytics": "分析",
+    "history": "历史",
+    "alerts": "告警",
+    "maintainers": "维护人员",
+    "subsystems": "子系统",
+    "aiControl": "AI 控制",
+    "auditLog": "审计日志",
+    "systemTree": "系统结构",
+    "allSubsystems": "全部子系统",
+    "collapseSidebar": "收起侧栏",
+    "expandSidebar": "展开侧栏"
+  },
+  "theme": {
+    "label": "外观",
+    "mode": "模式",
+    "dark": "深色",
+    "light": "浅色",
+    "accent": "强调色",
+    "cobalt": "钴蓝",
+    "cyan": "青色",
+    "violet": "紫色"
+  },
+  "locale": {
+    "label": "语言",
+    "en": "English",
+    "zh": "中文",
+    "ja": "日本語",
+    "ko": "한국어"
+  },
+  "auth": {
+    "signIn": "登录",
+    "signOut": "退出登录",
+    "email": "邮箱",
+    "password": "密码",
+    "emailPlaceholder": "operator@city.gov",
+    "passwordPlaceholder": "••••••••",
+    "signingIn": "正在登录…",
+    "invalidCredentials": "邮箱或密码不正确。",
+    "operatorTitle": "操作员登录",
+    "operatorSubtitle": "访问权限按路口分配。请使用管理员为您开通的账号登录。",
+    "demoAccounts": "演示账号",
+    "demoAccountsHint": "仅限本地开发。点击账号即可自动填写。",
+    "roleAdmin": "系统管理员",
+    "roleMaintainer": "维护人员",
+    "forcedPasswordChange": "设置新密码",
+    "forcedPasswordChangeBody": "管理员为您发放了临时密码，请先设置新密码再继续。",
+    "currentPassword": "当前密码",
+    "newPassword": "新密码",
+    "confirmPassword": "确认新密码"
+  },
+  "marketing": {
+    "eyebrow": "交通信号控制仿真 · 实时路网",
+    "headlineLine1": "谁在通行，",
+    "headlineLine2": "谁在等待。",
+    "body": "交通信号灯是大多数人每天都会接触到的、关乎安全的最关键设备。它把一个必须交叉的路口用时间来分隔，而不是用护栏。GREENWAVE 对城市路网中真实路口背后的控制逻辑进行建模，并为操作员提供运行这些路口的工具。",
+    "ctaPrimary": "申请试点",
+    "ctaSecondary": "了解工作原理",
+    "signalCaption": "红灯 · 横向车流清空路口",
+    "stats": {
+      "junctions": { "value": "30", "label": "参考路网中的路口数" },
+      "modes": { "value": "4", "label": "控制模式，从定时到自适应" },
+      "shapes": { "value": "5", "label": "已建模的路口几何类型" }
+    },
+    "cycle": {
+      "title": "信号周期",
+      "lead": "每个信号灯都运行同样的四个步骤。不同路口的区别在于每一步持续多久，以及由谁来决定。",
+      "steps": {
+        "green": {
+          "name": "绿灯",
+          "body": "放行一组互不冲突的流向。绿灯该持续多久，是整个问题的核心。"
+        },
+        "yellow": { "name": "黄灯", "body": "固定的警示时间，足以让已经进入路口的车辆安全通过。" },
+        "allRed": {
+          "name": "全红",
+          "body": "所有方向全部停止。这是让下一个绿灯安全放行的清空时间。"
+        },
+        "decision": {
+          "name": "决策",
+          "body": "控制器选择下一个相位。定时控制按时钟走，自适应控制按排队长度走，AI 层则对两者进行调优。"
+        }
+      }
+    },
+    "modes": {
+      "title": "运行路口的四种方式",
+      "lead": "一条安静的小街和一条六车道主干道，不该用同一种控制器。",
+      "fixed": {
+        "name": "定时",
+        "body": "由工程师设定的配时方案，无论交通状况如何都照常执行。成本低、可预测，适用于从不拥堵的路口。"
+      },
+      "adaptive": {
+        "name": "自适应",
+        "body": "检测器在有车持续到达时延长绿灯，在排队清空时提前结束。相位会自行结束或达到最长绿灯。"
+      },
+      "ai": {
+        "name": "AI",
+        "body": "语言模型每隔几分钟审视一次路口并重新调整自适应控制器，同时用通俗语言写出理由，供操作员质疑。"
+      },
+      "manual": { "name": "手动", "body": "由操作员保持相位，用于事故、施工和紧急车辆优先。" }
+    },
+    "fieldNotes": {
+      "title": "现场笔记",
+      "lead": "五种路口形态，各有自己的冲突集和相位环。",
+      "cross": {
+        "name": "十字路口",
+        "body": "四个进口、八个流向，保护左转相位必须与直行车流排序。"
+      },
+      "roundabout": {
+        "name": "环岛",
+        "body": "信号控制的是进口而不是环内流。控制器的任务是进口放行，而不是交叉口配时。"
+      },
+      "y": {
+        "name": "Y 形路口",
+        "body": "三条支路呈 120°。汇入流向共用一个相位，冲突集更小，周期更短。"
+      },
+      "t": {
+        "name": "T 形路口",
+        "body": "支路汇入主路。主路保持优先，支路获得一个按需求触发的短绿灯。"
+      },
+      "penta": {
+        "name": "五岔路口",
+        "body": "五个进口，角度各不相同。最难的情况：每个相位都要与其余四个进口逐一校验。"
+      }
+    },
+    "why": {
+      "title": "为什么重要",
+      "lead": "糟糕配时的代价以秒计算，再乘以每一辆车、每一天。",
+      "items": {
+        "wait": {
+          "name": "等待就是税",
+          "body": "繁忙进口多等一分钟红灯，这一分钟会被后面每一辆车放大。小的配时误差会累积成看得见的排队。"
+        },
+        "safety": {
+          "name": "清空时间不可缩短",
+          "body": "黄灯和全红是绿灯与侧撞之间唯一的屏障。任何人、任何理由都不能缩短它们。"
+        },
+        "control": {
+          "name": "操作员需要看得见",
+          "body": "看不见的控制器就无法信任。每个决策都会连同输入一起记录，任何相位都可以回放和质疑。"
+        }
+      }
+    },
+    "contact": {
+      "title": "联系我们",
+      "lead": "我们正以一座城市为目标构建这套系统。如果您管理着路网，想在您自己的路口上看看效果，请告诉我们。",
+      "name": "姓名",
+      "email": "邮箱",
+      "organisation": "单位",
+      "message": "您想了解什么？",
+      "submit": "发送",
+      "submitted": "感谢您的留言，我们会尽快联系您。"
+    },
+    "footer": {
+      "tagline": "面向城市路网的信号控制。",
+      "rights": "保留所有权利。"
+    }
+  },
+  "placeholder": {
+    "title": "重建中",
+    "body": "该页面属于重新设计的一部分，尚未接入。",
+    "stage": "阶段"
+  }
+}

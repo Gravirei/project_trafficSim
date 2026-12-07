@@ -32,11 +32,11 @@
   },
   "lint-staged": {
     "frontend/src/**/*.{ts,tsx,js,jsx,mjs,cjs}": [
-      "bash -c 'cd frontend && npx eslint --fix --max-warnings 0'",
+      "bash -c 'cd frontend && npx eslint --fix --max-warnings 0 \"$@\"' --",
       "prettier --write"
     ],
     "backend/src/**/*.{ts,tsx,js,jsx,mjs,cjs}": [
-      "bash -c 'cd backend && npx eslint --fix --max-warnings 0'",
+      "bash -c 'cd backend && npx eslint --fix --max-warnings 0 \"$@\"' --",
       "prettier --write"
     ],
     "*.{ts,tsx,js,jsx,mjs,cjs}": [
