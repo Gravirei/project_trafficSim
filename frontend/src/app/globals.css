@@ -1,146 +1,206 @@
+@import 'tailwindcss';
+
 /* ========================================================================
- * GREENWAVE — global stylesheet
- * Source of truth: traffic.html lines 10-284.
- * Verbatim port of design tokens, reset, body, view-toggle rules, and
- * shared primitives (button, panel, slider, segmented, chip, hint).
- * Component-specific rules live in CSS modules next to each component.
+ * GREENWAVE design tokens
+ *
+ * Surfaces and text are set by [data-theme]; the brand accent by
+ * [data-accent]. Both live on <html> so derived tokens resolve correctly.
+ *
+ * The accent is deliberately kept outside the signal palette: red, amber
+ * and green mean signal state and alert severity only, never brand.
  * ====================================================================== */
 
+/* ---------- surfaces & text ---------- */
 :root,
 [data-theme='dark'] {
-  --bg: #101114;
-  --bg2: #15171b;
-  --bg3: #0c0d0f;
-  --bg-canvas: #131519;
-  --bg-canvas2: #0c0d0f;
-  --ink: #e9e6dd;
-  --mut: #8b8a84;
-  --dim: #5c5b55;
-  --line: #26282e;
-  --line2: #1a1c20;
-  --paper: #b7b3a6;
-  --amber: #f0a63c;
-  --red: #e5484d;
-  --grn: #4fc47a;
-  --yel: #f2b13c;
-  --noise: 0.04;
-  --shadow: rgba(0, 0, 0, 0.5);
-  --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
-  --disp: 'Overpass', sans-serif;
+  --bg: #05070b;
+  --side: #070a0f;
+  --hair: rgb(255 255 255 / 0.07);
+  --hair2: rgb(255 255 255 / 0.13);
+  --fg: #e9edf3;
+  --muted: rgb(233 237 243 / 0.56);
+  --faint: rgb(233 237 243 / 0.3);
+  --glass: rgb(8 11 17 / 0.78);
+
+  --fault: #ef4444;
+  --ok: #34d399;
+  --warn: #f59e0b;
 }
 
-/* Light theme — warm gray, not pure white. Mirrors the gray palette
-   used in the map's junction markers and road surfaces. */
 [data-theme='light'] {
-  --bg: #d6d2c4;
-  --bg2: #e3e0d3;
-  --bg3: #cecabb;
-  --bg-canvas: #c9c5b7;
-  --bg-canvas2: #b8b4a4;
-  --ink: #1a1a18;
-  --mut: #5a5a55;
-  --dim: #8a8a82;
-  --line: #b8b4a4;
-  --line2: #a09c8c;
-  --paper: #a09c8c;
-  --amber: #d97706;
-  --red: #c0353a;
-  --grn: #2f8a4d;
-  --yel: #b8860b;
-  --noise: 0.02;
-  --shadow: rgba(0, 0, 0, 0.15);
+  --bg: #eef1f5;
+  --side: #e6eaf0;
+  --hair: rgb(11 18 32 / 0.08);
+  --hair2: rgb(11 18 32 / 0.16);
+  --fg: #0b1220;
+  --muted: rgb(11 18 32 / 0.6);
+  --faint: rgb(11 18 32 / 0.4);
+  --glass: rgb(255 255 255 / 0.82);
+
+  --fault: #dc2626;
+  --ok: #059669;
+  --warn: #d97706;
 }
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+/* ---------- accent ----------
+ * --accent is for text, markers and data lines on the page background.
+ * --accent-solid / --accent-on are the filled-surface pair (buttons, calls to
+ * action) and are chosen so the foreground clears WCAG AA at 4.5:1.
+ */
+:root {
+  --accent: #3b82f6;
+  --accent-solid: #2563eb;
+  --accent-on: #ffffff;
+}
+[data-accent='cyan'] {
+  --accent: #22d3ee;
+  --accent-solid: #22d3ee;
+  --accent-on: #04222a;
+}
+[data-accent='violet'] {
+  --accent: #a78bfa;
+  --accent-solid: #a78bfa;
+  --accent-on: #171033;
+}
+[data-theme='light'][data-accent='cyan'] {
+  --accent: #0891b2;
+  --accent-solid: #0e7490;
+  --accent-on: #ffffff;
+}
+[data-theme='light'][data-accent='violet'] {
+  --accent: #7c3aed;
+  --accent-solid: #7c3aed;
+  --accent-on: #ffffff;
 }
 
-html {
-  scroll-behavior: smooth;
+/* ---------- derived from accent ---------- */
+:root {
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --road: color-mix(in srgb, var(--accent) 20%, transparent);
+  --road2: color-mix(in srgb, var(--accent) 42%, transparent);
+  --glow: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
-body {
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--disp);
-  -webkit-font-smoothing: antialiased;
+/* ---------- expose to Tailwind ---------- */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-side: var(--side);
+  --color-hair: var(--hair);
+  --color-hair2: var(--hair2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-glass: var(--glass);
+  --color-accent: var(--accent);
+  --color-accent-solid: var(--accent-solid);
+  --color-accent-on: var(--accent-on);
+  --color-accent-soft: var(--accent-soft);
+  --color-fault: var(--fault);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-road: var(--road);
+  --color-road2: var(--road2);
+  --color-glow: var(--glow);
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  opacity: var(--noise);
-  z-index: 999;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+/* ---------- base ---------- */
+@layer base {
+  html {
+    background: var(--bg);
+    color-scheme: dark;
+  }
+  [data-theme='light'] {
+    color-scheme: light;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
-button {
-  font-family: inherit;
+/* ========================================================================
+ * Design language
+ *
+ * Flat, hairline-separated, no gradients in UI chrome. Numerals are light
+ * and large; labels are tiny and muted. The only filled surface is .glass.
+ * ====================================================================== */
+
+.lbl {
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.numeral {
+  font-weight: 200;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.glass {
+  background: var(--glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--hair2);
+  border-radius: 14px;
+}
+
+/* navigation rows — active state is a 2px accent line, not a filled pill */
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
   cursor: pointer;
 }
-
-svg {
-  width: 14px;
-  height: 14px;
-  stroke-width: 2;
+.nav-item:hover {
+  color: var(--fg);
+  background: var(--hair);
+}
+.nav-item[data-active='true'] {
+  color: var(--fg);
+}
+.nav-item[data-active='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 7px;
+  inset-inline-start: -10px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 
-.hide {
-  display: none !important;
-}
-
-/* ----------------------------------------------------------------------
- * View layout & overflow settings.
- * ---------------------------------------------------------------------- */
-#landing {
-  display: block;
-}
-#mapview {
+/* list rows */
+.row {
   display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  border-bottom: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: 12.5px;
 }
-#control {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  max-height: 100dvh;
-  overflow: hidden;
-}
-#dashboard {
-  display: flex;
-}
-body:not([data-view='landing']) {
-  overflow: hidden;
+.row:last-child {
+  border-bottom: 0;
 }
 
-/* Light theme overrides for the noise overlay — keeps subtle texture
-   in light mode too, just at a lower opacity. */
-[data-theme='light'] body::after {
-  opacity: 0.03;
-  mix-blend-mode: multiply;
-}
-
-/* Bootstrap page color so the initial paint matches the theme (avoids
-   a dark flash on light mode). */
-html {
-  background: var(--bg);
-  color: var(--ink);
-}
-
-/* ----------------------------------------------------------------------
- * Focus ring — accessibility.
- * ---------------------------------------------------------------------- */
-:focus-visible {
-  outline: 2px solid var(--amber);
-  outline-offset: 2px;
-}
-
-/* ----------------------------------------------------------------------
- * Reduced motion.
- * ---------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

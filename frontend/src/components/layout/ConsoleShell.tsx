@@ -1,0 +1,159 @@
+'use client';
+
+import { useEffect, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import {
+  Bell,
+  ChevronLeft,
+  Cpu,
+  FileText,
+  GitBranch,
+  History,
+  LayoutGrid,
+  Map as MapIcon,
+  MapPin,
+  Users,
+  BarChart3,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+export type ConsoleRole = 'admin' | 'maintainer';
+
+interface NavEntry {
+  href: string;
+  labelKey: string;
+  icon: ReactNode;
+  maintainerOnly?: boolean;
+}
+
+const ICON = 'h-[15px] w-[15px] shrink-0 opacity-80';
+
+const OPERATIONS: NavEntry[] = [
+  { href: '/app', labelKey: 'dashboard', icon: <LayoutGrid className={ICON} /> },
+  { href: '/app/map', labelKey: 'networkMap', icon: <MapIcon className={ICON} /> },
+  {
+    href: '/app/my-junctions',
+    labelKey: 'myJunctions',
+    icon: <MapPin className={ICON} />,
+    maintainerOnly: true,
+  },
+  { href: '/app/analytics', labelKey: 'analytics', icon: <BarChart3 className={ICON} /> },
+  { href: '/app/history', labelKey: 'history', icon: <History className={ICON} /> },
+  { href: '/app/alerts', labelKey: 'alerts', icon: <Bell className={ICON} /> },
+];
+
+const ADMINISTRATION: NavEntry[] = [
+  { href: '/app/admin/maintainers', labelKey: 'maintainers', icon: <Users className={ICON} /> },
+  { href: '/app/admin/subsystems', labelKey: 'subsystems', icon: <GitBranch className={ICON} /> },
+  { href: '/app/admin/ai', labelKey: 'aiControl', icon: <Cpu className={ICON} /> },
+  { href: '/app/admin/audit', labelKey: 'auditLog', icon: <FileText className={ICON} /> },
+];
+
+const COLLAPSE_KEY = 'greenwave-sidebar-collapsed';
+
+export function ConsoleShell({ role, children }: { role: ConsoleRole; children: ReactNode }) {
+  const t = useTranslations('nav');
+  const tAuth = useTranslations('auth');
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    setCollapsed(window.localStorage.getItem(COLLAPSE_KEY) === 'true');
+  }, []);
+
+  function toggleCollapsed() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      window.localStorage.setItem(COLLAPSE_KEY, String(next));
+      return next;
+    });
+  }
+
+  const visible = (entry: NavEntry) => !entry.maintainerOnly || role === 'maintainer';
+
+  const renderEntry = (entry: NavEntry) => (
+    <Link
+      key={entry.href}
+      href={entry.href}
+      data-active={pathname === entry.href}
+      title={collapsed ? t(entry.labelKey) : undefined}
+      className="nav-item"
+    >
+      {entry.icon}
+      {!collapsed && <span>{t(entry.labelKey)}</span>}
+    </Link>
+  );
+
+  return (
+    <div className="flex h-screen">
+      <aside
+        className={cn(
+          'flex shrink-0 flex-col border-r border-hair bg-side transition-[width] duration-150',
+          collapsed ? 'w-14' : 'w-58'
+        )}
+      >
+        <div className="flex h-13 items-center gap-2.25 border-b border-hair px-4">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="text-accent">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.2" />
+            <circle cx="12" cy="12" r="3.2" fill="currentColor" />
+          </svg>
+          {!collapsed && (
+            <span className="text-[11.5px] font-medium tracking-[0.18em]">GREENWAVE</span>
+          )}
+        </div>
+
+        <nav className="flex-1 space-y-6 overflow-y-auto px-4 py-5">
+          <div>
+            {!collapsed && <div className="lbl mb-2">{t('operations')}</div>}
+            <div className="space-y-0.5">{OPERATIONS.filter(visible).map(renderEntry)}</div>
+          </div>
+
+          {role === 'admin' && (
+            <div>
+              {!collapsed && <div className="lbl mb-2">{t('administration')}</div>}
+              <div className="space-y-0.5">{ADMINISTRATION.map(renderEntry)}</div>
+            </div>
+          )}
+        </nav>
+
+        <div className="flex items-center gap-2.5 border-t border-hair px-4 py-3">
+          <span className="grid h-5.5 w-5.5 shrink-0 place-items-center rounded-full border border-accent text-[9.5px] font-semibold text-accent">
+            {role === 'admin' ? 'AD' : 'MT'}
+          </span>
+          {!collapsed && (
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[12.5px]">
+                {role === 'admin' ? tAuth('roleAdmin') : tAuth('roleMaintainer')}
+              </div>
+            </div>
+          )}
+          {!collapsed && (
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label={t('collapseSidebar')}
+              className="text-faint transition-colors hover:text-fg"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {collapsed && (
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={t('expandSidebar')}
+            className="grid h-9 place-items-center border-t border-hair text-faint transition-colors hover:text-fg"
+          >
+            <ChevronLeft className="h-4 w-4 rotate-180" />
+          </button>
+        )}
+      </aside>
+
+      <main className="relative min-w-0 flex-1 overflow-hidden">{children}</main>
+    </div>
+  );
+}

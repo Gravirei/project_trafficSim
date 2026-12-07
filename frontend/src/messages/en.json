@@ -1,0 +1,191 @@
+{
+  "common": {
+    "appName": "GREENWAVE",
+    "loading": "Loading",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "save": "Save",
+    "close": "Close",
+    "search": "Search junctions, commands…",
+    "searchShortcut": "⌘K",
+    "viewOnly": "View only",
+    "notAssigned": "Not assigned",
+    "online": "Online",
+    "offline": "Offline",
+    "noResults": "Nothing to show"
+  },
+  "nav": {
+    "operations": "Operations",
+    "administration": "Administration",
+    "dashboard": "Dashboard",
+    "networkMap": "Network map",
+    "myJunctions": "My junctions",
+    "analytics": "Analytics",
+    "history": "History",
+    "alerts": "Alerts",
+    "maintainers": "Maintainers",
+    "subsystems": "Subsystems",
+    "aiControl": "AI control",
+    "auditLog": "Audit log",
+    "systemTree": "System tree",
+    "allSubsystems": "All subsystems",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
+    "login": "Operator sign-in",
+    "desk": "Control desk"
+  },
+  "theme": {
+    "dark": "Dark",
+    "light": "Light",
+    "accent": "Accent",
+    "cobalt": "Cobalt",
+    "cyan": "Cyan",
+    "violet": "Violet"
+  },
+  "locale": {
+    "en": "English",
+    "zh": "中文",
+    "ja": "日本語",
+    "ko": "한국어"
+  },
+  "auth": {
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "email": "Email",
+    "password": "Password",
+    "emailPlaceholder": "operator@city.gov",
+    "passwordPlaceholder": "••••••••",
+    "signingIn": "Signing in…",
+    "invalidCredentials": "That email and password combination was not recognised.",
+    "operatorTitle": "Operator sign-in",
+    "operatorSubtitle": "Access is granted per junction. Sign in with the account your administrator issued you.",
+    "demoAccounts": "Demo accounts",
+    "demoAccountsHint": "Local development only. Click an account to fill the form.",
+    "roleAdmin": "Head administrator",
+    "roleMaintainer": "Maintainer",
+    "forcedPasswordChange": "Choose a new password",
+    "forcedPasswordChangeBody": "Your administrator issued a temporary password. Set a new one before continuing.",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm new password"
+  },
+  "marketing": {
+    "eyebrow": "Traffic control simulation · live network",
+    "headlineLine1": "Who moves,",
+    "headlineLine2": "who waits.",
+    "body": "A traffic signal is the most safety-critical machine most people touch every day. It takes a junction where paths must cross and separates them — not with barriers, but with time. GREENWAVE models the controllers behind that decision across a city network of real intersections, and gives operators the tools to run them.",
+    "ctaPrimary": "Request a pilot",
+    "ctaSecondary": "See how it works",
+    "signalCaption": "Stop · cross traffic clears the box",
+    "stats": {
+      "junctions": {
+        "value": "30",
+        "label": "Junctions in the reference network"
+      },
+      "modes": {
+        "value": "4",
+        "label": "Control modes, from fixed to adaptive"
+      },
+      "shapes": {
+        "value": "5",
+        "label": "Junction geometries modelled"
+      }
+    },
+    "cycle": {
+      "title": "The cycle",
+      "lead": "Every signal runs the same four-step loop. What changes between junctions is how long each step lasts, and who decides.",
+      "steps": {
+        "green": {
+          "name": "Green",
+          "body": "A set of movements that do not conflict is released. How long it stays green is the whole problem."
+        },
+        "yellow": {
+          "name": "Yellow",
+          "body": "A fixed warning interval. Long enough for a driver already in the box to clear it."
+        },
+        "allRed": {
+          "name": "All-red",
+          "body": "Every approach is held. This is the clearance interval that makes the next green safe."
+        },
+        "decision": {
+          "name": "The decision",
+          "body": "The controller picks the next phase. Fixed timing follows a clock. Adaptive follows the queue. The AI layer tunes both."
+        }
+      }
+    },
+    "modes": {
+      "title": "Four ways to run a junction",
+      "lead": "A quiet side street and a six-lane arterial do not deserve the same controller.",
+      "fixed": {
+        "name": "Fixed",
+        "body": "A timing plan set by an engineer and followed regardless of traffic. Cheap, predictable, and right for junctions that never fill."
+      },
+      "adaptive": {
+        "name": "Adaptive",
+        "body": "Detectors extend green while demand keeps arriving and end it early when the queue clears. The phase gaps out or maxes out on its own."
+      },
+      "ai": {
+        "name": "AI",
+        "body": "A language model reviews the junction every few minutes and retunes the adaptive controller, writing its reasoning in plain language for the operator to challenge."
+      },
+      "manual": {
+        "name": "Manual",
+        "body": "The operator holds the phase. Used for incidents, works, and emergency preemption."
+      }
+    },
+    "fieldNotes": {
+      "title": "Field notes",
+      "lead": "Five junction shapes, each with its own conflict set and its own phase ring.",
+      "cross": {
+        "name": "Cross",
+        "body": "Four approaches, eight movements, and a protected left-turn phase that has to be sequenced against through traffic."
+      },
+      "roundabout": {
+        "name": "Roundabout",
+        "body": "Signalised entries rather than a circulating flow. The controller's job is entry metering, not intersection timing."
+      },
+      "y": {
+        "name": "Y-junction",
+        "body": "Three legs at 120°. Merging movements share a phase, so the conflict set is smaller and the cycle is shorter."
+      },
+      "t": {
+        "name": "T-junction",
+        "body": "A side street meeting a main road. The main road keeps priority and the side street gets a short, demand-actuated green."
+      },
+      "penta": {
+        "name": "Five-way",
+        "body": "Five approaches at uneven angles. The hardest case: every phase has to be checked against four other approaches."
+      }
+    },
+    "why": {
+      "title": "Why it matters",
+      "lead": "The cost of a bad signal plan is paid in seconds, multiplied by every vehicle, every day.",
+      "items": {
+        "wait": {
+          "name": "Waiting is a tax",
+          "body": "A minute of unnecessary red at a busy approach is a minute multiplied by every driver behind it. Small timing errors compound into visible queues."
+        },
+        "safety": {
+          "name": "Clearance is not optional",
+          "body": "Yellow and all-red intervals are the only thing standing between a late green and a side impact. They are never shortened, by anyone, for any reason."
+        },
+        "control": {
+          "name": "Operators need to see",
+          "body": "A controller you cannot inspect is a controller you cannot trust. Every decision is logged with its inputs, so any phase can be replayed and challenged."
+        }
+      }
+    },
+    "contact": {
+      "title": "Talk to us",
+      "lead": "We are building this with a city in mind. If you run a network and want to see it against your own junctions, tell us."
+    },
+    "footer": {
+      "tagline": "Signal control for a city network.",
+      "rights": "All rights reserved."
+    }
+  },
+  "placeholder": {
+    "body": "This screen is part of the redesign and is not wired up yet.",
+    "stage": "Stage"
+  }
+}
