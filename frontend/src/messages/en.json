@@ -67,7 +67,8 @@
     "forcedPasswordChangeBody": "Your administrator issued a temporary password. Set a new one before continuing.",
     "currentPassword": "Current password",
     "newPassword": "New password",
-    "confirmPassword": "Confirm new password"
+    "confirmPassword": "Confirm new password",
+    "passwordMismatch": "The two new passwords do not match."
   },
   "marketing": {
     "eyebrow": "Traffic control simulation · live network",
@@ -187,5 +188,36 @@
   "placeholder": {
     "body": "This screen is part of the redesign and is not wired up yet.",
     "stage": "Stage"
+  },
+  "admin": {
+    "title": "Administration",
+    "maintainers": "Maintainers",
+    "newMaintainer": "New maintainer",
+    "username": "Username",
+    "email": "Email",
+    "temporaryPassword": "Temporary password",
+    "subsystems": "Subsystems",
+    "create": "Create",
+    "accounts": "Accounts",
+    "passwordPending": "Password change pending",
+    "delete": "Delete",
+    "newSubsystem": "New subsystem",
+    "slug": "Slug",
+    "name": "Name",
+    "description": "Description",
+    "existing": "Existing subsystems",
+    "junctions": "Junctions",
+    "auditLog": "Audit log",
+    "when": "Time",
+    "actor": "Actor",
+    "junction": "Junction",
+    "action": "Action",
+    "change": "Change",
+    "previous": "Previous",
+    "next": "Next",
+    "resetPassword": "Reset password",
+    "temporaryPasswordPrompt": "New temporary password (min 8 characters)",
+    "junctionPlacement": "Junction placement",
+    "subsystem": "Subsystem"
   }
 }

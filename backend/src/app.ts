@@ -6,7 +6,7 @@ import pinoHttp from 'pino-http';
 import { corsMiddleware } from './middleware/cors';
 import { requestId } from './middleware/requestId';
 import { generalRateLimiter } from './middleware/rateLimit';
-import { authenticate } from './middleware/auth';
+import { authenticate, requireUsableAccount } from './middleware/auth';
 import authRoutes from './routes/auth.routes';
 import signalRoutes from './routes/signals.routes';
 import simulationRoutes from './routes/simulation.routes';
@@ -15,6 +15,8 @@ import analyticsRoutes from './routes/analytics.routes';
 import junctionsRoutes from './routes/junctions.routes';
 import commandsRoutes from './routes/commands.routes';
 import telemetryRoutes from './routes/telemetry.routes';
+import adminRoutes from './routes/admin.routes';
+import auditRoutes from './routes/audit.routes';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { logger } from './config/logger';
 import { setupOpenApi } from './config/openapi';
@@ -36,9 +38,6 @@ app.use(
 app.use(corsMiddleware);
 app.use(express.json({ limit: '100kb' }));
 
-// OpenAPI / Swagger UI (mounted before rate limiter so docs are never throttled)
-setupOpenApi(app);
-
 app.use(generalRateLimiter);
 
 // Health checks (public, no auth)
@@ -58,14 +57,23 @@ app.get('/api/ready', async (_req, res) => {
 // Auth Routes (Public)
 app.use('/api/auth', authRoutes);
 
-// Protected Routes (Authenticate all)
-app.use('/api/signals', authenticate, signalRoutes);
-app.use('/api/simulation', authenticate, simulationRoutes);
-app.use('/api/history', authenticate, historyRoutes);
-app.use('/api/analytics', authenticate, analyticsRoutes);
-app.use('/api/junctions', authenticate, junctionsRoutes);
-app.use('/api/commands', authenticate, commandsRoutes);
-app.use('/api/telemetry', authenticate, telemetryRoutes);
+// Protected routes. `requireUsableAccount` holds an account that still owes a
+// forced password change on every endpoint except the ones under /api/auth.
+const protectedMiddleware = [authenticate, requireUsableAccount];
+
+app.use('/api/signals', ...protectedMiddleware, signalRoutes);
+app.use('/api/simulation', ...protectedMiddleware, simulationRoutes);
+app.use('/api/history', ...protectedMiddleware, historyRoutes);
+app.use('/api/analytics', ...protectedMiddleware, analyticsRoutes);
+app.use('/api/junctions', ...protectedMiddleware, junctionsRoutes);
+app.use('/api/commands', ...protectedMiddleware, commandsRoutes);
+app.use('/api/telemetry', ...protectedMiddleware, telemetryRoutes);
+app.use('/api/audit', ...protectedMiddleware, auditRoutes);
+app.use('/api/admin', ...protectedMiddleware, adminRoutes);
+
+// The API surface is not public: an unauthenticated visitor should not be able
+// to enumerate every endpoint. Mounted after the rate limiter and behind auth.
+setupOpenApi(app, [authenticate, requireUsableAccount]);
 
 // 404 + Global error handler
 app.use(notFoundHandler);

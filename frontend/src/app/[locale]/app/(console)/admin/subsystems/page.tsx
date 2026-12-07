@@ -1,5 +1,5 @@
-import { Placeholder } from '@/components/layout/Placeholder';
+import { SubsystemsView } from '@/components/admin/SubsystemsView';
 
-export default function SubsystemsPage() {
-  return <Placeholder stage={2} titleKey="subsystems" />;
+export default function Page() {
+  return <SubsystemsView />;
 }

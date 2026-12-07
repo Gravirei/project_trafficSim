@@ -30,10 +30,42 @@ const fixtureStore = (() => {
     map_pos: { x: 560, y: 360 },
     geometry: { hw: 60 },
     phases: [
-      { name: 'E·W', short: 'E·W', dur: 'thru', moves: [[0, 'T'], [2, 'T']] },
-      { name: 'E·W L', short: 'E·W·L', dur: 'left', moves: [[0, 'L'], [2, 'L']] },
-      { name: 'N·S', short: 'N·S', dur: 'thru', moves: [[1, 'T'], [3, 'T']] },
-      { name: 'N·S L', short: 'N·S·L', dur: 'left', moves: [[1, 'L'], [3, 'L']] },
+      {
+        name: 'E·W',
+        short: 'E·W',
+        dur: 'thru',
+        moves: [
+          [0, 'T'],
+          [2, 'T'],
+        ],
+      },
+      {
+        name: 'E·W L',
+        short: 'E·W·L',
+        dur: 'left',
+        moves: [
+          [0, 'L'],
+          [2, 'L'],
+        ],
+      },
+      {
+        name: 'N·S',
+        short: 'N·S',
+        dur: 'thru',
+        moves: [
+          [1, 'T'],
+          [3, 'T'],
+        ],
+      },
+      {
+        name: 'N·S L',
+        short: 'N·S·L',
+        dur: 'left',
+        moves: [
+          [1, 'L'],
+          [3, 'L'],
+        ],
+      },
     ],
     move_w: { L: 0.22, T: 0.5, R: 0.28, '*': 0 },
     created_at: new Date(0),
@@ -51,11 +83,52 @@ const fixtureStore = (() => {
     leg_full: ['S', 'SW', 'NW', 'N', 'NE'],
     map_pos: { x: 240, y: 1000 },
     phases: [
-      { name: 'S·N', short: 'S·N', dur: 'thru', moves: [[0, 'T'], [3, 'T']] },
-      { name: 'S·N L', short: 'S·N·L', dur: 'left', moves: [[0, 'L'], [3, 'L']] },
-      { name: 'SW·NE', short: 'SW·NE', dur: 'thru', moves: [[1, 'T'], [4, 'T']] },
-      { name: 'SW·NE L', short: 'SW·NE·L', dur: 'left', moves: [[1, 'L'], [4, 'L']] },
-      { name: 'NW', short: 'NW', dur: 'left', moves: [[2, 'L'], [2, 'T'], [2, 'R']] },
+      {
+        name: 'S·N',
+        short: 'S·N',
+        dur: 'thru',
+        moves: [
+          [0, 'T'],
+          [3, 'T'],
+        ],
+      },
+      {
+        name: 'S·N L',
+        short: 'S·N·L',
+        dur: 'left',
+        moves: [
+          [0, 'L'],
+          [3, 'L'],
+        ],
+      },
+      {
+        name: 'SW·NE',
+        short: 'SW·NE',
+        dur: 'thru',
+        moves: [
+          [1, 'T'],
+          [4, 'T'],
+        ],
+      },
+      {
+        name: 'SW·NE L',
+        short: 'SW·NE·L',
+        dur: 'left',
+        moves: [
+          [1, 'L'],
+          [4, 'L'],
+        ],
+      },
+      {
+        name: 'NW',
+        short: 'NW',
+        dur: 'left',
+        moves: [
+          [2, 'L'],
+          [2, 'T'],
+          [2, 'R'],
+        ],
+      },
     ],
   };
 
@@ -65,7 +138,7 @@ const fixtureStore = (() => {
     code: string,
     name: string,
     shape: 'cross' | 'round' | 'y' | 't',
-    angles: number[],
+    angles: number[]
   ): JunctionDef => ({
     ...CROSS,
     id,
@@ -100,11 +173,13 @@ const { CROSS, PENTA, ROUND, Y, T, DURS } = fixtureStore;
 jest.mock('../src/models/junction.model', () => ({
   JunctionModel: {
     getAll: jest.fn().mockImplementation(async () => {
-      const { CROSS, ROUND, Y, T, PENTA } = (globalThis as { __FIXTURES__?: typeof fixtureStore }).__FIXTURES__!;
+      const { CROSS, ROUND, Y, T, PENTA } = (globalThis as { __FIXTURES__?: typeof fixtureStore })
+        .__FIXTURES__!;
       return [CROSS, ROUND, Y, T, PENTA];
     }),
     getById: jest.fn().mockImplementation(async (id: string) => {
-      const { CROSS, ROUND, Y, T, PENTA } = (globalThis as { __FIXTURES__?: typeof fixtureStore }).__FIXTURES__!;
+      const { CROSS, ROUND, Y, T, PENTA } = (globalThis as { __FIXTURES__?: typeof fixtureStore })
+        .__FIXTURES__!;
       if (id === 'cross') return CROSS;
       if (id === 'round') return ROUND;
       if (id === 'y') return Y;
@@ -127,12 +202,65 @@ jest.mock('../src/models/phaseDuration.model', () => ({
       const { DURS } = (globalThis as { __FIXTURES__?: typeof fixtureStore }).__FIXTURES__!;
       return [DURS];
     }),
-    update: jest.fn().mockImplementation(
-      async (id: string, patch: Partial<PhaseDurations>) => {
-        const { DURS } = (globalThis as { __FIXTURES__?: typeof fixtureStore }).__FIXTURES__!;
-        return { ...DURS, ...patch, junction_id: id };
-      },
+    update: jest.fn().mockImplementation(async (id: string, patch: Partial<PhaseDurations>) => {
+      const { DURS } = (globalThis as { __FIXTURES__?: typeof fixtureStore }).__FIXTURES__!;
+      return { ...DURS, ...patch, junction_id: id };
+    }),
+  },
+}));
+
+jest.mock('../src/models/user.model', () => ({
+  UserModel: {
+    findById: jest.fn().mockImplementation(async (id: number) => {
+      if (id === 1) {
+        return {
+          id: 1,
+          username: 'testadmin',
+          email: 'admin@test.local',
+          password_hash: 'x',
+          role: 'ADMIN',
+          must_change_password: false,
+          created_at: new Date(0),
+        };
+      }
+      if (id === 2) {
+        return {
+          id: 2,
+          username: 'testmaint',
+          email: 'maint@test.local',
+          password_hash: 'x',
+          role: 'MAINTAINER',
+          must_change_password: false,
+          created_at: new Date(0),
+        };
+      }
+      return null;
+    }),
+    subsystemIds: jest.fn().mockResolvedValue([]),
+  },
+}));
+
+// The maintainer fixture controls 'cross' only, so every other junction must
+// refuse a command from it.
+jest.mock('../src/lib/access', () => ({
+  passwordChangedSecond: jest.fn().mockReturnValue(0),
+  controllableJunctionIds: jest
+    .fn()
+    .mockImplementation(async (_userId: number, role: string) =>
+      role === 'ADMIN' ? null : ['cross']
     ),
+  canControlJunction: jest
+    .fn()
+    .mockImplementation(
+      async (_userId: number, role: string, junctionId: string) =>
+        role === 'ADMIN' || junctionId === 'cross'
+    ),
+}));
+
+jest.mock('../src/models/audit.model', () => ({
+  AuditModel: {
+    append: jest.fn().mockResolvedValue(undefined),
+    list: jest.fn().mockResolvedValue([]),
   },
 }));
 
@@ -147,13 +275,11 @@ jest.mock('../src/models/eventLog.model', () => ({
 // Make fixtures available to the mock factories via globalThis.
 (globalThis as { __FIXTURES__?: typeof fixtureStore }).__FIXTURES__ = fixtureStore;
 
-function makeToken(role: 'ADMIN' | 'VIEWER' = 'ADMIN'): string {
-  return jwt.sign({ id: 1, username: 'testadmin', role }, env.JWT_SECRET, {
-    expiresIn: '1h',
-  });
+function makeToken(id: number, username: string, role: string): string {
+  return jwt.sign({ id, username, role }, env.JWT_SECRET, { expiresIn: '1h' });
 }
-const adminToken = makeToken('ADMIN');
-const viewerToken = makeToken('VIEWER');
+const adminToken = makeToken(1, 'testadmin', 'ADMIN');
+const maintainerToken = makeToken(2, 'testmaint', 'MAINTAINER');
 const auth = (token: string) => `Bearer ${token}`;
 
 beforeAll(async () => {
@@ -169,9 +295,7 @@ describe('GET /api/junctions', () => {
   });
 
   it('returns array of 5 seeded junctions when authenticated', async () => {
-    const res = await request(app)
-      .get('/api/junctions')
-      .set('Authorization', auth(adminToken));
+    const res = await request(app).get('/api/junctions').set('Authorization', auth(adminToken));
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body.data)).toBe(true);
     const ids = res.body.data.map((j: { id: string }) => j.id);
@@ -197,16 +321,22 @@ describe('GET /api/junctions', () => {
 
 describe('PUT /api/junctions/:id/durations', () => {
   it('returns 401 without auth', async () => {
-    const res = await request(app)
-      .put('/api/junctions/cross/durations')
-      .send({ thru: 20 });
+    const res = await request(app).put('/api/junctions/cross/durations').send({ thru: 20 });
     expect(res.status).toBe(401);
   });
 
-  it('returns 403 for VIEWER', async () => {
+  it('returns 200 for a maintainer assigned to the junction', async () => {
     const res = await request(app)
       .put('/api/junctions/cross/durations')
-      .set('Authorization', auth(viewerToken))
+      .set('Authorization', auth(maintainerToken))
+      .send({ thru: 20 });
+    expect(res.status).toBe(200);
+  });
+
+  it('returns 403 for a maintainer not assigned to the junction', async () => {
+    const res = await request(app)
+      .put('/api/junctions/penta/durations')
+      .set('Authorization', auth(maintainerToken))
       .send({ thru: 20 });
     expect(res.status).toBe(403);
   });
@@ -238,10 +368,10 @@ describe('POST /api/commands/:id/reset', () => {
     expect(res.body.ok).toBe(true);
   });
 
-  it('returns 403 for VIEWER', async () => {
+  it('returns 403 for a maintainer not assigned to the junction', async () => {
     const res = await request(app)
-      .post('/api/commands/cross/reset')
-      .set('Authorization', auth(viewerToken));
+      .post('/api/commands/penta/reset')
+      .set('Authorization', auth(maintainerToken));
     expect(res.status).toBe(403);
   });
 
@@ -334,7 +464,7 @@ describe('POST /api/commands/:id/snapshot (client → audit push)', () => {
   it('returns 200 without ADMIN', async () => {
     const res = await request(app)
       .post('/api/commands/cross/snapshot')
-      .set('Authorization', auth(viewerToken))
+      .set('Authorization', auth(maintainerToken))
       .send({
         junctionId: 'cross',
         simT: 1,
@@ -353,7 +483,7 @@ describe('POST /api/commands/:id/snapshot (client → audit push)', () => {
   it('returns 400 when junctionId does not match', async () => {
     const res = await request(app)
       .post('/api/commands/cross/snapshot')
-      .set('Authorization', auth(viewerToken))
+      .set('Authorization', auth(maintainerToken))
       .send({
         junctionId: 'penta',
         simT: 1,
@@ -412,7 +542,7 @@ describe('GET /api/telemetry', () => {
   it('GET /junction/:id/drifts is ADMIN-only', async () => {
     const res = await request(app)
       .get('/api/telemetry/junction/cross/drifts')
-      .set('Authorization', auth(viewerToken));
+      .set('Authorization', auth(maintainerToken));
     expect(res.status).toBe(403);
   });
 });

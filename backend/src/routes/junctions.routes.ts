@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { JunctionModel } from '../models/junction.model';
 import { PhaseDurationModel, type DurationKey } from '../models/phaseDuration.model';
 import { auditRunner } from '../engine/auditRunner';
-import { authorize } from '../middleware/auth';
+import { requireJunctionControl } from '../middleware/auth';
+import { AuditModel } from '../models/audit.model';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../lib/errors';
 
@@ -44,7 +45,7 @@ router.get(
 
 router.put(
   '/:id/durations',
-  authorize('ADMIN'),
+  requireJunctionControl,
   validate({ params: idParamSchema, body: durationPatchSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as z.infer<typeof idParamSchema>;
@@ -59,13 +60,36 @@ router.put(
     for (const key of ['thru', 'left', 'yellow', 'allred'] as const) {
       if (patch[key] !== undefined) dbPatch[key] = patch[key];
     }
+
+    const before = await PhaseDurationModel.getByJunctionId(id);
     const updated = await PhaseDurationModel.update(id, dbPatch);
     if (!updated) {
       res.status(500).json({ error: 'failed to update durations' });
       return;
     }
+
     // Propagate to the live engine.
     auditRunner.setDurations(id, patch);
+
+    await AuditModel.append({
+      actorId: req.user?.id ?? null,
+      actorRole: req.user?.role ?? null,
+      junctionId: id,
+      action: 'junction.durations_changed',
+      before: before && {
+        thru: before.thru,
+        left: before.left,
+        yellow: before.yellow,
+        allred: before.allred,
+      },
+      after: {
+        thru: updated.thru,
+        left: updated.left,
+        yellow: updated.yellow,
+        allred: updated.allred,
+      },
+    });
+
     res.json({ data: updated });
   })
 );

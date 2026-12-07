@@ -1,5 +1,5 @@
-import { Placeholder } from '@/components/layout/Placeholder';
+import { MaintainersView } from '@/components/admin/MaintainersView';
 
-export default function MaintainersPage() {
-  return <Placeholder stage={2} titleKey="maintainers" />;
+export default function Page() {
+  return <MaintainersView />;
 }

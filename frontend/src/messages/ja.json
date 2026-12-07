@@ -67,7 +67,8 @@
     "forcedPasswordChangeBody": "管理者が仮パスワードを発行しました。続行する前に新しいパスワードを設定してください。",
     "currentPassword": "現在のパスワード",
     "newPassword": "新しいパスワード",
-    "confirmPassword": "新しいパスワード（確認）"
+    "confirmPassword": "新しいパスワード（確認）",
+    "passwordMismatch": "新しいパスワードが一致しません。"
   },
   "marketing": {
     "eyebrow": "交通信号制御シミュレーション · ライブネットワーク",
@@ -187,5 +188,36 @@
   "placeholder": {
     "body": "この画面はリデザインの途中で、まだ接続されていません。",
     "stage": "ステージ"
+  },
+  "admin": {
+    "title": "管理",
+    "maintainers": "保守担当",
+    "newMaintainer": "保守担当を追加",
+    "username": "ユーザー名",
+    "email": "メールアドレス",
+    "temporaryPassword": "仮パスワード",
+    "subsystems": "サブシステム",
+    "create": "作成",
+    "accounts": "アカウント",
+    "passwordPending": "パスワード変更待ち",
+    "delete": "削除",
+    "newSubsystem": "サブシステムを追加",
+    "slug": "スラッグ",
+    "name": "名称",
+    "description": "説明",
+    "existing": "既存のサブシステム",
+    "junctions": "交差点",
+    "auditLog": "監査ログ",
+    "when": "時刻",
+    "actor": "操作者",
+    "junction": "交差点",
+    "action": "操作",
+    "change": "変更",
+    "previous": "前へ",
+    "next": "次へ",
+    "resetPassword": "パスワード再設定",
+    "temporaryPasswordPrompt": "新しい仮パスワード（8文字以上）",
+    "junctionPlacement": "交差点の配置",
+    "subsystem": "サブシステム"
   }
 }

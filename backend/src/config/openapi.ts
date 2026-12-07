@@ -1,4 +1,4 @@
-import { Application, Request, Response } from 'express';
+import { Application, Request, RequestHandler, Response } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import {
   OpenAPIRegistry,
@@ -12,7 +12,7 @@ extendZodWithOpenApi(z);
 
 // Re-import the route-level zod schemas to keep registration co-located
 // with the OpenAPI definition (no mutation of the original schemas).
-import { loginSchema, registerSchema, changePasswordSchema } from '../routes/auth.routes';
+import { loginSchema, changePasswordSchema } from '../routes/auth.routes';
 import { createSignalSchema, updateSignalSchema, idParamSchema } from '../routes/signals.routes';
 import {
   modeSchema,
@@ -97,27 +97,28 @@ registry.registerPath({
 
 registry.registerPath({
   method: 'post',
-  path: '/api/auth/register',
-  summary: 'Register a new user (Admin only)',
-  tags: ['Auth'],
+  path: '/api/admin/users',
+  summary: 'Create a maintainer with a temporary password (Admin only)',
+  tags: ['Admin'],
   security: bearer,
-  request: { body: { content: { 'application/json': { schema: registerSchema } } } },
-  responses: {
-    201: {
-      description: 'User created',
+  request: {
+    body: {
       content: {
         'application/json': {
           schema: z.object({
-            id: z.number(),
-            username: z.string(),
-            email: z.string(),
-            role: z.string(),
+            username: z.string().min(3).max(50),
+            email: z.string().email(),
+            password: z.string().min(8).max(128),
+            subsystemIds: z.array(z.number().int().positive()),
           }),
         },
       },
     },
+  },
+  responses: {
+    201: { description: 'Maintainer created; mustChangePassword is true' },
     400: {
-      description: 'Validation failed',
+      description: 'Validation failed or unknown subsystem',
       content: { 'application/json': { schema: ErrorResponse } },
     },
     401: {
@@ -129,7 +130,7 @@ registry.registerPath({
       content: { 'application/json': { schema: ErrorResponse } },
     },
     409: {
-      description: 'Username already taken',
+      description: 'Email already registered',
       content: { 'application/json': { schema: ErrorResponse } },
     },
   },
@@ -138,7 +139,7 @@ registry.registerPath({
 registry.registerPath({
   method: 'post',
   path: '/api/auth/change-password',
-  summary: 'Change a user password (Admin only)',
+  summary: 'Change your own password, clearing any forced-change flag',
   tags: ['Auth'],
   security: bearer,
   request: { body: { content: { 'application/json': { schema: changePasswordSchema } } } },
@@ -428,8 +429,14 @@ registry.registerPath({
         },
       },
     },
-    400: { description: 'Invalid query or time range', content: { 'application/json': { schema: ErrorResponse } } },
-    401: { description: 'Unauthenticated', content: { 'application/json': { schema: ErrorResponse } } },
+    400: {
+      description: 'Invalid query or time range',
+      content: { 'application/json': { schema: ErrorResponse } },
+    },
+    401: {
+      description: 'Unauthenticated',
+      content: { 'application/json': { schema: ErrorResponse } },
+    },
   },
 });
 
@@ -452,7 +459,7 @@ const analyticsKpiSchema = z.object({
       avgWait: z.number(),
       p95Queue: z.number(),
       peakQueue: z.number(),
-    }),
+    })
   ),
 });
 
@@ -475,8 +482,14 @@ registry.registerPath({
         },
       },
     },
-    400: { description: 'Invalid query', content: { 'application/json': { schema: ErrorResponse } } },
-    401: { description: 'Unauthenticated', content: { 'application/json': { schema: ErrorResponse } } },
+    400: {
+      description: 'Invalid query',
+      content: { 'application/json': { schema: ErrorResponse } },
+    },
+    401: {
+      description: 'Unauthenticated',
+      content: { 'application/json': { schema: ErrorResponse } },
+    },
   },
 });
 
@@ -500,7 +513,7 @@ registry.registerPath({
                 p95Queue: z.number(),
                 peakQueue: z.number(),
                 samples: z.number(),
-              }),
+              })
             ),
             meta: z.object({
               window: z.string(),
@@ -512,8 +525,14 @@ registry.registerPath({
         },
       },
     },
-    400: { description: 'Invalid query', content: { 'application/json': { schema: ErrorResponse } } },
-    401: { description: 'Unauthenticated', content: { 'application/json': { schema: ErrorResponse } } },
+    400: {
+      description: 'Invalid query',
+      content: { 'application/json': { schema: ErrorResponse } },
+    },
+    401: {
+      description: 'Unauthenticated',
+      content: { 'application/json': { schema: ErrorResponse } },
+    },
   },
 });
 
@@ -543,13 +562,14 @@ export function generateOpenApiDocument(): ReturnType<OpenApiGeneratorV3['genera
  * Mounts Swagger UI and the raw OpenAPI JSON endpoint on the given app.
  * Call after express.json() and corsMiddleware so docs aren't rate-limited.
  */
-export function setupOpenApi(app: Application): void {
+export function setupOpenApi(app: Application, guard: RequestHandler[] = []): void {
   const document = generateOpenApiDocument();
-  app.get('/api/openapi.json', (_req: Request, res: Response) => {
+  app.get('/api/openapi.json', ...guard, (_req: Request, res: Response) => {
     res.json(document);
   });
   app.use(
     '/api/docs',
+    ...guard,
     swaggerUi.serve,
     swaggerUi.setup(document, {
       customSiteTitle: 'Traffic Simulation API Docs',

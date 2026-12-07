@@ -1,9 +1,16 @@
-import { ConsoleShell } from '@/components/layout/ConsoleShell';
+'use client';
 
-/**
- * Stage 1 renders the console as an administrator. Stage 2 replaces this with
- * the role resolved from the authenticated session.
- */
+import { ConsoleShell, type ConsoleRole } from '@/components/layout/ConsoleShell';
+import { RequireSession } from '@/components/auth/RequireSession';
+import { useSession } from '@/components/auth/SessionProvider';
+
 export default function ConsoleLayout({ children }: { children: React.ReactNode }) {
-  return <ConsoleShell role="admin">{children}</ConsoleShell>;
+  const { session } = useSession();
+  const role: ConsoleRole = session?.user.role === 'MAINTAINER' ? 'maintainer' : 'admin';
+
+  return (
+    <RequireSession>
+      <ConsoleShell role={role}>{children}</ConsoleShell>
+    </RequireSession>
+  );
 }

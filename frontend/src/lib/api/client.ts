@@ -4,6 +4,10 @@
  * through every call site. The base URL comes from NEXT_PUBLIC_API_URL.
  */
 import type {
+  ApiAdminUser,
+  ApiAuditEntry,
+  ApiSession,
+  ApiSubsystem,
   AnalyticsBucket,
   AnalyticsWindow,
   ApiAnalyticsPoint,
@@ -16,7 +20,6 @@ import type {
   ApiLoginResponse,
   ApiSnapshot,
   ApiSparkPoint,
-  ApiUser,
 } from './types';
 
 export class ApiError extends Error {
@@ -37,18 +40,41 @@ export interface ApiClientOptions {
 
 export interface ApiClient {
   login(email: string, password: string): Promise<ApiLoginResponse>;
-  me(): Promise<{ user: ApiUser }>;
+  me(): Promise<ApiSession>;
+  changePassword(currentPassword: string, newPassword: string): Promise<void>;
+  listUsers(): Promise<ApiAdminUser[]>;
+  createUser(input: {
+    username: string;
+    email: string;
+    password: string;
+    subsystemIds: number[];
+  }): Promise<ApiAdminUser>;
+  setUserSubsystems(userId: number, subsystemIds: number[]): Promise<void>;
+  resetUserPassword(userId: number, password: string): Promise<void>;
+  deleteUser(userId: number): Promise<void>;
+  listSubsystems(): Promise<ApiSubsystem[]>;
+  createSubsystem(input: {
+    slug: string;
+    name: string;
+    description: string | null;
+  }): Promise<ApiSubsystem>;
+  updateSubsystem(
+    id: number,
+    input: { name: string; description: string | null }
+  ): Promise<ApiSubsystem>;
+  assignJunctionSubsystem(junctionId: string, subsystemId: number): Promise<void>;
+  getAudit(limit?: number, offset?: number): Promise<ApiAuditEntry[]>;
   getJunctions(): Promise<ApiJunction[]>;
   getJunction(id: string): Promise<ApiJunction>;
   getSnapshot(id: string): Promise<ApiSnapshot>;
   getEvents(id: string, sinceMs?: number, limit?: number): Promise<ApiEvent[]>;
-  getSpark(id: string, windowSec?: number): Promise<ApiSparkPoint[]>;
+  getSpark(id: string): Promise<ApiSparkPoint[]>;
   getDrifts(id: string): Promise<unknown[]>;
   getAnalyticsSummary(window?: AnalyticsWindow, junctionId?: string): Promise<ApiAnalyticsSummary>;
   getAnalyticsSeries(
     window?: AnalyticsWindow,
     bucket?: AnalyticsBucket,
-    junctionId?: string,
+    junctionId?: string
   ): Promise<ApiAnalyticsPoint[]>;
   getHistory(query?: ApiHistoryQuery): Promise<ApiHistoryResponse>;
   command(id: string, kind: string, body?: unknown): Promise<ApiCommandResult>;
@@ -121,7 +147,56 @@ export function createApi(opts: ApiClientOptions): ApiClient {
     login: (email, password) => {
       return call<ApiLoginResponse>('POST', '/api/auth/login', { email, password });
     },
-    me: () => call<{ user: ApiUser }>('GET', '/api/auth/me'),
+    me: () => call<ApiSession>('GET', '/api/auth/me'),
+    changePassword: async (currentPassword, newPassword) => {
+      await call<{ ok: true }>('POST', '/api/auth/change-password', {
+        currentPassword,
+        newPassword,
+      });
+    },
+    listUsers: async () => {
+      const res = await call<{ data: ApiAdminUser[] }>('GET', '/api/admin/users');
+      return res.data;
+    },
+    createUser: async (input) => {
+      const res = await call<{ data: ApiAdminUser }>('POST', '/api/admin/users', input);
+      return res.data;
+    },
+    setUserSubsystems: async (userId, subsystemIds) => {
+      await call<{ data: unknown }>('PUT', `/api/admin/users/${userId}/subsystems`, {
+        subsystemIds,
+      });
+    },
+    resetUserPassword: async (userId, password) => {
+      await call<{ ok: true }>('POST', `/api/admin/users/${userId}/reset-password`, { password });
+    },
+    deleteUser: async (userId) => {
+      await call<{ ok: true }>('DELETE', `/api/admin/users/${userId}`);
+    },
+    listSubsystems: async () => {
+      const res = await call<{ data: ApiSubsystem[] }>('GET', '/api/admin/subsystems');
+      return res.data;
+    },
+    createSubsystem: async (input) => {
+      const res = await call<{ data: ApiSubsystem }>('POST', '/api/admin/subsystems', input);
+      return res.data;
+    },
+    updateSubsystem: async (id, input) => {
+      const res = await call<{ data: ApiSubsystem }>('PUT', `/api/admin/subsystems/${id}`, input);
+      return res.data;
+    },
+    assignJunctionSubsystem: async (junctionId, subsystemId) => {
+      await call<{ data: unknown }>('PUT', `/api/admin/junctions/${junctionId}/subsystem`, {
+        subsystemId,
+      });
+    },
+    getAudit: async (limit = 50, offset = 0) => {
+      const res = await call<{ data: ApiAuditEntry[] }>(
+        'GET',
+        `/api/audit?limit=${limit}&offset=${offset}`
+      );
+      return res.data;
+    },
     getJunctions: async () => {
       const res = await call<{ data: ApiJunction[] }>('GET', '/api/junctions');
       return res.data;
@@ -137,17 +212,14 @@ export function createApi(opts: ApiClientOptions): ApiClient {
     getEvents: async (id, sinceMs = 0, limit = 70) => {
       const res = await call<{ data: ApiEvent[] }>(
         'GET',
-        `/api/telemetry/junction/${id}/events?sinceMs=${sinceMs}&limit=${limit}`,
+        `/api/telemetry/junction/${id}/events?sinceMs=${sinceMs}&limit=${limit}`
       );
       return res.data;
     },
-    getSpark: async (id, _windowSec = 90) => {
-      // Backend Phase 4 spark endpoint exists but uses phase log; the
-      // client sim is authoritative for live sparkline. This call is
-      // used for cold reload backfill (Phase 7).
+    getSpark: async (id) => {
       const res = await call<{ data: ApiSparkPoint[] }>(
         'GET',
-        `/api/telemetry/junction/${id}/spark`,
+        `/api/telemetry/junction/${id}/spark`
       );
       return res.data;
     },
@@ -158,14 +230,14 @@ export function createApi(opts: ApiClientOptions): ApiClient {
     getAnalyticsSummary: async (window = '1h', junctionId) => {
       const res = await call<{ data: ApiAnalyticsSummary }>(
         'GET',
-        `/api/analytics/summary${safeQuery({ window, junction_id: junctionId })}`,
+        `/api/analytics/summary${safeQuery({ window, junction_id: junctionId })}`
       );
       return res.data;
     },
     getAnalyticsSeries: async (window = '1h', bucket = '15', junctionId) => {
       const res = await call<{ data: ApiAnalyticsPoint[] }>(
         'GET',
-        `/api/analytics/series${safeQuery({ window, bucket, junction_id: junctionId })}`,
+        `/api/analytics/series${safeQuery({ window, bucket, junction_id: junctionId })}`
       );
       return res.data;
     },
@@ -178,7 +250,7 @@ export function createApi(opts: ApiClientOptions): ApiClient {
           page: query.page,
           from: query.from,
           to: query.to,
-        })}`,
+        })}`
       ),
     command: (id, kind, body) =>
       call<ApiCommandResult>('POST', `/api/commands/${id}/${kind}`, body ?? {}),

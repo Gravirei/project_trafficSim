@@ -3,32 +3,35 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { UserModel } from '../models/user.model';
-import { authenticate, authorize } from '../middleware/auth';
+import { AuditModel } from '../models/audit.model';
+import { authenticate } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { loginRateLimiter } from '../middleware/rateLimit';
 import { asyncHandler } from '../lib/errors';
+import { controllableJunctionIds } from '../lib/access';
 import { env } from '../config/env';
 
 const router = Router();
 
 const loginSchema = z.object({
-  email: z.string().email().endsWith('@gravirei.com', 'Only @gravirei.com emails allowed'),
+  email: z.string().email(),
   password: z.string().min(1, 'Password required'),
 });
 
-const registerSchema = z.object({
-  username: z.string().min(3).max(50),
-  email: z.string().email().endsWith('@gravirei.com'),
-  password: z.string().min(8).max(128),
-  role: z.enum(['ADMIN', 'VIEWER']).optional().default('VIEWER'),
-});
+const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1),
+    newPassword: z.string().min(8).max(128),
+  })
+  .strict();
 
-const changePasswordSchema = z.object({
-  targetUserId: z.number().int().positive(),
-  newPassword: z.string().min(8).max(128),
-});
+export { loginSchema, changePasswordSchema };
 
-export { loginSchema, registerSchema, changePasswordSchema };
+function issueToken(id: number, username: string, role: string): string {
+  return jwt.sign({ id, username, role }, env.JWT_SECRET, {
+    expiresIn: env.JWT_EXPIRES_IN as unknown as number,
+  } as jwt.SignOptions);
+}
 
 router.post(
   '/login',
@@ -38,71 +41,104 @@ router.post(
     const { email, password } = req.body as z.infer<typeof loginSchema>;
 
     const user = await UserModel.findByEmail(email);
-    if (!user) {
+    // Compare against a dummy hash when the account is missing so a wrong
+    // address and a wrong password take the same time to answer.
+    const hash =
+      user?.password_hash ?? '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidin';
+    const valid = await bcrypt.compare(password, hash);
+
+    if (!user || !valid) {
       res.status(401).json({ error: 'Invalid credentials' });
       return;
     }
 
-    const isValid = await bcrypt.compare(password, user.password_hash);
-    if (!isValid) {
-      res.status(401).json({ error: 'Invalid credentials' });
-      return;
-    }
+    await AuditModel.append({
+      actorId: user.id,
+      actorRole: user.role,
+      junctionId: null,
+      action: 'auth.login',
+    });
 
-    const payload = { id: user.id, username: user.username, role: user.role };
-    const token = jwt.sign(payload, env.JWT_SECRET, {
-      expiresIn: env.JWT_EXPIRES_IN as unknown as number,
-    } as jwt.SignOptions);
+    // Assignments come back with the login so the client does not need a
+    // second round-trip before it can render the right shell.
+    const [subsystemIds, junctionIds] = await Promise.all([
+      UserModel.subsystemIds(user.id),
+      controllableJunctionIds(user.id, user.role),
+    ]);
 
-    res.json({ token, user: payload });
+    res.json({
+      token: issueToken(user.id, user.username, user.role),
+      user: {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        role: user.role,
+        mustChangePassword: user.must_change_password,
+      },
+      subsystemIds,
+      controllableJunctionIds: junctionIds,
+    });
   })
 );
 
-router.get('/me', authenticate, (req: Request, res: Response) => {
-  res.json({ user: req.user });
-});
-
-// Admin only.
-router.post(
-  '/register',
+router.get(
+  '/me',
   authenticate,
-  authorize('ADMIN'),
-  validate({ body: registerSchema }),
   asyncHandler(async (req: Request, res: Response) => {
-    const { username, email, password, role } = req.body as z.infer<typeof registerSchema>;
+    const user = req.user!;
+    const [subsystemIds, junctionIds] = await Promise.all([
+      UserModel.subsystemIds(user.id),
+      controllableJunctionIds(user.id, user.role),
+    ]);
 
-    const existing = await UserModel.findByUsername(username);
-    if (existing) {
-      res.status(409).json({ error: 'Username already taken' });
-      return;
-    }
-
-    const userRole = role === 'ADMIN' ? 'ADMIN' : 'VIEWER';
-    const hash = await bcrypt.hash(password, 10);
-
-    const newUser = await UserModel.create(username, email, hash, userRole);
-    res.status(201).json(newUser);
+    res.json({
+      user: {
+        id: user.id,
+        username: user.username,
+        role: user.role,
+        mustChangePassword: user.mustChangePassword,
+      },
+      // null means every junction, which is the administrator case.
+      subsystemIds,
+      controllableJunctionIds: junctionIds,
+    });
   })
 );
 
-// Admin only.
 router.post(
   '/change-password',
   authenticate,
-  authorize('ADMIN'),
   validate({ body: changePasswordSchema }),
   asyncHandler(async (req: Request, res: Response) => {
-    const { targetUserId, newPassword } = req.body as z.infer<typeof changePasswordSchema>;
+    const { currentPassword, newPassword } = req.body as z.infer<typeof changePasswordSchema>;
+    const user = req.user!;
 
-    const hash = await bcrypt.hash(newPassword, 10);
-    const success = await UserModel.changePassword(targetUserId, hash);
-
-    if (!success) {
-      res.status(404).json({ error: 'User not found' });
+    const record = await UserModel.findById(user.id);
+    if (!record) {
+      res.status(401).json({ error: 'Invalid or expired token' });
       return;
     }
 
-    res.json({ message: 'Password updated successfully' });
+    const valid = await bcrypt.compare(currentPassword, record.password_hash);
+    if (!valid) {
+      res.status(401).json({ error: 'Current password is incorrect' });
+      return;
+    }
+
+    if (currentPassword === newPassword) {
+      res.status(400).json({ error: 'New password must differ from the current one' });
+      return;
+    }
+
+    await UserModel.setPassword(user.id, await bcrypt.hash(newPassword, 10));
+    await AuditModel.append({
+      actorId: user.id,
+      actorRole: user.role,
+      junctionId: null,
+      action: 'auth.password_changed',
+    });
+
+    res.json({ ok: true });
   })
 );
 

@@ -1,38 +1,27 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { TOKEN_KEY, USER_KEY, loadSession, saveSession, clearSession, hasStoredSession } from '../session';
+import { TOKEN_KEY, loadToken, saveToken, clearToken, hasStoredToken } from '../session';
 
-const user = { id: 1, username: 'admin', email: 'admin@gravirei.com', role: 'ADMIN' } as never;
-
-describe('auth session persistence', () => {
+describe('auth token persistence', () => {
   beforeEach(() => {
     localStorage.clear();
   });
 
-  it('returns empty session when nothing stored', () => {
-    expect(loadSession()).toEqual({ token: null, user: null });
-    expect(hasStoredSession()).toBe(false);
+  it('returns null when nothing is stored', () => {
+    expect(loadToken()).toBeNull();
+    expect(hasStoredToken()).toBe(false);
   });
 
-  it('saves and restores token + user across reads', () => {
-    saveSession('jwt-token-abc', user);
+  it('saves and restores a token', () => {
+    saveToken('jwt-token-abc');
     expect(localStorage.getItem(TOKEN_KEY)).toBe('jwt-token-abc');
-    const session = loadSession();
-    expect(session.token).toBe('jwt-token-abc');
-    expect(session.user).toMatchObject({ username: 'admin' });
-    expect(hasStoredSession()).toBe(true);
+    expect(loadToken()).toBe('jwt-token-abc');
+    expect(hasStoredToken()).toBe(true);
   });
 
-  it('clearSession removes both keys', () => {
-    saveSession('jwt-token-abc', user);
-    clearSession();
+  it('clearToken removes the key', () => {
+    saveToken('jwt-token-abc');
+    clearToken();
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
-    expect(localStorage.getItem(USER_KEY)).toBeNull();
-    expect(loadSession()).toEqual({ token: null, user: null });
-  });
-
-  it('survives corrupt user JSON without throwing', () => {
-    localStorage.setItem(TOKEN_KEY, 'jwt');
-    localStorage.setItem(USER_KEY, '{not-json');
-    expect(loadSession()).toEqual({ token: null, user: null });
+    expect(loadToken()).toBeNull();
   });
 });

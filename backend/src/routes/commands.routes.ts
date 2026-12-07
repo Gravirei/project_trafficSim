@@ -2,7 +2,8 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { auditRunner } from '../engine/auditRunner';
 import { EventLogModel } from '../models/eventLog.model';
-import { authorize } from '../middleware/auth';
+import { AuditModel } from '../models/audit.model';
+import { requireJunctionControl } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../lib/errors';
 import { logger } from '../config/logger';
@@ -74,28 +75,44 @@ export {
   clientSnapshotSchema,
 };
 
-/** Log a command to event_log (tag='sys') and return {ok, status}. */
+/** The controller state a command is about to change, for the audit trail. */
+function stateOf(junctionId: string): unknown {
+  const engine = auditRunner.getEngines().get(junctionId);
+  if (!engine) return null;
+  const snapshot = engine.snapshot();
+  return { phase: snapshot.phase, interval: snapshot.interval, mode: engine.mode };
+}
+
+/** Log a command to event_log (tag='sys'), record it in the audit trail, and ack. */
 async function logAndAck(
+  req: Request,
   junctionId: string,
-  cmd: string,
+  action: string,
   body: unknown,
   res: Response,
-  status: Record<string, unknown> = {},
+  before: unknown,
+  status: Record<string, unknown> = {}
 ): Promise<void> {
   await EventLogModel.append(
     junctionId,
     auditRunner.getEngines().get(junctionId)?.simT ?? 0,
     'sys',
-    `${cmd}: ${JSON.stringify(body)}`,
+    `${action}: ${JSON.stringify(body)}`
   );
+
+  await AuditModel.append({
+    actorId: req.user?.id ?? null,
+    actorRole: req.user?.role ?? null,
+    junctionId,
+    action: `command.${action.toLowerCase()}`,
+    before,
+    after: status,
+  });
+
   res.json({ ok: true, status });
 }
 
-function applyOrRespond(
-  junctionId: string,
-  cmd: Command,
-  res: Response,
-): boolean {
+function applyOrRespond(junctionId: string, cmd: Command, res: Response): boolean {
   const result = auditRunner.applyCommand(junctionId, cmd);
   if (!result.ok) {
     res.status(400).json({ ok: false, reason: result.reason });
@@ -104,104 +121,100 @@ function applyOrRespond(
   return true;
 }
 
+/** Rejects the request when the junction is unknown, before any state is touched. */
+function junctionExists(junctionId: string, res: Response): boolean {
+  if (!auditRunner.getEngines().has(junctionId)) {
+    res.status(404).json({ ok: false, reason: 'junction not found' });
+    return false;
+  }
+  return true;
+}
+
 router.post(
   '/:id/reset',
-  authorize('ADMIN'),
+  requireJunctionControl,
   validate({ params: idParamSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as z.infer<typeof idParamSchema>;
-    if (!auditRunner.getEngines().has(id)) {
-      res.status(404).json({ ok: false, reason: 'junction not found' });
-      return;
-    }
+    if (!junctionExists(id, res)) return;
+    const before = stateOf(id);
     if (!applyOrRespond(id, { kind: 'reset' }, res)) return;
-    await logAndAck(id, 'RESET', req.body ?? {}, res);
+    await logAndAck(req, id, 'RESET', req.body ?? {}, res, before);
   })
 );
 
 router.post(
   '/:id/set-mode',
-  authorize('ADMIN'),
+  requireJunctionControl,
   validate({ params: idParamSchema, body: setModeSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as z.infer<typeof idParamSchema>;
     const body = req.body as z.infer<typeof setModeSchema>;
-    if (!auditRunner.getEngines().has(id)) {
-      res.status(404).json({ ok: false, reason: 'junction not found' });
-      return;
-    }
+    if (!junctionExists(id, res)) return;
+    const before = stateOf(id);
     if (!applyOrRespond(id, { kind: 'setMode', mode: body.mode }, res)) return;
-    await logAndAck(id, 'SET_MODE', body, res, { mode: body.mode });
+    await logAndAck(req, id, 'SET_MODE', body, res, before, { mode: body.mode });
   })
 );
 
 router.post(
   '/:id/preempt',
-  authorize('ADMIN'),
+  requireJunctionControl,
   validate({ params: idParamSchema, body: preemptSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as z.infer<typeof idParamSchema>;
     const body = req.body as z.infer<typeof preemptSchema>;
-    if (!auditRunner.getEngines().has(id)) {
-      res.status(404).json({ ok: false, reason: 'junction not found' });
-      return;
-    }
+    if (!junctionExists(id, res)) return;
+    const before = stateOf(id);
     if (!applyOrRespond(id, { kind: 'preempt', leg: body.leg }, res)) return;
-    await logAndAck(id, 'PREEMPT', body, res);
+    await logAndAck(req, id, 'PREEMPT', body, res, before, { leg: body.leg });
   })
 );
 
 router.post(
   '/:id/ped-call',
-  authorize('ADMIN'),
+  requireJunctionControl,
   validate({ params: idParamSchema, body: pedCallSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as z.infer<typeof idParamSchema>;
     const body = req.body as z.infer<typeof pedCallSchema>;
-    if (!auditRunner.getEngines().has(id)) {
-      res.status(404).json({ ok: false, reason: 'junction not found' });
-      return;
-    }
+    if (!junctionExists(id, res)) return;
+    const before = stateOf(id);
     if (!applyOrRespond(id, { kind: 'pedCall', side: body.side }, res)) return;
-    await logAndAck(id, 'PED_CALL', body, res);
+    await logAndAck(req, id, 'PED_CALL', body, res, before, { side: body.side });
   })
 );
 
 router.post(
   '/:id/force-phase',
-  authorize('ADMIN'),
+  requireJunctionControl,
   validate({ params: idParamSchema, body: forcePhaseSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as z.infer<typeof idParamSchema>;
     const body = req.body as z.infer<typeof forcePhaseSchema>;
-    if (!auditRunner.getEngines().has(id)) {
-      res.status(404).json({ ok: false, reason: 'junction not found' });
-      return;
-    }
+    if (!junctionExists(id, res)) return;
+    const before = stateOf(id);
     if (!applyOrRespond(id, { kind: 'forcePhase', phase: body.phase }, res)) return;
-    await logAndAck(id, 'FORCE_PHASE', body, res);
+    await logAndAck(req, id, 'FORCE_PHASE', body, res, before, { phase: body.phase });
   })
 );
 
-// Client pushes its current snapshot.
-// (used by the frontend audit sync, see frontend/src/lib/sim/audit.ts).
-// We do NOT require ADMIN here — any authenticated client may push.
+// The simulator pushes its own state. It is telemetry rather than an operator
+// command, so it is not written to the audit trail — but it does persist
+// metrics and can fabricate a junction's history, so it is gated on junction
+// control exactly like a command.
 router.post(
   '/:id/snapshot',
+  requireJunctionControl,
   validate({ params: idParamSchema, body: clientSnapshotSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as z.infer<typeof idParamSchema>;
-    // Parse again in the handler so transformed values/defaults are used even
-    // if Express' query/body reassignment semantics change.
     const body = clientSnapshotSchema.parse(req.body);
     if (body.junctionId !== id) {
       res.status(400).json({ ok: false, reason: 'junctionId mismatch' });
       return;
     }
-    if (!auditRunner.getEngines().has(id)) {
-      res.status(404).json({ ok: false, reason: 'junction not found' });
-      return;
-    }
+    if (!junctionExists(id, res)) return;
     auditRunner.pushClientSnapshot(body);
     await recordMetrics(id, body);
     res.json({ ok: true });

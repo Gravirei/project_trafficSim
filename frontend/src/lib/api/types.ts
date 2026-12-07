@@ -55,16 +55,62 @@ export interface ApiEvent {
   recorded_at: string;
 }
 
+export type ApiRole = 'ADMIN' | 'MAINTAINER';
+
 export interface ApiUser {
   id: number;
   username: string;
   email: string;
-  role: 'ADMIN' | 'VIEWER';
+  role: ApiRole;
+  mustChangePassword: boolean;
 }
 
 export interface ApiLoginResponse {
   token: string;
   user: ApiUser;
+  subsystemIds: number[];
+  /** null means every junction, which is the administrator case. */
+  controllableJunctionIds: string[] | null;
+}
+
+/** Everything the console needs to render the right shell for this account. */
+export interface ApiSession {
+  user: Omit<ApiUser, 'email'>;
+  subsystemIds: number[];
+  /** null means every junction, which is the administrator case. */
+  controllableJunctionIds: string[] | null;
+}
+
+export interface ApiAdminUser {
+  id: number;
+  username: string;
+  email: string | null;
+  role: ApiRole;
+  must_change_password: boolean;
+  created_at: string;
+  subsystemIds: number[];
+}
+
+export interface ApiSubsystem {
+  id: number;
+  slug: string;
+  name: string;
+  description: string | null;
+  created_at: string;
+  junction_ids: string[];
+  maintainer_count: number;
+}
+
+export interface ApiAuditEntry {
+  id: string;
+  actor_id: number | null;
+  actor_username: string | null;
+  actor_role: string | null;
+  junction_id: string | null;
+  action: string;
+  before: unknown;
+  after: unknown;
+  created_at: string;
 }
 
 export interface ApiCommandResult {

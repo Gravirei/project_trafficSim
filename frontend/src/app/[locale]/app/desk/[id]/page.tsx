@@ -1,9 +1,10 @@
 import { Placeholder } from '@/components/layout/Placeholder';
+import { RequireSession } from '@/components/auth/RequireSession';
 
-/**
- * The desk is deliberately outside the console shell: it is a full-screen
- * view onto one junction, not a page inside the navigation frame.
- */
 export default function DeskPage() {
-  return <Placeholder stage={3} titleKey="desk" />;
+  return (
+    <RequireSession>
+      <Placeholder stage={3} titleKey="desk" />
+    </RequireSession>
+  );
 }

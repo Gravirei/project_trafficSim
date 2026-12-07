@@ -67,7 +67,8 @@
     "forcedPasswordChangeBody": "管理员为您发放了临时密码，请先设置新密码再继续。",
     "currentPassword": "当前密码",
     "newPassword": "新密码",
-    "confirmPassword": "确认新密码"
+    "confirmPassword": "确认新密码",
+    "passwordMismatch": "两次输入的新密码不一致。"
   },
   "marketing": {
     "eyebrow": "交通信号控制仿真 · 实时路网",
@@ -187,5 +188,36 @@
   "placeholder": {
     "body": "该页面属于重新设计的一部分，尚未接入。",
     "stage": "阶段"
+  },
+  "admin": {
+    "title": "管理",
+    "maintainers": "维护人员",
+    "newMaintainer": "新建维护人员",
+    "username": "用户名",
+    "email": "邮箱",
+    "temporaryPassword": "临时密码",
+    "subsystems": "子系统",
+    "create": "创建",
+    "accounts": "账号",
+    "passwordPending": "待修改密码",
+    "delete": "删除",
+    "newSubsystem": "新建子系统",
+    "slug": "标识",
+    "name": "名称",
+    "description": "描述",
+    "existing": "现有子系统",
+    "junctions": "路口",
+    "auditLog": "审计日志",
+    "when": "时间",
+    "actor": "操作人",
+    "junction": "路口",
+    "action": "动作",
+    "change": "变更",
+    "previous": "上一页",
+    "next": "下一页",
+    "resetPassword": "重置密码",
+    "temporaryPasswordPrompt": "新的临时密码（至少 8 位）",
+    "junctionPlacement": "路口归属",
+    "subsystem": "子系统"
   }
 }

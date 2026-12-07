@@ -1,57 +1,39 @@
-import type { ApiUser } from '@/lib/api/types';
+const TOKEN_KEY = 'gw_jwt';
 
-export const TOKEN_KEY = 'gw_jwt';
-export const USER_KEY = 'gw_user';
+export { TOKEN_KEY };
 
-export interface StoredSession {
-  token: string | null;
-  user: ApiUser | null;
-}
-
-function safeStorage(): Storage | null {
+/**
+ * Only the bearer token is persisted. The account itself is always re-read
+ * from `/api/auth/me`, so a role change, an assignment change or a forced
+ * password reset takes effect on the next request rather than being masked by
+ * a stale copy in localStorage.
+ */
+export function loadToken(): string | null {
   if (typeof window === 'undefined') return null;
   try {
-    return window.localStorage;
+    return window.localStorage.getItem(TOKEN_KEY);
   } catch {
     return null;
   }
 }
 
-export function loadSession(): StoredSession {
-  const storage = safeStorage();
-  if (!storage) return { token: null, user: null };
+export function saveToken(token: string): void {
   try {
-    const token = storage.getItem(TOKEN_KEY);
-    const rawUser = storage.getItem(USER_KEY);
-    const user: ApiUser | null = rawUser ? (JSON.parse(rawUser) as ApiUser) : null;
-    return { token: token || null, user };
+    window.localStorage.setItem(TOKEN_KEY, token);
   } catch {
-    return { token: null, user: null };
+    // Storage can be unavailable in private modes; the session then lasts
+    // until the tab closes, which is acceptable.
   }
 }
 
-export function saveSession(token: string, user: ApiUser): void {
-  const storage = safeStorage();
-  if (!storage) return;
+export function clearToken(): void {
   try {
-    storage.setItem(TOKEN_KEY, token);
-    storage.setItem(USER_KEY, JSON.stringify(user));
+    window.localStorage.removeItem(TOKEN_KEY);
   } catch {
-    /* private mode / quota */
+    // Nothing to clear if storage was never available.
   }
 }
 
-export function clearSession(): void {
-  const storage = safeStorage();
-  if (!storage) return;
-  try {
-    storage.removeItem(TOKEN_KEY);
-    storage.removeItem(USER_KEY);
-  } catch {
-    /* ignore */
-  }
-}
-
-export function hasStoredSession(): boolean {
-  return Boolean(loadSession().token);
+export function hasStoredToken(): boolean {
+  return Boolean(loadToken());
 }

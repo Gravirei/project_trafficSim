@@ -17,7 +17,9 @@ import {
   Users,
   BarChart3,
 } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useSession } from '@/components/auth/SessionProvider';
 
 export type ConsoleRole = 'admin' | 'maintainer';
 
@@ -56,6 +58,7 @@ const COLLAPSE_KEY = 'greenwave-sidebar-collapsed';
 export function ConsoleShell({ role, children }: { role: ConsoleRole; children: ReactNode }) {
   const t = useTranslations('nav');
   const tAuth = useTranslations('auth');
+  const { logout } = useSession();
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
 
@@ -130,14 +133,25 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
             </div>
           )}
           {!collapsed && (
-            <button
-              type="button"
-              onClick={toggleCollapsed}
-              aria-label={t('collapseSidebar')}
-              className="text-faint transition-colors hover:text-fg"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={logout}
+                aria-label={tAuth('signOut')}
+                title={tAuth('signOut')}
+                className="text-faint transition-colors hover:text-fault"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={toggleCollapsed}
+                aria-label={t('collapseSidebar')}
+                className="text-faint transition-colors hover:text-fg"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            </div>
           )}
         </div>
 

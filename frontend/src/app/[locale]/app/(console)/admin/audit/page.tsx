@@ -1,5 +1,5 @@
-import { Placeholder } from '@/components/layout/Placeholder';
+import { AuditLogView } from '@/components/admin/AuditLogView';
 
-export default function AuditLogPage() {
-  return <Placeholder stage={2} titleKey="auditLog" />;
+export default function Page() {
+  return <AuditLogView />;
 }
