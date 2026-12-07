@@ -5,5 +5,5 @@ import { Placeholder } from '@/components/layout/Placeholder';
  * view onto one junction, not a page inside the navigation frame.
  */
 export default function DeskPage() {
-  return <Placeholder stage={3} titleKey="networkMap" />;
+  return <Placeholder stage={3} titleKey="desk" />;
 }

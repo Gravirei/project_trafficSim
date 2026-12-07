@@ -30,11 +30,11 @@
     "systemTree": "시스템 트리",
     "allSubsystems": "전체 서브시스템",
     "collapseSidebar": "사이드바 접기",
-    "expandSidebar": "사이드바 펼치기"
+    "expandSidebar": "사이드바 펼치기",
+    "login": "운영자 로그인",
+    "desk": "제어 데스크"
   },
   "theme": {
-    "label": "모양",
-    "mode": "모드",
     "dark": "다크",
     "light": "라이트",
     "accent": "강조색",
@@ -43,7 +43,6 @@
     "violet": "바이올렛"
   },
   "locale": {
-    "label": "언어",
     "en": "English",
     "zh": "中文",
     "ja": "日本語",
@@ -79,9 +78,18 @@
     "ctaSecondary": "작동 방식 보기",
     "signalCaption": "적색 · 교차 교통이 교차로를 비움",
     "stats": {
-      "junctions": { "value": "30", "label": "참조 네트워크의 교차로 수" },
-      "modes": { "value": "4", "label": "제어 모드, 정주기부터 적응형까지" },
-      "shapes": { "value": "5", "label": "모델링된 교차로 형상" }
+      "junctions": {
+        "value": "30",
+        "label": "참조 네트워크의 교차로 수"
+      },
+      "modes": {
+        "value": "4",
+        "label": "제어 모드, 정주기부터 적응형까지"
+      },
+      "shapes": {
+        "value": "5",
+        "label": "모델링된 교차로 형상"
+      }
     },
     "cycle": {
       "title": "주기",
@@ -169,21 +177,14 @@
     },
     "contact": {
       "title": "문의하기",
-      "lead": "우리는 도시를 염두에 두고 이 시스템을 만들고 있습니다. 네트워크를 운영하며 자신의 교차로에서 확인하고 싶다면 알려주세요.",
-      "name": "이름",
-      "email": "이메일",
-      "organisation": "소속",
-      "message": "무엇을 보고 싶으신가요?",
-      "submit": "보내기",
-      "submitted": "감사합니다. 곧 연락드리겠습니다."
+      "lead": "우리는 도시를 염두에 두고 이 시스템을 만들고 있습니다. 네트워크를 운영하며 자신의 교차로에서 확인하고 싶다면 알려주세요."
     },
     "footer": {
       "tagline": "도시 네트워크를 위한 신호 제어.",
-      "rights": "All rights reserved."
+      "rights": "모든 권리 보유."
     }
   },
   "placeholder": {
-    "title": "재구축 중",
     "body": "이 화면은 리디자인의 일부이며 아직 연결되지 않았습니다.",
     "stage": "단계"
   }

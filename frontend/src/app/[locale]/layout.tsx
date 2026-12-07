@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { Inter, JetBrains_Mono } from 'next/font/google';
-import { hasLocale, NextIntlClientProvider } from 'next-intl';
-import { getMessages, setRequestLocale } from 'next-intl/server';
+import { hasLocale } from 'next-intl';
+import { setRequestLocale } from 'next-intl/server';
 import {
   AppearanceProvider,
   appearanceBootstrapScript,
@@ -36,6 +36,11 @@ export const viewport: Viewport = {
   themeColor: '#05070b',
 };
 
+/**
+ * No message provider here on purpose. Each route group installs its own with
+ * only the namespaces it needs, so the public marketing page never ships the
+ * console's navigation or authentication strings to anonymous visitors.
+ */
 export default async function LocaleLayout({
   children,
   params,
@@ -47,7 +52,6 @@ export default async function LocaleLayout({
   if (!hasLocale(routing.locales, locale)) notFound();
 
   setRequestLocale(locale);
-  const messages = await getMessages();
 
   return (
     <html
@@ -59,9 +63,7 @@ export default async function LocaleLayout({
         <script dangerouslySetInnerHTML={{ __html: appearanceBootstrapScript }} />
       </head>
       <body>
-        <NextIntlClientProvider locale={locale} messages={messages}>
-          <AppearanceProvider>{children}</AppearanceProvider>
-        </NextIntlClientProvider>
+        <AppearanceProvider>{children}</AppearanceProvider>
       </body>
     </html>
   );

@@ -25,7 +25,6 @@ interface NavEntry {
   href: string;
   labelKey: string;
   icon: ReactNode;
-  adminOnly?: boolean;
   maintainerOnly?: boolean;
 }
 
@@ -72,8 +71,7 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
     });
   }
 
-  const visible = (entry: NavEntry) =>
-    (!entry.adminOnly || role === 'admin') && (!entry.maintainerOnly || role === 'maintainer');
+  const visible = (entry: NavEntry) => !entry.maintainerOnly || role === 'maintainer';
 
   const renderEntry = (entry: NavEntry) => (
     <Link

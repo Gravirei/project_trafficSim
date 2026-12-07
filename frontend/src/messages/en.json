@@ -30,11 +30,11 @@
     "systemTree": "System tree",
     "allSubsystems": "All subsystems",
     "collapseSidebar": "Collapse sidebar",
-    "expandSidebar": "Expand sidebar"
+    "expandSidebar": "Expand sidebar",
+    "login": "Operator sign-in",
+    "desk": "Control desk"
   },
   "theme": {
-    "label": "Appearance",
-    "mode": "Mode",
     "dark": "Dark",
     "light": "Light",
     "accent": "Accent",
@@ -43,7 +43,6 @@
     "violet": "Violet"
   },
   "locale": {
-    "label": "Language",
     "en": "English",
     "zh": "中文",
     "ja": "日本語",
@@ -79,9 +78,18 @@
     "ctaSecondary": "See how it works",
     "signalCaption": "Stop · cross traffic clears the box",
     "stats": {
-      "junctions": { "value": "30", "label": "Junctions in the reference network" },
-      "modes": { "value": "4", "label": "Control modes, from fixed to adaptive" },
-      "shapes": { "value": "5", "label": "Junction geometries modelled" }
+      "junctions": {
+        "value": "30",
+        "label": "Junctions in the reference network"
+      },
+      "modes": {
+        "value": "4",
+        "label": "Control modes, from fixed to adaptive"
+      },
+      "shapes": {
+        "value": "5",
+        "label": "Junction geometries modelled"
+      }
     },
     "cycle": {
       "title": "The cycle",
@@ -169,13 +177,7 @@
     },
     "contact": {
       "title": "Talk to us",
-      "lead": "We are building this with a city in mind. If you run a network and want to see it against your own junctions, tell us.",
-      "name": "Name",
-      "email": "Email",
-      "organisation": "Organisation",
-      "message": "What would you like to see?",
-      "submit": "Send",
-      "submitted": "Thank you. We will be in touch."
+      "lead": "We are building this with a city in mind. If you run a network and want to see it against your own junctions, tell us."
     },
     "footer": {
       "tagline": "Signal control for a city network.",
@@ -183,7 +185,6 @@
     }
   },
   "placeholder": {
-    "title": "Being rebuilt",
     "body": "This screen is part of the redesign and is not wired up yet.",
     "stage": "Stage"
   }

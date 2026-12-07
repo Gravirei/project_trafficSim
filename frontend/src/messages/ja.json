@@ -30,11 +30,11 @@
     "systemTree": "システムツリー",
     "allSubsystems": "すべてのサブシステム",
     "collapseSidebar": "サイドバーを折りたたむ",
-    "expandSidebar": "サイドバーを開く"
+    "expandSidebar": "サイドバーを開く",
+    "login": "オペレーターサインイン",
+    "desk": "制御デスク"
   },
   "theme": {
-    "label": "外観",
-    "mode": "モード",
     "dark": "ダーク",
     "light": "ライト",
     "accent": "アクセント",
@@ -43,7 +43,6 @@
     "violet": "バイオレット"
   },
   "locale": {
-    "label": "言語",
     "en": "English",
     "zh": "中文",
     "ja": "日本語",
@@ -79,9 +78,18 @@
     "ctaSecondary": "仕組みを見る",
     "signalCaption": "赤 · 交差交通が交差点をクリアする",
     "stats": {
-      "junctions": { "value": "30", "label": "参照ネットワークの交差点数" },
-      "modes": { "value": "4", "label": "制御モード、定周期から適応制御まで" },
-      "shapes": { "value": "5", "label": "モデル化した交差点形状" }
+      "junctions": {
+        "value": "30",
+        "label": "参照ネットワークの交差点数"
+      },
+      "modes": {
+        "value": "4",
+        "label": "制御モード、定周期から適応制御まで"
+      },
+      "shapes": {
+        "value": "5",
+        "label": "モデル化した交差点形状"
+      }
     },
     "cycle": {
       "title": "サイクル",
@@ -169,21 +177,14 @@
     },
     "contact": {
       "title": "お問い合わせ",
-      "lead": "私たちは都市での運用を想定してこれを構築しています。ネットワークを運用されていて、自らの交差点で試したい場合はご連絡ください。",
-      "name": "お名前",
-      "email": "メールアドレス",
-      "organisation": "所属",
-      "message": "何をご覧になりたいですか？",
-      "submit": "送信",
-      "submitted": "ありがとうございます。追ってご連絡いたします。"
+      "lead": "私たちは都市での運用を想定してこれを構築しています。ネットワークを運用されていて、自らの交差点で試したい場合はご連絡ください。"
     },
     "footer": {
       "tagline": "都市ネットワークのための信号制御。",
-      "rights": "All rights reserved."
+      "rights": "すべての権利を保有します。"
     }
   },
   "placeholder": {
-    "title": "再構築中",
     "body": "この画面はリデザインの途中で、まだ接続されていません。",
     "stage": "ステージ"
   }
