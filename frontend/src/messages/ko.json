@@ -356,6 +356,8 @@
     "wait": "대기",
     "previous": "이전",
     "next": "다음",
-    "rows": "행"
+    "rows": "행",
+    "observed": "표본 · 기간",
+    "thinSample": "표본 부족"
   }
 }

@@ -134,26 +134,33 @@ export function AnalyticsView() {
             <span className="lbl col-span-3">{t('mode')}</span>
             <span className="lbl col-span-2">{t('avgWait')}</span>
             <span className="lbl col-span-2">{t('p95Queue')}</span>
-            <span className="lbl col-span-2">{t('peakQueue')}</span>
+            <span className="lbl col-span-1">{t('peakQueue')}</span>
             <span className="lbl col-span-2">{t('served')}</span>
-            <span className="lbl col-span-1">{t('samples')}</span>
+            <span className="lbl col-span-2">{t('observed')}</span>
           </div>
           {modes.length === 0 && !loading && (
             <p className="py-8 text-[13px] text-faint">{t('noData')}</p>
           )}
-          {modes.map((row, i) => (
-            <div key={row.mode} className="grid grid-cols-12 gap-4 border-b border-hair py-3">
-              <div className="col-span-3 flex items-center gap-2">
-                <span className="text-[13.5px]">{row.mode}</span>
-                {i === 0 && <span className="lbl text-accent">{t('best')}</span>}
+          {modes.map((row) => {
+            // A mode seen for a few minutes cannot be ranked against one seen
+            // for hours, so a thin sample is never called the winner.
+            const thin = row.samples < Math.max(...modes.map((m) => m.samples)) / 4;
+            return (
+              <div key={row.mode} className="grid grid-cols-12 gap-4 border-b border-hair py-3">
+                <div className="col-span-3 flex items-center gap-2">
+                  <span className="text-[13.5px]">{row.mode}</span>
+                  {thin && <span className="lbl text-warn">{t('thinSample')}</span>}
+                </div>
+                <span className="numeral col-span-2 text-[17px]">{row.avg_wait.toFixed(1)}s</span>
+                <span className="numeral col-span-2 text-[17px]">{row.p95_queue.toFixed(1)}</span>
+                <span className="numeral col-span-1 text-[17px]">{row.peak_queue}</span>
+                <span className="numeral col-span-2 text-[17px]">{row.served}</span>
+                <span className="mono col-span-2 text-[11.5px] text-faint">
+                  {row.samples} · {row.firstSeen.slice(11, 16)}–{row.lastSeen.slice(11, 16)}
+                </span>
               </div>
-              <span className="numeral col-span-2 text-[17px]">{row.avg_wait.toFixed(1)}s</span>
-              <span className="numeral col-span-2 text-[17px]">{row.p95_queue.toFixed(1)}</span>
-              <span className="numeral col-span-2 text-[17px]">{row.peak_queue}</span>
-              <span className="numeral col-span-2 text-[17px]">{row.served}</span>
-              <span className="mono col-span-1 text-[12px] text-muted">{row.samples}</span>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 

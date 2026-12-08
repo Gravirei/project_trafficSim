@@ -149,6 +149,43 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* status dot — used for severity, connection and comms state */
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* hairline pill — scope selectors, connection state, map controls */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--hair2);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* horizontal meter — queue depth, demand share */
+.bar {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--hair);
+  overflow: hidden;
+}
+.bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
 .glass {
   background: var(--glass);
   backdrop-filter: blur(20px);

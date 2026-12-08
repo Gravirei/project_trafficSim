@@ -133,7 +133,15 @@ export const MetricsModel = {
          COALESCE(MAX(queue_max), 0) AS peak_queue,
          COALESCE(AVG(queue_avg), 0) AS avg_queue,
          COUNT(*)::int AS samples,
-         COALESCE(SUM(served), 0)::bigint AS served
+         COALESCE((
+           SELECT SUM(delta) FROM (
+             SELECT MAX(served) - MIN(served) AS delta
+               FROM metrics_snapshots
+              WHERE recorded_at >= NOW() - make_interval(mins => $1)
+                AND ($2::text IS NULL OR junction_id = $2)
+              GROUP BY junction_id
+           ) d
+         ), 0)::bigint AS served
        FROM metrics_snapshots
        WHERE recorded_at >= NOW() - make_interval(mins => $1)
          AND ($2::text IS NULL OR junction_id = $2)`,
@@ -256,27 +264,41 @@ export const MetricsModel = {
       p95_queue: number;
       peak_queue: number;
       served: number;
+      firstSeen: string;
+      lastSeen: string;
     }>
   > {
+    // `served` is cumulative per junction, so vehicles served in the window is
+    // the per-junction delta, computed once per (junction, mode).
     const params: unknown[] = [opts.minutes];
     const where = ["recorded_at >= NOW() - ($1 || ' minutes')::interval"];
     if (opts.junctionId) {
       params.push(opts.junctionId);
       where.push(`junction_id = $${params.length}`);
     }
+    const filter = where.join(' AND ');
 
     const result = await pool.query(
-      `SELECT mode,
-              COUNT(*)::int                                        AS samples,
-              COALESCE(AVG(wait_avg), 0)::numeric(10,3)             AS avg_wait,
+      `WITH deltas AS (
+         SELECT junction_id, mode, MAX(served) - MIN(served) AS delta
+           FROM metrics_snapshots
+          WHERE ${filter}
+          GROUP BY junction_id, mode
+       )
+       SELECT m.mode,
+              COUNT(*)::int                                            AS samples,
+              COALESCE(AVG(m.wait_avg), 0)::numeric(10,3)               AS avg_wait,
               COALESCE(percentile_cont(0.95) WITHIN GROUP
-                (ORDER BY queue_max), 0)::numeric(10,3)             AS p95_queue,
-              COALESCE(MAX(queue_max), 0)::int                      AS peak_queue,
-              COALESCE(SUM(served), 0)::int                         AS served
-         FROM metrics_snapshots
-        WHERE ${where.join(' AND ')}
-        GROUP BY mode
-        ORDER BY avg_wait ASC`,
+                (ORDER BY m.queue_max), 0)::numeric(10,3)               AS p95_queue,
+              COALESCE(MAX(m.queue_max), 0)::int                        AS peak_queue,
+              COALESCE((SELECT SUM(delta) FROM deltas d
+                         WHERE d.mode = m.mode), 0)::int               AS served,
+              MIN(m.recorded_at)                                       AS first_seen,
+              MAX(m.recorded_at)                                       AS last_seen
+         FROM metrics_snapshots m
+        WHERE ${filter}
+        GROUP BY m.mode
+        ORDER BY samples DESC`,
       params
     );
     return result.rows.map((r) => ({
@@ -286,6 +308,8 @@ export const MetricsModel = {
       p95_queue: Number(r.p95_queue),
       peak_queue: r.peak_queue,
       served: r.served,
+      firstSeen: r.first_seen,
+      lastSeen: r.last_seen,
     }));
   },
 
@@ -295,7 +319,7 @@ export const MetricsModel = {
   ): Promise<Array<{ junction_id: string; served: number; avg_queue: number; samples: number }>> {
     const result = await pool.query(
       `SELECT junction_id,
-              COALESCE(SUM(served), 0)::int              AS served,
+              COALESCE(MAX(served) - MIN(served), 0)::int AS served,
               COALESCE(AVG(queue_avg), 0)::numeric(10,3) AS avg_queue,
               COUNT(*)::int                              AS samples
          FROM metrics_snapshots

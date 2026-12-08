@@ -260,6 +260,8 @@ export interface ApiModePerformance {
   p95_queue: number;
   peak_queue: number;
   served: number;
+  firstSeen: string;
+  lastSeen: string;
 }
 
 export interface ApiDemandRow {

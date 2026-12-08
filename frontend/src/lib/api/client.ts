@@ -261,8 +261,14 @@ export function createApi(opts: ApiClientOptions): ApiClient {
     acknowledgeAlert: async (id, note) => {
       await call<{ ok: true }>('POST', `/api/alerts/${id}/acknowledge`, { note });
     },
-    getAiConfig: () => call<ApiAiConfigResponse>('GET', '/api/ai/config'),
-    updateAiConfig: (patch) => call<ApiAiConfigResponse>('PUT', '/api/ai/config', patch),
+    getAiConfig: async () => {
+      const res = await call<{ data: ApiAiConfigResponse }>('GET', '/api/ai/config');
+      return res.data;
+    },
+    updateAiConfig: async (patch) => {
+      const res = await call<{ data: ApiAiConfigResponse }>('PUT', '/api/ai/config', patch);
+      return res.data;
+    },
     getAiDecisions: async (junctionId, limit = 5) => {
       const res = await call<{ data: ApiAiDecision[] }>(
         'GET',

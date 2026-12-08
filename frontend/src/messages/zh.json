@@ -356,6 +356,8 @@
     "wait": "等待",
     "previous": "上一页",
     "next": "下一页",
-    "rows": "行"
+    "rows": "行",
+    "observed": "样本 · 时段",
+    "thinSample": "样本不足"
   }
 }

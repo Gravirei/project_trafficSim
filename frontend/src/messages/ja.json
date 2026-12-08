@@ -356,6 +356,8 @@
     "wait": "待ち",
     "previous": "前へ",
     "next": "次へ",
-    "rows": "行"
+    "rows": "行",
+    "observed": "サンプル · 期間",
+    "thinSample": "サンプル不足"
   }
 }

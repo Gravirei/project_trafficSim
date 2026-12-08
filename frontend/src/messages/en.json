@@ -356,6 +356,8 @@
     "wait": "Wait",
     "previous": "Previous",
     "next": "Next",
-    "rows": "rows"
+    "rows": "rows",
+    "observed": "Samples · window",
+    "thinSample": "thin sample"
   }
 }
