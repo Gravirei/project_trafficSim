@@ -2,12 +2,16 @@ import { JunctionModel } from '../models/junction.model';
 import { PhaseDurationModel } from '../models/phaseDuration.model';
 import { MetricsModel } from '../models/metrics.model';
 import { AiModel } from '../models/ai.model';
+import { alertEngine } from './alertEngine';
+import { deviceSimulator } from './deviceSimulator';
+import pool from '../config/db';
 import { reviewJunction } from '../lib/ai/reviewer';
 import { toSimDef } from './sim/defs';
 import { createSimState } from './sim/state';
 import { step } from './sim/step';
-import { nextPhase, preemptFor, termGreen } from './sim/controller';
 import { encodeSnapshot, type WireSnapshot } from './sim/serialize';
+import { SimulatedController } from './simulatedController';
+import type { ControllerAdapter } from './controllerAdapter';
 import { DEFAULT_DURATIONS } from './sim/constants';
 import type { JunctionDef, Mode, SimState } from './sim/types';
 import { logger } from '../config/logger';
@@ -33,12 +37,16 @@ export type SimCommand =
 export class SimServer {
   private readonly defs = new Map<string, JunctionDef>();
   private readonly states = new Map<string, SimState>();
+  private readonly adapters = new Map<string, ControllerAdapter>();
   private readonly demand = new Map<string, number[]>();
   private timer: NodeJS.Timeout | null = null;
   private tickCount = 0;
   private lastTickAt = 0;
   private accumulator = 0;
   private reviewTimer: NodeJS.Timeout | null = null;
+  private alertTimer: NodeJS.Timeout | null = null;
+  private readonly phaseChangedAt = new Map<string, number>();
+  private readonly lastAiFallbackAt = new Map<string, number>();
   private readonly lastReviewAt = new Map<string, number>();
   /** Guards against a slow provider call overlapping the next sweep. */
   private reviewing = false;
@@ -46,6 +54,7 @@ export class SimServer {
   private onBroadcast: ((snapshot: WireSnapshot) => void) | null = null;
   private onLog: ((id: string, entries: SimState['logs']) => void) | null = null;
   private readonly lastLogFingerprint = new Map<string, string>();
+  private readonly lastPhaseKey = new Map<string, string>();
 
   async initialize(): Promise<void> {
     const rows = await JunctionModel.getAll();
@@ -53,20 +62,19 @@ export class SimServer {
       const def = toSimDef(row);
       const durations = await PhaseDurationModel.getByJunctionId(row.id);
       this.defs.set(row.id, def);
-      this.states.set(
-        row.id,
-        createSimState(def, {
-          thru: durations?.thru ?? DEFAULT_DURATIONS.thru,
-          left: durations?.left ?? DEFAULT_DURATIONS.left,
-          yellow: durations?.yellow ?? DEFAULT_DURATIONS.yellow,
-          allred: durations?.allred ?? DEFAULT_DURATIONS.allred,
-          // The column is a 0-1 fraction; the engine works in percent.
-          truck: (durations?.truck_share ?? DEFAULT_DURATIONS.truck / 100) * 100,
-          demand: [],
-          // Seeded from the junction id so a restart replays the same traffic.
-          seed: hashSeed(row.id),
-        })
-      );
+      const state = createSimState(def, {
+        thru: durations?.thru ?? DEFAULT_DURATIONS.thru,
+        left: durations?.left ?? DEFAULT_DURATIONS.left,
+        yellow: durations?.yellow ?? DEFAULT_DURATIONS.yellow,
+        allred: durations?.allred ?? DEFAULT_DURATIONS.allred,
+        // The column is a 0-1 fraction; the engine works in percent.
+        truck: (durations?.truck_share ?? DEFAULT_DURATIONS.truck / 100) * 100,
+        demand: [],
+        // Seeded from the junction id so a restart replays the same traffic.
+        seed: hashSeed(row.id),
+      });
+      this.states.set(row.id, state);
+      this.adapters.set(row.id, new SimulatedController(row.id, state));
     }
     logger.info({ junctions: this.defs.size }, 'simulation server initialised');
   }
@@ -90,6 +98,95 @@ export class SimServer {
     this.timer = null;
     if (this.reviewTimer) clearInterval(this.reviewTimer);
     this.reviewTimer = null;
+    if (this.alertTimer) clearInterval(this.alertTimer);
+    this.alertTimer = null;
+  }
+
+  /** Evaluates the alert rules. Far below the tick rate; alerts are not urgent. */
+  startAlerts(): void {
+    if (this.alertTimer) return;
+    this.alertTimer = setInterval(() => void this.evaluateAlerts(), 10_000);
+    this.alertTimer.unref();
+  }
+
+  /** Detector loops currently reporting a fault, per junction. */
+  private readonly detectorFaults = new Map<string, Set<number>>();
+
+  private async refreshDetectorFaults(): Promise<void> {
+    const rows = await pool.query<{ junction_id: string; leg: number }>(
+      "SELECT junction_id, leg FROM detectors WHERE state = 'fault'"
+    );
+    const next = new Map<string, Set<number>>();
+    for (const row of rows.rows) {
+      if (!next.has(row.junction_id)) next.set(row.junction_id, new Set());
+      next.get(row.junction_id)!.add(row.leg);
+    }
+    this.detectorFaults.clear();
+    for (const [id, legs] of next) {
+      this.detectorFaults.set(id, legs);
+      this.states.get(id)?.blindLegs.clear();
+      for (const leg of legs) this.states.get(id)?.blindLegs.add(leg);
+    }
+    // A junction whose detectors have all recovered must not stay blind.
+    for (const [id, S] of this.states) {
+      if (!this.detectorFaults.has(id)) S.blindLegs.clear();
+    }
+  }
+
+  /**
+   * Whether the controller can see demand on an approach. A faulted loop
+   * cannot report, so the controller must assume demand is present rather than
+   * gap out and strand a queue it cannot see.
+   */
+  detectorBlind(junctionId: string, leg: number): boolean {
+    return this.detectorFaults.get(junctionId)?.has(leg) ?? false;
+  }
+
+  private async evaluateAlerts(): Promise<void> {
+    await this.refreshDetectorFaults();
+    const fleet = await deviceSimulator.fleet();
+    const byJunction = new Map(fleet.map((d) => [d.junction_id, d]));
+    const now = Date.now();
+
+    for (const [id, S] of this.states) {
+      if (!this.phaseChangedAt.has(id)) this.phaseChangedAt.set(id, now);
+      const phaseKey = `${S.ctl.phase}:${S.ctl.interval}`;
+      if (this.lastPhaseKey.get(id) !== phaseKey) {
+        this.lastPhaseKey.set(id, phaseKey);
+        this.phaseChangedAt.set(id, now);
+      }
+
+      try {
+        await alertEngine.evaluate({
+          junctionId: id,
+          code: S.J.code,
+          device: byJunction.get(id) ?? null,
+          queues: S.J.legs.map(
+            (_, leg) => S.vehs.filter((v) => v.path.legA === leg && v.s < v.path.stopS).length
+          ),
+          currentMaxWait: S.vehs.reduce((max, v) => Math.max(max, v.wait), 0),
+          waitMax: S.stats.waitMax,
+          heartbeatAge: byJunction.has(id)
+            ? (now - new Date(byJunction.get(id)!.last_heartbeat).getTime()) / 1000
+            : 0,
+          served: S.stats.served,
+          phase: S.ctl.phase,
+          interval: S.ctl.interval,
+          mode: S.ctl.mode,
+          phaseAge: (now - (this.phaseChangedAt.get(id) ?? now)) / 1000,
+          aiFallbackAge: this.lastAiFallbackAt.has(id)
+            ? (now - this.lastAiFallbackAt.get(id)!) / 1000
+            : null,
+        });
+      } catch (err) {
+        logger.error({ err, junctionId: id }, 'alert evaluation failed');
+      }
+    }
+  }
+
+  /** Records an AI fallback so the alert rule can surface it. */
+  noteAiFallback(junctionId: string): void {
+    this.lastAiFallbackAt.set(junctionId, Date.now());
   }
 
   /** Sweeps for junctions due an AI review. Runs far below the tick rate. */
@@ -111,7 +208,10 @@ export class SimServer {
         if (S.ctl.mode !== 'ai') continue;
         if (now - (this.lastReviewAt.get(id) ?? 0) < config.review_interval_s * 1000) continue;
         this.lastReviewAt.set(id, now);
-        await reviewJunction(S);
+        const adapter = this.adapters.get(id);
+        if (!adapter) continue;
+        const outcome = await reviewJunction(S, adapter);
+        if (!outcome.accepted) this.noteAiFallback(id);
       }
     } catch (err) {
       logger.error({ err }, 'AI review sweep failed');
@@ -123,8 +223,10 @@ export class SimServer {
   /** On-demand review, for the operator's "Explain" action. */
   async explain(id: string): Promise<{ accepted: boolean; reason?: string } | null> {
     const S = this.states.get(id);
-    if (!S) return null;
-    const outcome = await reviewJunction(S);
+    const adapter = this.adapters.get(id);
+    if (!S || !adapter) return null;
+    const outcome = await reviewJunction(S, adapter);
+    if (!outcome.accepted) this.noteAiFallback(id);
     return { accepted: outcome.accepted, reason: outcome.reason };
   }
 
@@ -201,6 +303,11 @@ export class SimServer {
     return this.states.has(id);
   }
 
+  /** The controller contract for one junction. Callers must not touch state. */
+  adapter(id: string): ControllerAdapter | undefined {
+    return this.adapters.get(id);
+  }
+
   ids(): string[] {
     return [...this.defs.keys()];
   }
@@ -253,48 +360,33 @@ export class SimServer {
     const S = this.states.get(id);
     if (!S) return { ok: false, reason: `unknown junction: ${id}` };
 
-    switch (command.kind) {
-      case 'setMode':
-        S.ctl.mode = command.mode;
-        return { ok: true, status: { mode: command.mode } };
+    const adapter = this.adapters.get(id);
+    if (!adapter) return { ok: false, reason: `unknown junction: ${id}` };
 
-      case 'forcePhase': {
-        const phase = command.phase;
-        if (!Number.isInteger(phase) || phase < 0 || phase >= S.J.phases.length) {
-          return { ok: false, reason: 'phase out of range' };
-        }
-        S.ctl.phase = phase;
-        S.ctl.interval = 'G';
-        S.ctl.t = 0;
-        S.ctl.resting = false;
-        return { ok: true, status: { phase } };
+    switch (command.kind) {
+      case 'setMode': {
+        const result = adapter.setMode(command.mode);
+        return result.ok ? { ok: true, status: { mode: command.mode } } : result;
       }
 
-      case 'advancePhase':
-        if (S.ctl.interval === 'G') termGreen(S);
-        else nextPhase(S);
-        return { ok: true, status: { phase: S.ctl.phase } };
+      case 'forcePhase': {
+        const result = adapter.forcePhase(command.phase);
+        return result.ok ? { ok: true, status: { phase: command.phase } } : result;
+      }
+
+      case 'advancePhase': {
+        const result = adapter.advancePhase();
+        return result.ok ? { ok: true, status: { phase: S.ctl.phase } } : result;
+      }
 
       case 'pedCall': {
-        const side = command.side;
-        if (!Number.isInteger(side) || side < 0 || side >= S.J.legs.length) {
-          return { ok: false, reason: 'side out of range' };
-        }
-        S.ctl.pedPending = true;
-        S.ctl.pedSide = side;
-        return { ok: true, status: { side } };
+        const result = adapter.pedCall(command.side);
+        return result.ok ? { ok: true, status: { side: command.side } } : result;
       }
 
       case 'preempt': {
-        const leg = command.leg;
-        if (!Number.isInteger(leg) || leg < 0 || leg >= S.J.legs.length) {
-          return { ok: false, reason: 'leg out of range' };
-        }
-        if (S.ctl.preempt) {
-          return { ok: false, reason: 'preemption already active' };
-        }
-        preemptFor(S, leg);
-        return { ok: true, status: { leg } };
+        const result = adapter.preempt(command.leg);
+        return result.ok ? { ok: true, status: { leg: command.leg } } : result;
       }
 
       case 'reset': {
@@ -308,6 +400,7 @@ export class SimServer {
           seed: hashSeed(id),
         });
         this.states.set(id, fresh);
+        this.adapters.set(id, new SimulatedController(id, fresh));
         return { ok: true, status: {} };
       }
 
@@ -323,10 +416,10 @@ export class SimServer {
       }
 
       case 'setDemand': {
-        const demand = command.demand.map((d) => Math.max(0, Math.min(120, d)));
-        this.demand.set(id, demand);
-        S.G.demand = demand;
-        return { ok: true, status: { demand } };
+        const result = adapter.setDemand(command.demand);
+        if (!result.ok) return result;
+        this.demand.set(id, S.G.demand);
+        return { ok: true, status: { demand: S.G.demand } };
       }
 
       default:
