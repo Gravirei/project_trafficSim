@@ -1,0 +1,55 @@
+# Caddy terminates TLS and splits the public site from the operator console.
+#
+# The marketing site and the console are the same Next.js instance, so the
+# console is separated by host rather than by path. `/app` is refused on the
+# marketing host, which is what stops the public site leading to the console.
+
+{$CONSOLE_HOST} {
+	encode zstd gzip
+
+	# The API and the socket live on the console host, so the browser reaches
+	# them on the same origin and CORS is not a cross-origin problem.
+	handle /api/* {
+		reverse_proxy backend:3001
+	}
+
+	handle /socket.io/* {
+		reverse_proxy backend:3001 {
+			header_up Host {host}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+}
+
+{$MARKETING_HOST} {
+	encode zstd gzip
+
+	# The public site must not lead to the operator console.
+	@console {
+		path /app /app/*
+	}
+	respond @console "Not found" 404
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}

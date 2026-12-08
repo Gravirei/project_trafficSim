@@ -9,6 +9,7 @@ import { env } from './config/env';
 import { logger } from './config/logger';
 import { simServer } from './engine/simServer';
 import { deviceSimulator } from './engine/deviceSimulator';
+import { AiModel } from './models/ai.model';
 
 const PORT = env.PORT;
 
@@ -31,6 +32,18 @@ async function start(): Promise<void> {
     await deviceSimulator.initialize();
     deviceSimulator.start();
     simServer.startAlerts();
+
+    // The AI key is supplied by the environment so deployment does not need a
+    // manual step through the admin screen. An existing key is never
+    // overwritten, so rotating it stays a deliberate act.
+    const envKey = process.env.AI_API_KEY?.trim();
+    if (envKey) {
+      const existing = await AiModel.getConfig();
+      if (existing && !existing.api_key) {
+        await AiModel.updateConfig({ apiKey: envKey, enabled: true });
+        logger.info('AI key seeded from the environment');
+      }
+    }
 
     server.listen(PORT, () => {
       logger.info(`Traffic Signal Simulation Server listening on port ${PORT}`);
