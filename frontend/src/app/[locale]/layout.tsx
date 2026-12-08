@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import { hasLocale } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
 import {
@@ -10,16 +10,18 @@ import {
 import { routing } from '@/i18n/routing';
 import '../globals.css';
 
-const inter = Inter({
-  subsets: ['latin'],
-  weight: ['200', '300', '400', '500', '600'],
+// Self-hosted: a build that reaches out to a font CDN cannot be reproduced and
+// fails outright in a network-restricted build environment.
+const inter = localFont({
+  src: '../fonts/inter-latin.woff2',
+  weight: '100 900',
   variable: '--font-inter',
   display: 'swap',
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500'],
+const jetbrainsMono = localFont({
+  src: '../fonts/jetbrains-mono-latin.woff2',
+  weight: '100 800',
   variable: '--font-jetbrains-mono',
   display: 'swap',
 });
