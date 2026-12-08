@@ -22,7 +22,7 @@ const fixtureStore = (() => {
     leg_angles: [0, 90, 180, 270],
     leg_names: ['E', 'N', 'W', 'S'],
     leg_full: ['EAST', 'NORTH', 'WEST', 'SOUTH'],
-    map_pos: { x: 560, y: 360 },
+    map_pos: { lat: 35.674, lng: 139.762 },
     geometry: {},
     phases: [],
     move_w: { L: 0.2, T: 0.5, R: 0.3, '*': 0 },

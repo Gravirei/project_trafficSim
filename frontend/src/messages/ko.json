@@ -250,5 +250,15 @@
     "noViewers": "다른 시청자 없음",
     "eventLog": "이벤트 로그",
     "preemptApproach": "우선 유입"
+  },
+  "map": {
+    "junctionCount": "교차로 {count}개",
+    "serving": "현시 중",
+    "queued": "대기 차량",
+    "approaches": "유입",
+    "viewers": "{count}명 시청",
+    "openDesk": "데스크 열기",
+    "viewOnly": "읽기 전용 — 할당되지 않음",
+    "loading": "불러오는 중…"
   }
 }

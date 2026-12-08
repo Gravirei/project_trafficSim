@@ -250,5 +250,15 @@
     "noViewers": "他の閲覧者なし",
     "eventLog": "イベントログ",
     "preemptApproach": "優先流入"
+  },
+  "map": {
+    "junctionCount": "{count} 交差点",
+    "serving": "現示中",
+    "queued": "待ち車両",
+    "approaches": "流入",
+    "viewers": "{count} 人が閲覧",
+    "openDesk": "デスクを開く",
+    "viewOnly": "閲覧のみ — 未割り当て",
+    "loading": "読み込み中…"
   }
 }

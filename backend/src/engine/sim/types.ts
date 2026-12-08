@@ -46,7 +46,7 @@ export interface JunctionDef {
   kE?: number;
   moveW: Record<Move, number>;
   phases: Phase[];
-  mapPos: { x: number; y: number };
+  mapPos: { lat: number; lng: number };
 }
 
 export interface PathPoint {

@@ -18,7 +18,8 @@
     "db:setup:schema-only": "node ../scripts/db-setup.mjs --schema-only",
     "db:setup:seed-only": "node ../scripts/db-setup.mjs --seed-only",
     "db:schema": "node ../scripts/db-setup.mjs --schema-only",
-    "db:seed": "node ../scripts/db-setup.mjs --seed-only"
+    "db:seed": "node ../scripts/db-setup.mjs --seed-only",
+    "db:seed-junctions": "tsx src/scripts/seedJunctions.ts"
   },
   "jest": {
     "preset": "ts-jest",

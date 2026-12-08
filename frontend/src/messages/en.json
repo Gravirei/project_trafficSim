@@ -250,5 +250,15 @@
     "noViewers": "No one else",
     "eventLog": "Event log",
     "preemptApproach": "Preempt approach"
+  },
+  "map": {
+    "junctionCount": "{count} junctions",
+    "serving": "Serving now",
+    "queued": "Vehicles queued",
+    "approaches": "approaches",
+    "viewers": "{count} watching",
+    "openDesk": "Open desk",
+    "viewOnly": "View only — not assigned",
+    "loading": "Loading…"
   }
 }

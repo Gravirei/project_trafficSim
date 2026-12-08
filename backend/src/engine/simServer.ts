@@ -34,6 +34,8 @@ export class SimServer {
   private readonly demand = new Map<string, number[]>();
   private timer: NodeJS.Timeout | null = null;
   private tickCount = 0;
+  private lastTickAt = 0;
+  private accumulator = 0;
   private readonly lastMetricsAt = new Map<string, number>();
   private onBroadcast: ((snapshot: WireSnapshot) => void) | null = null;
   private onLog: ((id: string, entries: SimState['logs']) => void) | null = null;
@@ -52,7 +54,8 @@ export class SimServer {
           left: durations?.left ?? DEFAULT_DURATIONS.left,
           yellow: durations?.yellow ?? DEFAULT_DURATIONS.yellow,
           allred: durations?.allred ?? DEFAULT_DURATIONS.allred,
-          truck: durations?.truck_share ?? DEFAULT_DURATIONS.truck,
+          // The column is a 0-1 fraction; the engine works in percent.
+          truck: (durations?.truck_share ?? DEFAULT_DURATIONS.truck / 100) * 100,
           demand: [],
           // Seeded from the junction id so a restart replays the same traffic.
           seed: hashSeed(row.id),
@@ -72,6 +75,7 @@ export class SimServer {
 
   start(): void {
     if (this.timer) return;
+    this.lastTickAt = Date.now();
     this.timer = setInterval(() => this.tick(), 1000 / TICK_HZ);
   }
 
@@ -80,20 +84,33 @@ export class SimServer {
     this.timer = null;
   }
 
+  /**
+   * Steps by elapsed wall-clock time rather than once per interval. With
+   * twenty-odd junctions a 33 ms interval cannot always be met, and counting
+   * callbacks made the simulation run at a fraction of real time.
+   */
   private tick(): void {
-    this.tickCount++;
-    const broadcast = this.tickCount % BROADCAST_EVERY === 0;
+    const now = Date.now();
+    // Capped so a long stall cannot make the simulation lurch forward.
+    this.accumulator += Math.min((now - this.lastTickAt) / 1000, 0.5);
+    this.lastTickAt = now;
 
-    for (const [id, S] of this.states) {
-      if (S.paused) continue;
-      const demand = this.demand.get(id);
-      if (demand) S.G.demand = demand;
-      step(S, DT);
-      if (broadcast) {
-        this.onBroadcast?.(encodeSnapshot(id, S));
-        this.broadcastLog(id, S);
+    while (this.accumulator >= DT) {
+      this.accumulator -= DT;
+      this.tickCount++;
+
+      for (const [id, S] of this.states) {
+        if (S.paused) continue;
+        const demand = this.demand.get(id);
+        if (demand) S.G.demand = demand;
+        step(S, DT);
+
+        if (this.tickCount % BROADCAST_EVERY === 0) {
+          this.onBroadcast?.(encodeSnapshot(id, S));
+          this.broadcastLog(id, S);
+        }
+        this.recordMetrics(id, S);
       }
-      this.recordMetrics(id, S);
     }
   }
 
@@ -150,6 +167,30 @@ export class SimServer {
 
   logs(id: string): SimState['logs'] {
     return this.states.get(id)?.logs ?? [];
+  }
+
+  /**
+   * Compact status for every junction, for the network map. The map joins one
+   * room rather than one room per junction, so this is a single broadcast.
+   */
+  networkStatus(): {
+    id: string;
+    phase: number;
+    interval: string;
+    queues: number[];
+    served: number;
+    waitAvg: number;
+  }[] {
+    return [...this.states.entries()].map(([id, S]) => ({
+      id,
+      phase: S.ctl.phase,
+      interval: S.ctl.interval,
+      queues: S.J.legs.map(
+        (_, leg) => S.vehs.filter((v) => v.path.legA === leg && v.s < v.path.stopS).length
+      ),
+      served: S.stats.served,
+      waitAvg: S.stats.served > 0 ? Math.round((S.stats.waitSum / S.stats.served) * 10) / 10 : 0,
+    }));
   }
 
   snapshot(id: string): WireSnapshot | null {

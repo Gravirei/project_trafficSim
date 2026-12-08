@@ -27,7 +27,7 @@ const fixtureStore = (() => {
     leg_angles: [0, 90, 180, 270],
     leg_names: ['E', 'N', 'W', 'S'],
     leg_full: ['EAST', 'NORTH', 'WEST', 'SOUTH'],
-    map_pos: { x: 560, y: 360 },
+    map_pos: { lat: 35.674, lng: 139.762 },
     geometry: {
       hw: 68,
       rL: 100,
@@ -90,7 +90,7 @@ const fixtureStore = (() => {
     leg_angles: [90, 162, 234, 306, 18],
     leg_names: ['S', 'SW', 'NW', 'N', 'NE'],
     leg_full: ['S', 'SW', 'NW', 'N', 'NE'],
-    map_pos: { x: 240, y: 1000 },
+    map_pos: { lat: 35.675, lng: 139.764 },
     phases: [
       {
         name: 'S·N',
