@@ -15,6 +15,7 @@ import commandsRoutes from './routes/commands.routes';
 import telemetryRoutes from './routes/telemetry.routes';
 import adminRoutes from './routes/admin.routes';
 import auditRoutes from './routes/audit.routes';
+import aiRoutes from './routes/ai.routes';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { logger } from './config/logger';
 import { setupOpenApi } from './config/openapi';
@@ -66,6 +67,7 @@ app.use('/api/commands', ...protectedMiddleware, commandsRoutes);
 app.use('/api/telemetry', ...protectedMiddleware, telemetryRoutes);
 app.use('/api/audit', ...protectedMiddleware, auditRoutes);
 app.use('/api/admin', ...protectedMiddleware, adminRoutes);
+app.use('/api/ai', ...protectedMiddleware, aiRoutes);
 
 // The API surface is not public: an unauthenticated visitor should not be able
 // to enumerate every endpoint. Mounted after the rate limiter and behind auth.

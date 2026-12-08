@@ -230,7 +230,8 @@
     "mode": {
       "fixed": "Fixed",
       "actuated": "Adaptive",
-      "manual": "Manual"
+      "manual": "Manual",
+      "ai": "AI"
     },
     "phase": "Phase",
     "advance": "Advance phase",
@@ -260,5 +261,29 @@
     "openDesk": "Open desk",
     "viewOnly": "View only — not assigned",
     "loading": "Loading…"
+  },
+  "ai": {
+    "title": "Administration",
+    "heading": "AI control",
+    "lead": "A language model reviews each junction in AI mode every few minutes and retunes the adaptive controller. It cannot choose phases or widen any safety bound.",
+    "baseUrl": "Base URL",
+    "model": "Model",
+    "apiKey": "API key",
+    "keySet": "set",
+    "keyUnset": "not set",
+    "keyPlaceholder": "sk-...",
+    "saveKey": "Save key",
+    "interval": "Review interval (seconds)",
+    "dailyCap": "Daily spend cap (USD)",
+    "spentToday": "{spent} of {cap} spent today across {reviews} reviews",
+    "enabled": "Enable the AI layer",
+    "enabledHint": "With no key the layer stays off and the adaptive controller runs unchanged.",
+    "loading": "Loading…",
+    "decisions": "AI decisions",
+    "explain": "Explain now",
+    "thinking": "Reviewing…",
+    "noDecisions": "No reviews yet.",
+    "applied": "Applied",
+    "rejected": "Rejected"
   }
 }

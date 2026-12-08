@@ -7,7 +7,7 @@
 export type Leg = number; // 0..n-1, indexes into JunctionDef.legs
 export type Move = 'L' | 'T' | 'R' | '*';
 export type Interval = 'G' | 'Y' | 'R' | 'WALK';
-export type Mode = 'fixed' | 'actuated' | 'manual';
+export type Mode = 'fixed' | 'actuated' | 'manual' | 'ai';
 export type JunctionType = 'cross' | 'round' | 'y' | 't' | 'penta';
 
 export interface Phase {
@@ -148,6 +148,9 @@ export interface SimGlobals {
   truck: number;
   speed: number;
   demand: number[];
+  /** Bounds the adaptive controller and the AI layer may never breach. */
+  minGreen: number;
+  maxGreen: number;
 }
 
 /** Seeded random source. Injected so a run can be replayed exactly. */

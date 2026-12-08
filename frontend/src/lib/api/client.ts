@@ -5,6 +5,8 @@
  */
 import type {
   ApiAdminUser,
+  ApiAiConfigResponse,
+  ApiAiDecision,
   ApiAuditEntry,
   ApiSession,
   ApiSubsystem,
@@ -64,6 +66,17 @@ export interface ApiClient {
   ): Promise<ApiSubsystem>;
   assignJunctionSubsystem(junctionId: string, subsystemId: number): Promise<void>;
   getAudit(limit?: number, offset?: number): Promise<ApiAuditEntry[]>;
+  getAiConfig(): Promise<ApiAiConfigResponse>;
+  updateAiConfig(patch: {
+    enabled?: boolean;
+    baseUrl?: string;
+    model?: string;
+    apiKey?: string | null;
+    reviewIntervalS?: number;
+    dailyCapUsd?: number;
+  }): Promise<ApiAiConfigResponse>;
+  getAiDecisions(junctionId: string, limit?: number): Promise<ApiAiDecision[]>;
+  explainJunction(junctionId: string): Promise<{ accepted: boolean; reason?: string }>;
   getJunctions(): Promise<ApiJunction[]>;
   getJunction(id: string): Promise<ApiJunction>;
   getSnapshot(id: string): Promise<ApiSnapshot>;
@@ -189,6 +202,22 @@ export function createApi(opts: ApiClientOptions): ApiClient {
       await call<{ data: unknown }>('PUT', `/api/admin/junctions/${junctionId}/subsystem`, {
         subsystemId,
       });
+    },
+    getAiConfig: () => call<ApiAiConfigResponse>('GET', '/api/ai/config'),
+    updateAiConfig: (patch) => call<ApiAiConfigResponse>('PUT', '/api/ai/config', patch),
+    getAiDecisions: async (junctionId, limit = 5) => {
+      const res = await call<{ data: ApiAiDecision[] }>(
+        'GET',
+        `/api/ai/decisions/${junctionId}?limit=${limit}`
+      );
+      return res.data;
+    },
+    explainJunction: async (junctionId) => {
+      const res = await call<{ data: { accepted: boolean; reason?: string } }>(
+        'POST',
+        `/api/ai/explain/${junctionId}`
+      );
+      return res.data;
     },
     getAudit: async (limit = 50, offset = 0) => {
       const res = await call<{ data: ApiAuditEntry[] }>(

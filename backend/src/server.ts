@@ -24,6 +24,7 @@ async function start(): Promise<void> {
     // viewer of a junction sees the same state.
     await simServer.initialize();
     simServer.start();
+    simServer.startReviews();
 
     server.listen(PORT, () => {
       logger.info(`Traffic Signal Simulation Server listening on port ${PORT}`);

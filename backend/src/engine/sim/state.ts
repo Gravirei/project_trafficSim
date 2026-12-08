@@ -37,6 +37,8 @@ export function createSimState(J: JunctionDef, options: SimOptions): SimState {
       truck: options.truck,
       speed: 1,
       demand: J.legs.map((_, i) => options.demand[i % options.demand.length] ?? DEFAULT_DEMAND[0]),
+      minGreen: 5,
+      maxGreen: 60,
     },
     ctl: {
       mode: 'actuated',
