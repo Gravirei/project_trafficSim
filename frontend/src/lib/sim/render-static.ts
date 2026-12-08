@@ -79,7 +79,13 @@ export function buildStaticLayer(S: SimState, dpr: number = dprDefault): HTMLCan
   // Sidewalk: central disc + leg bands
   ctx.fillStyle = col.side;
   ctx.beginPath();
-  ctx.arc(450, 450, S.J.type === 'round' ? (S.J.boxR as number) + 18 : (S.J.hw as number) + 12, 0, 7);
+  ctx.arc(
+    450,
+    450,
+    S.J.type === 'round' ? (S.J.boxR as number) + 18 : (S.J.hw as number) + 12,
+    0,
+    7
+  );
   ctx.fill();
 
   const n = S.J.legs.length;
@@ -88,7 +94,7 @@ export function buildStaticLayer(S: SimState, dpr: number = dprDefault): HTMLCan
     ctx.translate(450, 450);
     ctx.rotate(S.J.legs[i] * (Math.PI / 180));
     const x0 = S.J.type === 'round' ? (S.J.stopD as number) + 8 : -6;
-    ctx.fillRect(x0, -((S.J.hw as number) + 14), 470 - x0, (S.J.hw as number + 14) * 2);
+    ctx.fillRect(x0, -((S.J.hw as number) + 14), 470 - x0, ((S.J.hw as number) + 14) * 2);
     ctx.restore();
   }
 
@@ -231,7 +237,7 @@ export function buildStaticLayer(S: SimState, dpr: number = dprDefault): HTMLCan
   ctx.restore();
 
   // Buildings
-  const brng = mulberry(3700 + (((S.J.mapPos.x * 7 + S.J.mapPos.y) | 0)));
+  const brng = mulberry(3700 + ((S.J.mapPos.lat * 7000 + S.J.mapPos.lng * 7000) | 0));
   // 5-leg junctions (72° wedges) reject most candidates; triple the sample
   // size so the surviving buildings are distributed around all 5 legs.
   const bldCap = S.J.legs.length > 4 ? 480 : 170;

@@ -250,5 +250,15 @@
     "noViewers": "无其他人",
     "eventLog": "事件日志",
     "preemptApproach": "优先进口"
+  },
+  "map": {
+    "junctionCount": "{count} 个路口",
+    "serving": "当前放行",
+    "queued": "排队车辆",
+    "approaches": "个进口",
+    "viewers": "{count} 人查看",
+    "openDesk": "打开控制台",
+    "viewOnly": "仅查看 — 未分配",
+    "loading": "加载中…"
   }
 }

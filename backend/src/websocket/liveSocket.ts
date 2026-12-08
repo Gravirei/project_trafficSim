@@ -27,6 +27,15 @@ interface SocketUser {
 const presence = new Map<string, Map<string, Presence>>();
 let io: SocketServer;
 
+/** The network map needs presence for every junction, not just the one it opened. */
+function presenceCounts(): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const [id, room] of presence) {
+    if (room.size > 0) counts[id] = room.size;
+  }
+  return counts;
+}
+
 function roomOf(junctionId: string): string {
   return `junction:${junctionId}`;
 }
@@ -94,6 +103,15 @@ export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string):
     io.to(roomOf(id)).emit('junction:log', { id, entries });
   });
 
+  // The map does not need 10 Hz; one frame a second is plenty for markers.
+  const networkInterval = setInterval(() => {
+    io.to('network').emit('network:status', {
+      junctions: simServer.networkStatus(),
+      viewers: presenceCounts(),
+    });
+  }, 1000);
+  networkInterval.unref();
+
   io.on('connection', (socket: Socket) => {
     if (io.sockets.sockets.size > MAX_WS_CLIENTS) {
       socket.emit('error', { message: 'Server at capacity' });
@@ -103,6 +121,11 @@ export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string):
 
     const user = socket.data.user as SocketUser;
     const joined = new Set<string>();
+
+    // The map opts into the network room; a desk-only client does not need it.
+    socket.on('network:subscribe', () => {
+      socket.join('network');
+    });
 
     socket.on('junction:join', (payload: { id?: string }) => {
       const id = typeof payload?.id === 'string' ? payload.id : '';

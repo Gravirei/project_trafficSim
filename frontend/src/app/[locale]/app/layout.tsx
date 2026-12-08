@@ -10,6 +10,7 @@ const CONSOLE_NAMESPACES = [
   'auth',
   'admin',
   'desk',
+  'map',
   'common',
   'theme',
   'locale',

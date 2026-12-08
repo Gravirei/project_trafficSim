@@ -24,7 +24,7 @@ export interface ApiJunction {
   leg_angles: number[];
   leg_names: string[];
   leg_full: string[];
-  map_pos: { x: number; y: number };
+  map_pos: { lat: number; lng: number };
   geometry: Record<string, number | boolean>;
   phases: ApiPhase[];
   move_w: Record<'L' | 'T' | 'R' | '*', number>;

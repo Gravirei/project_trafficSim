@@ -22,7 +22,7 @@ export interface JunctionDef {
   leg_angles: number[];
   leg_names: string[];
   leg_full: string[];
-  map_pos: { x: number; y: number };
+  map_pos: { lat: number; lng: number };
   geometry: Record<string, number | boolean>;
   phases: JunctionPhase[];
   move_w: Record<'L' | 'T' | 'R' | '*', number>;
@@ -39,7 +39,7 @@ interface JunctionDefRow {
   leg_angles: number[];
   leg_names: string[];
   leg_full: string[];
-  map_pos: { x: number; y: number };
+  map_pos: { lat: number; lng: number };
   geometry: Record<string, number | boolean>;
   phases: JunctionPhase[];
   move_w: Record<'L' | 'T' | 'R' | '*', number>;
@@ -48,17 +48,14 @@ interface JunctionDefRow {
 
 export const JunctionModel = {
   async getAll(): Promise<JunctionDef[]> {
-    const result = await pool.query<JunctionDefRow>(
-      'SELECT * FROM junction_def ORDER BY id',
-    );
+    const result = await pool.query<JunctionDefRow>('SELECT * FROM junction_def ORDER BY id');
     return result.rows;
   },
 
   async getById(id: string): Promise<JunctionDef | null> {
-    const result = await pool.query<JunctionDefRow>(
-      'SELECT * FROM junction_def WHERE id = $1',
-      [id],
-    );
+    const result = await pool.query<JunctionDefRow>('SELECT * FROM junction_def WHERE id = $1', [
+      id,
+    ]);
     return result.rows[0] || null;
   },
 
@@ -93,7 +90,7 @@ export const JunctionModel = {
         def.geometry,
         def.phases,
         def.move_w,
-      ],
+      ]
     );
     return result.rows[0];
   },
