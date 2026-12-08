@@ -5,12 +5,64 @@
  * SimState.onToast and SimState.logs.push so this stays DOM-free.
  */
 
-import { fmtClock } from './helpers';
+import { clamp, fmtClock } from './helpers';
 import { makeVeh } from './vehicles';
 import type { LogEntry, SimState } from './types';
 
 export function planDur(S: SimState, pIdx: number = S.ctl.phase): number {
   return S.J.phases[pIdx].dur === 'thru' ? S.G.thru : S.G.left;
+}
+
+/** The controller adapts in both adaptive modes; `ai` only changes its inputs. */
+function isAdaptive(S: SimState): boolean {
+  return S.ctl.mode === 'actuated' || S.ctl.mode === 'ai';
+}
+
+/** Vehicles waiting for the movements this phase serves. */
+export function queueForPhase(S: SimState, pi: number): number {
+  const mv = S.J.phases[pi].moves;
+  let count = 0;
+  for (const v of S.vehs) {
+    if (v.s >= v.path.stopS) continue;
+    if (mv.some((m) => m[0] === v.path.legA && (m[1] === '*' || m[1] === v.path.mv))) count++;
+  }
+  return count;
+}
+
+/**
+ * Green time for a phase, scaled by how much of the junction's queue it is
+ * holding. A phase with twice the average queue gets twice the plan, clamped to
+ * the configured bounds. This is what makes the controller adaptive rather than
+ * merely demand-actuated: it reallocates time, it does not just end early.
+ */
+export function adaptiveGreen(S: SimState, pi: number): number {
+  const base = planDur(S, pi);
+  const phases = S.J.phases.length;
+  let total = 0;
+  for (let i = 0; i < phases; i++) total += queueForPhase(S, i);
+  if (total === 0) return clamp(base, S.G.minGreen, S.G.maxGreen);
+
+  const average = total / phases;
+  const share = queueForPhase(S, pi) / average;
+  return clamp(base * share, S.G.minGreen, S.G.maxGreen);
+}
+
+/**
+ * The phase serving the largest queue, excluding the current one. Falls back to
+ * sequence order when nothing is waiting, so the ring still rotates.
+ */
+function nextAdaptivePhase(S: SimState): number {
+  let best = -1;
+  let bestQueue = 0;
+  for (let i = 0; i < S.J.phases.length; i++) {
+    if (i === S.ctl.phase) continue;
+    const q = queueForPhase(S, i);
+    if (q > bestQueue) {
+      bestQueue = q;
+      best = i;
+    }
+  }
+  return best >= 0 ? best : (S.ctl.phase + 1) % S.J.phases.length;
 }
 
 export function demandForPhase(S: SimState, pi: number): boolean {
@@ -53,19 +105,18 @@ export function nextPhase(S: SimState): void {
     if (p < 0) p = S.J.phases.findIndex((ph) => ph.moves.some((m) => m[0] === ctl.preempt!.k));
     if (p < 0) p = 0;
   } else {
-    p = (ctl.phase + 1) % S.J.phases.length;
-    if (ctl.mode === 'actuated') {
-      for (let i = 0; i < S.J.phases.length - 1; i++) {
-        if (demandForPhase(S, p)) break;
+    p = nextAdaptivePhase(S);
+    if (isAdaptive(S)) {
+      for (let i = 0; i < S.J.phases.length - 1 && !demandForPhase(S, p); i++) {
         pushLog(S, 'phase', 'PHASE ' + (p + 1) + ' SKIPPED — NO DEMAND');
-        p = (p + 1) % S.J.phases.length;
+        p = nextAdaptivePhase(S);
       }
     }
   }
   ctl.phase = p;
   ctl.interval = 'G';
   ctl.t = 0;
-  ctl.resting = ctl.mode === 'actuated' && !ctl.preempt && !demandForPhase(S, p);
+  ctl.resting = isAdaptive(S) && !ctl.preempt && !demandForPhase(S, p);
   if (ctl.resting) pushLog(S, 'phase', 'REST IN GREEN — NO DEMAND');
   pushLog(S, 'phase', 'PHASE ' + (p + 1) + ' — ' + S.J.phases[p].name + ' · GREEN');
 }
@@ -124,7 +175,7 @@ export function evCleared(S: SimState): boolean {
 export function stepController(S: SimState, dt: number): void {
   const ctl = S.ctl;
   ctl.t += dt;
-  const plan = planDur(S);
+  const plan = isAdaptive(S) ? adaptiveGreen(S, ctl.phase) : planDur(S);
   if (ctl.interval === 'G') {
     if (ctl.preempt) {
       if (evCleared(S)) {
@@ -137,8 +188,8 @@ export function stepController(S: SimState, dt: number): void {
     } else if (ctl.mode === 'fixed') {
       if (ctl.t >= plan) termGreen(S);
     } else {
-      // actuated
-      const minG = Math.min(5, plan);
+      // adaptive: green is reallocated by queue, then gapped out or maxed out
+      const minG = Math.min(S.G.minGreen, plan);
       if (ctl.t >= minG) {
         if (ctl.resting) {
           if (demandForPhase(S, ctl.phase)) ctl.resting = false;

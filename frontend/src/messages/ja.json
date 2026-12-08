@@ -230,7 +230,8 @@
     "mode": {
       "fixed": "定周期",
       "actuated": "適応",
-      "manual": "手動"
+      "manual": "手動",
+      "ai": "AI"
     },
     "phase": "現示",
     "advance": "現示を進める",
@@ -260,5 +261,29 @@
     "openDesk": "デスクを開く",
     "viewOnly": "閲覧のみ — 未割り当て",
     "loading": "読み込み中…"
+  },
+  "ai": {
+    "title": "管理",
+    "heading": "AI 制御",
+    "lead": "言語モデルが AI モードの交差点を数分ごとに評価し、適応制御器のパラメータを再調整します。現示の選択や安全範囲の拡大はできません。",
+    "baseUrl": "ベース URL",
+    "model": "モデル",
+    "apiKey": "API キー",
+    "keySet": "設定済み",
+    "keyUnset": "未設定",
+    "keyPlaceholder": "sk-...",
+    "saveKey": "キーを保存",
+    "interval": "評価間隔（秒）",
+    "dailyCap": "1日の支出上限（USD）",
+    "spentToday": "本日 {spent} / {cap}、評価 {reviews} 回",
+    "enabled": "AI 層を有効化",
+    "enabledHint": "キーが無い場合、この層は無効のまま適応制御器が通常どおり動作します。",
+    "loading": "読み込み中…",
+    "decisions": "AI の判断",
+    "explain": "今すぐ説明",
+    "thinking": "評価中…",
+    "noDecisions": "評価はまだありません。",
+    "applied": "適用",
+    "rejected": "却下"
   }
 }

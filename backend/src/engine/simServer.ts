@@ -1,6 +1,8 @@
 import { JunctionModel } from '../models/junction.model';
 import { PhaseDurationModel } from '../models/phaseDuration.model';
 import { MetricsModel } from '../models/metrics.model';
+import { AiModel } from '../models/ai.model';
+import { reviewJunction } from '../lib/ai/reviewer';
 import { toSimDef } from './sim/defs';
 import { createSimState } from './sim/state';
 import { step } from './sim/step';
@@ -36,6 +38,10 @@ export class SimServer {
   private tickCount = 0;
   private lastTickAt = 0;
   private accumulator = 0;
+  private reviewTimer: NodeJS.Timeout | null = null;
+  private readonly lastReviewAt = new Map<string, number>();
+  /** Guards against a slow provider call overlapping the next sweep. */
+  private reviewing = false;
   private readonly lastMetricsAt = new Map<string, number>();
   private onBroadcast: ((snapshot: WireSnapshot) => void) | null = null;
   private onLog: ((id: string, entries: SimState['logs']) => void) | null = null;
@@ -82,6 +88,44 @@ export class SimServer {
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.reviewTimer) clearInterval(this.reviewTimer);
+    this.reviewTimer = null;
+  }
+
+  /** Sweeps for junctions due an AI review. Runs far below the tick rate. */
+  startReviews(): void {
+    if (this.reviewTimer) return;
+    this.reviewTimer = setInterval(() => void this.runReviews(), 10_000);
+    this.reviewTimer.unref();
+  }
+
+  private async runReviews(): Promise<void> {
+    if (this.reviewing) return;
+    const config = await AiModel.getConfig();
+    if (!config?.enabled || !config.api_key) return;
+
+    this.reviewing = true;
+    try {
+      const now = Date.now();
+      for (const [id, S] of this.states) {
+        if (S.ctl.mode !== 'ai') continue;
+        if (now - (this.lastReviewAt.get(id) ?? 0) < config.review_interval_s * 1000) continue;
+        this.lastReviewAt.set(id, now);
+        await reviewJunction(S);
+      }
+    } catch (err) {
+      logger.error({ err }, 'AI review sweep failed');
+    } finally {
+      this.reviewing = false;
+    }
+  }
+
+  /** On-demand review, for the operator's "Explain" action. */
+  async explain(id: string): Promise<{ accepted: boolean; reason?: string } | null> {
+    const S = this.states.get(id);
+    if (!S) return null;
+    const outcome = await reviewJunction(S);
+    return { accepted: outcome.accepted, reason: outcome.reason };
   }
 
   /**

@@ -230,7 +230,8 @@
     "mode": {
       "fixed": "정주기",
       "actuated": "적응형",
-      "manual": "수동"
+      "manual": "수동",
+      "ai": "AI"
     },
     "phase": "현시",
     "advance": "현시 진행",
@@ -260,5 +261,29 @@
     "openDesk": "데스크 열기",
     "viewOnly": "읽기 전용 — 할당되지 않음",
     "loading": "불러오는 중…"
+  },
+  "ai": {
+    "title": "관리",
+    "heading": "AI 제어",
+    "lead": "언어 모델이 AI 모드 교차로를 몇 분마다 검토해 적응형 제어기의 파라미터를 재조정합니다. 현시를 선택하거나 안전 범위를 넓힐 수 없습니다.",
+    "baseUrl": "기본 URL",
+    "model": "모델",
+    "apiKey": "API 키",
+    "keySet": "설정됨",
+    "keyUnset": "미설정",
+    "keyPlaceholder": "sk-...",
+    "saveKey": "키 저장",
+    "interval": "검토 간격(초)",
+    "dailyCap": "일일 지출 한도(USD)",
+    "spentToday": "오늘 {spent} / {cap}, 검토 {reviews}회",
+    "enabled": "AI 계층 활성화",
+    "enabledHint": "키가 없으면 이 계층은 비활성 상태로 두고 적응형 제어기가 그대로 동작합니다.",
+    "loading": "불러오는 중…",
+    "decisions": "AI 결정",
+    "explain": "지금 설명",
+    "thinking": "검토 중…",
+    "noDecisions": "아직 검토가 없습니다.",
+    "applied": "적용됨",
+    "rejected": "거부됨"
   }
 }

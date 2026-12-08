@@ -1,5 +1,5 @@
-import { Placeholder } from '@/components/layout/Placeholder';
+import { AiConfigView } from '@/components/admin/AiConfigView';
 
-export default function AiControlPage() {
-  return <Placeholder stage={5} titleKey="aiControl" />;
+export default function Page() {
+  return <AiConfigView />;
 }

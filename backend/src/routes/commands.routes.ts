@@ -12,7 +12,7 @@ const router = Router();
 
 const idParamSchema = z.object({ id: z.string().min(1).max(32) });
 
-const setModeSchema = z.object({ mode: z.enum(['fixed', 'actuated', 'manual']) }).strict();
+const setModeSchema = z.object({ mode: z.enum(['fixed', 'actuated', 'manual', 'ai']) }).strict();
 const preemptSchema = z.object({ leg: z.number().int().min(0).max(15) }).strict();
 const pedCallSchema = z.object({ side: z.number().int().min(0).max(15) }).strict();
 const forcePhaseSchema = z.object({ phase: z.number().int().min(0).max(15) }).strict();

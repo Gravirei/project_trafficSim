@@ -5,13 +5,14 @@ import { useTranslations } from 'next-intl';
 import { useAppearance } from '@/components/appearance/AppearanceProvider';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useJunctionFeed } from './useJunctionFeed';
+import { AiPanel } from './AiPanel';
 import { toRenderState } from '@/lib/junction/socket';
 import { buildStaticLayer } from '@/lib/sim/render-static';
 import { drawFrame } from '@/lib/sim/render-dynamic';
 import { SZ } from '@/lib/sim/constants';
 import type { Mode } from '@/lib/sim/types';
 
-const MODES: Mode[] = ['fixed', 'actuated', 'manual'];
+const MODES: Mode[] = ['fixed', 'actuated', 'manual', 'ai'];
 
 export function DeskView({ junctionId }: { junctionId: string }) {
   const t = useTranslations('desk');
@@ -272,6 +273,8 @@ export function DeskView({ junctionId }: { junctionId: string }) {
             )}
           </div>
         </div>
+
+        <AiPanel junctionId={junctionId} canCommand={canCommand} />
 
         <div className="mt-6 border-t border-hair pt-5">
           <div className="lbl">{t('eventLog')}</div>

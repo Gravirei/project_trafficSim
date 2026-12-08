@@ -193,3 +193,33 @@ export interface ApiHistoryQuery {
   from?: string;
   to?: string;
 }
+
+export interface ApiAiConfig {
+  enabled: boolean;
+  base_url: string;
+  model: string;
+  review_interval_s: number;
+  daily_cap_usd: string;
+}
+
+export interface ApiAiConfigResponse {
+  config: ApiAiConfig;
+  hasKey: boolean;
+  spend: { spent_usd: string; reviews: number };
+}
+
+export interface ApiAiDecision {
+  id: string;
+  junction_id: string;
+  decided_at: string;
+  input_state: unknown;
+  proposed: unknown;
+  applied: unknown;
+  accepted: boolean;
+  reject_reason: string | null;
+  reasoning: string | null;
+  prompt_tokens: number | null;
+  output_tokens: number | null;
+  cost_usd: string;
+  latency_ms: number | null;
+}

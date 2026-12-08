@@ -230,7 +230,8 @@
     "mode": {
       "fixed": "定时",
       "actuated": "自适应",
-      "manual": "手动"
+      "manual": "手动",
+      "ai": "AI"
     },
     "phase": "相位",
     "advance": "切换相位",
@@ -260,5 +261,29 @@
     "openDesk": "打开控制台",
     "viewOnly": "仅查看 — 未分配",
     "loading": "加载中…"
+  },
+  "ai": {
+    "title": "管理",
+    "heading": "AI 控制",
+    "lead": "语言模型每隔几分钟审视处于 AI 模式的路口，并重新调整自适应控制器。它不能选择相位，也不能放宽任何安全边界。",
+    "baseUrl": "接口地址",
+    "model": "模型",
+    "apiKey": "API 密钥",
+    "keySet": "已设置",
+    "keyUnset": "未设置",
+    "keyPlaceholder": "sk-...",
+    "saveKey": "保存密钥",
+    "interval": "审视间隔（秒）",
+    "dailyCap": "每日支出上限（美元）",
+    "spentToday": "今日已花费 {spent} / {cap}，共 {reviews} 次审视",
+    "enabled": "启用 AI 层",
+    "enabledHint": "没有密钥时该层保持关闭，自适应控制器照常运行。",
+    "loading": "加载中…",
+    "decisions": "AI 决策",
+    "explain": "立即解释",
+    "thinking": "审视中…",
+    "noDecisions": "暂无审视记录。",
+    "applied": "已应用",
+    "rejected": "已拒绝"
   }
 }

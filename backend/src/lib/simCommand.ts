@@ -8,7 +8,9 @@ import { z } from 'zod';
  * viewer, or send a demand value that is not an array at all.
  */
 export const commandSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('setMode'), mode: z.enum(['fixed', 'actuated', 'manual']) }).strict(),
+  z
+    .object({ kind: z.literal('setMode'), mode: z.enum(['fixed', 'actuated', 'manual', 'ai']) })
+    .strict(),
   z.object({ kind: z.literal('forcePhase'), phase: z.number().int().min(0).max(15) }).strict(),
   z.object({ kind: z.literal('advancePhase') }).strict(),
   z.object({ kind: z.literal('pedCall'), side: z.number().int().min(0).max(15) }).strict(),
