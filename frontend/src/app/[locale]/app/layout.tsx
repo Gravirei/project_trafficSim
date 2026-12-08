@@ -9,6 +9,7 @@ const CONSOLE_NAMESPACES = [
   'nav',
   'auth',
   'admin',
+  'desk',
   'common',
   'theme',
   'locale',

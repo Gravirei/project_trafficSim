@@ -8,8 +8,6 @@ import { requestId } from './middleware/requestId';
 import { generalRateLimiter } from './middleware/rateLimit';
 import { authenticate, requireUsableAccount } from './middleware/auth';
 import authRoutes from './routes/auth.routes';
-import signalRoutes from './routes/signals.routes';
-import simulationRoutes from './routes/simulation.routes';
 import historyRoutes from './routes/history.routes';
 import analyticsRoutes from './routes/analytics.routes';
 import junctionsRoutes from './routes/junctions.routes';
@@ -61,8 +59,6 @@ app.use('/api/auth', authRoutes);
 // forced password change on every endpoint except the ones under /api/auth.
 const protectedMiddleware = [authenticate, requireUsableAccount];
 
-app.use('/api/signals', ...protectedMiddleware, signalRoutes);
-app.use('/api/simulation', ...protectedMiddleware, simulationRoutes);
 app.use('/api/history', ...protectedMiddleware, historyRoutes);
 app.use('/api/analytics', ...protectedMiddleware, analyticsRoutes);
 app.use('/api/junctions', ...protectedMiddleware, junctionsRoutes);

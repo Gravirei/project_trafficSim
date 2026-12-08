@@ -219,5 +219,36 @@
     "temporaryPasswordPrompt": "新的临时密码（至少 8 位）",
     "junctionPlacement": "路口归属",
     "subsystem": "子系统"
+  },
+  "desk": {
+    "connecting": "正在连接路口…",
+    "canvasLabel": "{code} {name} 的实时仿真",
+    "approaches": "个进口",
+    "live": "实时",
+    "offline": "离线",
+    "control": "控制",
+    "mode": {
+      "fixed": "定时",
+      "actuated": "自适应",
+      "manual": "手动"
+    },
+    "phase": "相位",
+    "advance": "切换相位",
+    "viewOnly": "仅查看 — 未分配",
+    "takeControl": "取得控制",
+    "youHoldControl": "您持有控制权",
+    "release": "释放",
+    "heldBy": "{name} 持有控制权",
+    "showSimulation": "仿真控制",
+    "hideSimulation": "隐藏仿真控制",
+    "demand": "需求 · 辆/分钟",
+    "preempt": "紧急车辆优先",
+    "queueDepth": "排队长度",
+    "served": "已服务",
+    "avgWait": "平均等待",
+    "viewers": "当前查看",
+    "noViewers": "无其他人",
+    "eventLog": "事件日志",
+    "preemptApproach": "优先进口"
   }
 }

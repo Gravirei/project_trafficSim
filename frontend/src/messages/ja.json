@@ -219,5 +219,36 @@
     "temporaryPasswordPrompt": "新しい仮パスワード（8文字以上）",
     "junctionPlacement": "交差点の配置",
     "subsystem": "サブシステム"
+  },
+  "desk": {
+    "connecting": "交差点に接続中…",
+    "canvasLabel": "{code} {name} のリアルタイムシミュレーション",
+    "approaches": "流入",
+    "live": "ライブ",
+    "offline": "オフライン",
+    "control": "制御",
+    "mode": {
+      "fixed": "定周期",
+      "actuated": "適応",
+      "manual": "手動"
+    },
+    "phase": "現示",
+    "advance": "現示を進める",
+    "viewOnly": "閲覧のみ — 未割り当て",
+    "takeControl": "制御を取得",
+    "youHoldControl": "制御を保持中",
+    "release": "解放",
+    "heldBy": "{name} が制御を保持",
+    "showSimulation": "シミュレーション制御",
+    "hideSimulation": "シミュレーション制御を隠す",
+    "demand": "需要 · 台/分",
+    "preempt": "緊急車両優先",
+    "queueDepth": "待ち行列長",
+    "served": "処理台数",
+    "avgWait": "平均待ち時間",
+    "viewers": "閲覧中",
+    "noViewers": "他の閲覧者なし",
+    "eventLog": "イベントログ",
+    "preemptApproach": "優先流入"
   }
 }

@@ -1,110 +1,61 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
-import { auditRunner } from '../engine/auditRunner';
-import { EventLogModel } from '../models/eventLog.model';
-import { authorize } from '../middleware/auth';
+import { simServer } from '../engine/simServer';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../lib/errors';
 
 const router = Router();
 
 const idParamSchema = z.object({ id: z.string().min(1).max(32) });
-const eventsQuerySchema = z.object({
-  sinceMs: z.coerce.number().int().min(0).default(0),
-  limit: z.coerce.number().int().min(1).max(500).default(70),
-});
 
-export { idParamSchema, eventsQuerySchema };
+export { idParamSchema };
 
+/** Live phase and interval for every junction, for the network map. */
 router.get(
   '/junctions',
   asyncHandler(async (_req: Request, res: Response) => {
-    const data: Array<{
-      id: string;
-      phase: number;
-      interval: string;
-      simT: number;
-      preempt: unknown;
-    }> = [];
-    for (const [id, engine] of auditRunner.getEngines()) {
-      const s = engine.snapshot();
-      data.push({
+    const data = simServer.ids().map((id) => {
+      const snapshot = simServer.snapshot(id);
+      return {
         id,
-        phase: s.phase,
-        interval: s.interval,
-        simT: s.simT,
-        preempt: s.preempt,
-      });
-    }
+        phase: snapshot?.phase ?? 0,
+        interval: snapshot?.interval ?? 'R',
+        simT: snapshot?.simT ?? 0,
+        queues: snapshot?.queues ?? [],
+        served: snapshot?.served ?? 0,
+        waitAvg: snapshot?.waitAvg ?? 0,
+      };
+    });
     res.json({ data });
   })
 );
 
+/** The full current state of one junction. */
 router.get(
   '/junction/:id',
   validate({ params: idParamSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as z.infer<typeof idParamSchema>;
-    const engine = auditRunner.getEngines().get(id);
-    if (!engine) {
+    const snapshot = simServer.snapshot(id);
+    if (!snapshot) {
       res.status(404).json({ error: `junction not found: ${id}` });
       return;
     }
-    res.json({ data: engine.snapshot() });
+    res.json({ data: snapshot });
   })
 );
 
+/** Recent controller events for one junction. */
 router.get(
   '/junction/:id/events',
-  validate({ params: idParamSchema, query: eventsQuerySchema }),
-  asyncHandler(async (req: Request, res: Response) => {
-    const { id } = req.params as z.infer<typeof idParamSchema>;
-    const { sinceMs, limit } = req.query as unknown as z.infer<typeof eventsQuerySchema>;
-    if (!auditRunner.getEngines().has(id)) {
-      res.status(404).json({ error: `junction not found: ${id}` });
-      return;
-    }
-    const events = await EventLogModel.getSince(id, sinceMs, limit);
-    res.json({ data: events });
-  })
-);
-
-// (auth-required: only operators should see audit discrepancies)
-router.get(
-  '/junction/:id/drifts',
-  authorize('ADMIN'),
   validate({ params: idParamSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as z.infer<typeof idParamSchema>;
-    if (!auditRunner.getEngines().has(id)) {
+    if (!simServer.has(id)) {
       res.status(404).json({ error: `junction not found: ${id}` });
       return;
     }
-    res.json({ data: auditRunner.getDrifts(id) });
-  })
-);
-
-// Audit runner doesn't yet model per-second queue/served history. For now,
-// return the served count history from event_log (PHASE entries imply a
-// served phase boundary). The frontend builds sparklines locally; this
-// endpoint exists for cold reload backfill per Phase 7.
-router.get(
-  '/junction/:id/spark',
-  validate({ params: idParamSchema }),
-  asyncHandler(async (req: Request, res: Response) => {
-    const { id } = req.params as z.infer<typeof idParamSchema>;
-    if (!auditRunner.getEngines().has(id)) {
-      res.status(404).json({ error: `junction not found: ${id}` });
-      return;
-    }
-    const events = await EventLogModel.getRecent(id, 200);
-    // Reverse to oldest-first and turn PHASE log entries into spark points.
-    const points: Array<{ t: number; v: number }> = [];
-    for (let i = events.length - 1; i >= 0; i--) {
-      const e = events[i];
-      if (e.tag === 'phase') points.push({ t: e.t, v: e.t });
-    }
-    res.json({ data: points });
+    res.json({ data: simServer.logs(id) });
   })
 );
 

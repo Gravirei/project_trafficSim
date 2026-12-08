@@ -9,10 +9,6 @@ export function clamp(v: number, a: number, b: number): number {
   return Math.max(a, Math.min(b, v));
 }
 
-export function pick<T>(arr: readonly T[]): T {
-  return arr[(Math.random() * arr.length) | 0];
-}
-
 /** Mulberry32 PRNG — deterministic seeded RNG (HTML lines 551-552). */
 export function mulberry(seed: number) {
   return function (): number {
@@ -31,7 +27,7 @@ export function rr(
   y: number,
   w: number,
   h: number,
-  r: number,
+  r: number
 ): void {
   c.beginPath();
   c.moveTo(x + r, y);
@@ -48,11 +44,7 @@ export function fmtClock(t: number): string {
   const m = ((t % 3600) / 60) | 0;
   const s = t % 60;
   return (
-    String(h).padStart(2, '0') +
-    ':' +
-    String(m).padStart(2, '0') +
-    ':' +
-    String(s).padStart(2, '0')
+    String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0')
   );
 }
 

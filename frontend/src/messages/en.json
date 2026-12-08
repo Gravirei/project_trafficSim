@@ -219,5 +219,36 @@
     "temporaryPasswordPrompt": "New temporary password (min 8 characters)",
     "junctionPlacement": "Junction placement",
     "subsystem": "Subsystem"
+  },
+  "desk": {
+    "connecting": "Connecting to the junction…",
+    "canvasLabel": "Live simulation of {code} {name}",
+    "approaches": "approaches",
+    "live": "Live",
+    "offline": "Offline",
+    "control": "Control",
+    "mode": {
+      "fixed": "Fixed",
+      "actuated": "Adaptive",
+      "manual": "Manual"
+    },
+    "phase": "Phase",
+    "advance": "Advance phase",
+    "viewOnly": "View only — not assigned",
+    "takeControl": "Take control",
+    "youHoldControl": "You hold control",
+    "release": "Release",
+    "heldBy": "{name} holds control",
+    "showSimulation": "Simulation controls",
+    "hideSimulation": "Hide simulation controls",
+    "demand": "Demand · veh/min",
+    "preempt": "Emergency preemption",
+    "queueDepth": "Queue depth",
+    "served": "Served",
+    "avgWait": "Avg wait",
+    "viewers": "Viewing now",
+    "noViewers": "No one else",
+    "eventLog": "Event log",
+    "preemptApproach": "Preempt approach"
   }
 }

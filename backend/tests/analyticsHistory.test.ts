@@ -2,7 +2,7 @@ import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import app from '../src/app';
 import { env } from '../src/config/env';
-import { auditRunner } from '../src/engine/auditRunner';
+import { simServer } from '../src/engine/simServer';
 import { MetricsModel } from '../src/models/metrics.model';
 import type { JunctionDef } from '../src/models/junction.model';
 import type { PhaseDurations } from '../src/models/phaseDuration.model';
@@ -44,9 +44,14 @@ const fixtureStore = (() => {
 
 jest.mock('../src/models/junction.model', () => ({
   JunctionModel: {
-    getAll: jest.fn().mockImplementation(async () => (globalThis as never as {
-      __FIXTURES__: typeof fixtureStore;
-    }).__FIXTURES__.all),
+    getAll: jest.fn().mockImplementation(
+      async () =>
+        (
+          globalThis as never as {
+            __FIXTURES__: typeof fixtureStore;
+          }
+        ).__FIXTURES__.all
+    ),
     getById: jest.fn().mockImplementation(async (id: string) => {
       const f = (globalThis as never as { __FIXTURES__: typeof fixtureStore }).__FIXTURES__;
       return f.all.find((j) => j.id === id) ?? null;
@@ -58,19 +63,13 @@ jest.mock('../src/models/junction.model', () => ({
 
 jest.mock('../src/models/phaseDuration.model', () => ({
   PhaseDurationModel: {
-    getAll: jest.fn().mockImplementation(async () => [
-      (globalThis as never as { __FIXTURES__: typeof fixtureStore }).__FIXTURES__.DURS,
-    ]),
+    getAll: jest
+      .fn()
+      .mockImplementation(async () => [
+        (globalThis as never as { __FIXTURES__: typeof fixtureStore }).__FIXTURES__.DURS,
+      ]),
     getByJunctionId: jest.fn().mockResolvedValue(null),
     update: jest.fn(),
-  },
-}));
-
-jest.mock('../src/models/eventLog.model', () => ({
-  EventLogModel: {
-    append: jest.fn().mockResolvedValue({ id: 1 }),
-    getSince: jest.fn().mockResolvedValue([]),
-    getRecent: jest.fn().mockResolvedValue([]),
   },
 }));
 
@@ -87,12 +86,16 @@ jest.mock('../src/models/metrics.model', () => ({
       pedCalls: 3,
       preempts: 1,
     }),
-    series: jest.fn().mockResolvedValue([
-      { t: '2026-11-24T10:00:00.000Z', avgWait: 2, p95Queue: 8, peakQueue: 10, samples: 20 },
-    ]),
-    byJunction: jest.fn().mockResolvedValue([
-      { junctionId: 'cross', samples: 100, avgWait: 2.5, p95Queue: 9, peakQueue: 12 },
-    ]),
+    series: jest
+      .fn()
+      .mockResolvedValue([
+        { t: '2026-11-24T10:00:00.000Z', avgWait: 2, p95Queue: 8, peakQueue: 10, samples: 20 },
+      ]),
+    byJunction: jest
+      .fn()
+      .mockResolvedValue([
+        { junctionId: 'cross', samples: 100, avgWait: 2.5, p95Queue: 9, peakQueue: 12 },
+      ]),
     list: jest.fn().mockImplementation(async (opts: { limit: number }) =>
       Array.from({ length: Math.min(opts.limit + 1, 3) }, (_, i) => ({
         id: i + 1,
@@ -109,7 +112,7 @@ jest.mock('../src/models/metrics.model', () => ({
         served: 3,
         ped_active: false,
         preempt_active: false,
-      })),
+      }))
     ),
     purgeOlderThan: jest.fn().mockResolvedValue(0),
   },
@@ -123,28 +126,8 @@ function makeToken(role: 'ADMIN' | 'VIEWER' = 'VIEWER'): string {
 const auth = (token: string) => `Bearer ${token}`;
 const viewer = auth(makeToken('VIEWER'));
 
-function validSnapshot(overrides: Record<string, unknown> = {}) {
-  return {
-    junctionId: 'cross',
-    simT: 12,
-    phase: 0,
-    interval: 'G',
-    resting: false,
-    pedPending: false,
-    pedActive: false,
-    preempt: null,
-    queues: [1, 2, 3, 4],
-    served: 10,
-    waitAvg: 2.5,
-    waitMax: 9,
-    pushedAt: Date.now(),
-    ...overrides,
-  };
-}
-
 beforeAll(async () => {
-  (auditRunner as unknown as { engines: Map<string, unknown> }).engines = new Map();
-  await auditRunner.initialize();
+  await simServer.initialize();
 });
 
 const protectedPaths = ['/api/analytics/summary', '/api/analytics/series', '/api/history'];
@@ -203,7 +186,7 @@ describe('GET /api/analytics/summary validation', () => {
 
   it('does not leak internal errors to the client', async () => {
     (MetricsModel.summary as jest.Mock).mockRejectedValueOnce(
-      new Error('SECRET_DSN postgres://user:hunter2@db/internal'),
+      new Error('SECRET_DSN postgres://user:hunter2@db/internal')
     );
     const res = await request(app).get('/api/analytics/summary').set('Authorization', viewer);
     expect(res.status).toBe(500);
@@ -245,9 +228,7 @@ describe('GET /api/history validation', () => {
   });
 
   it('rejects a malformed timestamp', async () => {
-    const res = await request(app)
-      .get('/api/history?from=not-a-date')
-      .set('Authorization', viewer);
+    const res = await request(app).get('/api/history?from=not-a-date').set('Authorization', viewer);
     expect(res.status).toBe(400);
   });
 
@@ -293,55 +274,5 @@ describe('GET /api/history validation', () => {
     expect(res.body.data.length).toBe(2);
     expect(res.body.meta.hasMore).toBe(true);
     expect(JSON.stringify(res.body)).not.toMatch(/password|token|email|jwt/i);
-  });
-});
-
-describe('POST /api/commands/:id/snapshot ingestion security', () => {
-  it('rejects unknown body keys', async () => {
-    const res = await request(app)
-      .post('/api/commands/cross/snapshot')
-      .set('Authorization', viewer)
-      .send(validSnapshot({ evil: 'DROP TABLE users' }));
-    expect(res.status).toBe(400);
-  });
-
-  it('rejects an unbounded queues array', async () => {
-    const res = await request(app)
-      .post('/api/commands/cross/snapshot')
-      .set('Authorization', viewer)
-      .send(validSnapshot({ queues: Array.from({ length: 17 }, () => 1) }));
-    expect(res.status).toBe(400);
-  });
-
-  it('rejects a mismatched junction id and invalid interval', async () => {
-    const mismatch = await request(app)
-      .post('/api/commands/cross/snapshot')
-      .set('Authorization', viewer)
-      .send(validSnapshot({ junctionId: 'round' }));
-    expect(mismatch.status).toBe(400);
-
-    const badInterval = await request(app)
-      .post('/api/commands/cross/snapshot')
-      .set('Authorization', viewer)
-      .send(validSnapshot({ interval: 'X' }));
-    expect(badInterval.status).toBe(400);
-  });
-
-  it('stores a validated snapshot with a DB-generated timestamp', async () => {
-    (MetricsModel.insertSnapshot as jest.Mock).mockClear();
-    const res = await request(app)
-      .post('/api/commands/cross/snapshot')
-      .set('Authorization', viewer)
-      .send(validSnapshot());
-    expect(res.status).toBe(200);
-    expect(MetricsModel.insertSnapshot).toHaveBeenCalledTimes(1);
-    const stored = (MetricsModel.insertSnapshot as jest.Mock).mock.calls[0][0];
-    expect(stored).toMatchObject({
-      junctionId: 'cross',
-      interval: 'G',
-      queues: [1, 2, 3, 4],
-    });
-    expect(stored).not.toHaveProperty('recorded_at');
-    expect(stored).not.toHaveProperty('evil');
   });
 });

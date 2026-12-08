@@ -1,35 +1,64 @@
 import { Server as HttpServer } from 'http';
-import { Server as SocketServer } from 'socket.io';
+import { Server as SocketServer, type Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
-import { simulationEngine, TickData } from '../engine/simulationEngine';
 import { UserModel } from '../models/user.model';
-import { passwordChangedSecond } from '../lib/access';
+import { AuditModel } from '../models/audit.model';
+import { canControlJunction, passwordChangedSecond } from '../lib/access';
+import { clearLock, currentLock, lockRefusal, setLock, touchLock } from '../lib/controlLock';
+import { commandSchema } from '../lib/simCommand';
+import { simServer } from '../engine/simServer';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
 
 const MAX_WS_CLIENTS = 50;
-let lastEmitTime = 0;
+
+interface Presence {
+  userId: number;
+  username: string;
+  role: string;
+}
+
+interface SocketUser {
+  id: number;
+  username: string;
+  role: 'ADMIN' | 'MAINTAINER';
+}
+
+const presence = new Map<string, Map<string, Presence>>();
 let io: SocketServer;
 
+function roomOf(junctionId: string): string {
+  return `junction:${junctionId}`;
+}
+
+function presenceList(junctionId: string): Presence[] {
+  return [...(presence.get(junctionId)?.values() ?? [])];
+}
+
+function broadcastPresence(junctionId: string): void {
+  io.to(roomOf(junctionId)).emit('junction:presence', {
+    id: junctionId,
+    viewers: presenceList(junctionId),
+    lock: currentLock(junctionId),
+  });
+}
+
 /**
- * Initialize Socket.io and wire up tick events from the simulation engine
+ * The socket layer for junction viewing.
+ *
+ * Reading is open to any authenticated account: joining a junction room is
+ * situational awareness. Writing needs control rights for that junction and,
+ * when someone else holds the lock, either the lock itself or administrator
+ * override.
  */
 export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string): SocketServer {
   io = new SocketServer(httpServer, {
-    cors: {
-      origin: corsOrigin,
-      methods: ['GET', 'POST'],
-    },
+    cors: { origin: corsOrigin, methods: ['GET', 'POST'] },
   });
 
-  // Authentication middleware. The token alone is not enough: the account is
-  // re-read so a deleted user, a superseded password or an account still owing
-  // a forced password change cannot hold a socket open.
   io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
-    if (!token) {
-      return next(new Error('Authentication error: Token required'));
-    }
+    if (!token) return next(new Error('Authentication error: Token required'));
 
     let userId: number;
     let issuedAt: number;
@@ -49,41 +78,191 @@ export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string):
       return next(new Error('Authentication error: Invalid or expired token'));
     }
 
-    socket.data.user = { id: user.id, username: user.username, role: user.role };
+    socket.data.user = {
+      id: user.id,
+      username: user.username,
+      role: user.role,
+    } satisfies SocketUser;
     next();
   });
 
-  // Wire simulation engine ticks to WebSocket broadcasts (throttled to max 4/sec)
-  simulationEngine.setOnTick((data: TickData) => {
-    const now = Date.now();
-    if (now - lastEmitTime >= 250) {
-      lastEmitTime = now;
-      io.emit('tick-update', data);
-    }
+  simServer.setBroadcaster((snapshot) => {
+    io.to(roomOf(snapshot.id)).emit('junction:tick', snapshot);
   });
 
-  io.on('connection', (socket) => {
+  simServer.setLogBroadcaster((id, entries) => {
+    io.to(roomOf(id)).emit('junction:log', { id, entries });
+  });
+
+  io.on('connection', (socket: Socket) => {
     if (io.sockets.sockets.size > MAX_WS_CLIENTS) {
       socket.emit('error', { message: 'Server at capacity' });
       socket.disconnect(true);
       return;
     }
 
-    logger.info({ socketId: socket.id }, 'Client connected');
+    const user = socket.data.user as SocketUser;
+    const joined = new Set<string>();
 
-    // Send current simulation status on connect
-    socket.emit('simulation-status', simulationEngine.getStatus());
+    socket.on('junction:join', (payload: { id?: string }) => {
+      const id = typeof payload?.id === 'string' ? payload.id : '';
+      if (!simServer.has(id)) {
+        socket.emit('junction:error', { id, error: 'unknown junction' });
+        return;
+      }
+
+      socket.join(roomOf(id));
+      joined.add(id);
+      if (!presence.has(id)) presence.set(id, new Map());
+      presence
+        .get(id)!
+        .set(socket.id, { userId: user.id, username: user.username, role: user.role });
+
+      socket.emit('junction:def', { id, def: simServer.def(id) });
+      const snapshot = simServer.snapshot(id);
+      if (snapshot) socket.emit('junction:tick', snapshot);
+      socket.emit('junction:log', { id, entries: simServer.logs(id) });
+      broadcastPresence(id);
+    });
+
+    socket.on('junction:leave', (payload: { id?: string }) => {
+      const id = typeof payload?.id === 'string' ? payload.id : '';
+      leave(socket, id, user);
+      joined.delete(id);
+    });
+
+    socket.on('junction:take-control', async (payload: { id?: string }) => {
+      const id = typeof payload?.id === 'string' ? payload.id : '';
+      if (!simServer.has(id)) return;
+
+      // The lock is released when its holder stops watching, so it can only be
+      // taken by a socket that is watching.
+      if (!joined.has(id)) {
+        socket.emit('junction:error', { id, error: 'Join the junction before taking control' });
+        return;
+      }
+
+      if (!(await canControlJunction(user.id, user.role, id))) {
+        socket.emit('junction:error', { id, error: 'You are not assigned to this junction' });
+        return;
+      }
+
+      const refusal = lockRefusal(id, user.id, user.role);
+      if (refusal) {
+        socket.emit('junction:error', { id, error: refusal });
+        return;
+      }
+
+      setLock(id, user.id, user.username);
+      await AuditModel.append({
+        actorId: user.id,
+        actorRole: user.role,
+        junctionId: id,
+        action: 'control.taken',
+      });
+      broadcastPresence(id);
+    });
+
+    socket.on('junction:release-control', async (payload: { id?: string }) => {
+      const id = typeof payload?.id === 'string' ? payload.id : '';
+      const lock = currentLock(id);
+      if (!lock) return;
+      if (lock.userId !== user.id && user.role !== 'ADMIN') return;
+
+      clearLock(id);
+      await AuditModel.append({
+        actorId: user.id,
+        actorRole: user.role,
+        junctionId: id,
+        action: 'control.released',
+      });
+      broadcastPresence(id);
+    });
+
+    socket.on('junction:command', async (payload: { id?: string; command?: unknown }) => {
+      const id = typeof payload?.id === 'string' ? payload.id : '';
+      if (!simServer.has(id)) return;
+
+      const refuse = async (reason: string) => {
+        socket.emit('junction:error', { id, error: reason });
+        // A refused command is worth recording: it is how an operator finds out
+        // someone tried to act on a junction they do not control.
+        await AuditModel.append({
+          actorId: user.id,
+          actorRole: user.role,
+          junctionId: id,
+          action: 'command.refused',
+          after: { reason },
+        });
+      };
+
+      const parsed = commandSchema.safeParse(payload?.command);
+      if (!parsed.success) {
+        await refuse('Malformed command');
+        return;
+      }
+      const command = parsed.data;
+
+      if (!(await canControlJunction(user.id, user.role, id))) {
+        await refuse('You are not assigned to this junction');
+        return;
+      }
+
+      const refusal = lockRefusal(id, user.id, user.role);
+      if (refusal) {
+        await refuse(refusal);
+        return;
+      }
+
+      const before = simServer.snapshot(id);
+      const result = simServer.apply(id, command);
+      if (!result.ok) {
+        await refuse(result.reason);
+        return;
+      }
+
+      touchLock(id, user.id);
+      await AuditModel.append({
+        actorId: user.id,
+        actorRole: user.role,
+        junctionId: id,
+        action: `command.${command.kind}`,
+        before: before && { mode: before.mode, phase: before.phase, interval: before.interval },
+        after: result.status,
+      });
+
+      socket.emit('junction:command-ok', { id, kind: command.kind, status: result.status });
+    });
 
     socket.on('disconnect', () => {
+      for (const id of joined) leave(socket, id, user);
       logger.info({ socketId: socket.id }, 'Client disconnected');
     });
   });
 
   logger.info('WebSocket server initialized');
-
   return io;
 }
 
-export function getIO(): SocketServer {
-  return io;
+function leave(socket: Socket, junctionId: string, user: SocketUser): void {
+  if (!junctionId) return;
+  socket.leave(roomOf(junctionId));
+
+  const room = presence.get(junctionId);
+  if (room) {
+    room.delete(socket.id);
+    if (room.size === 0) presence.delete(junctionId);
+  }
+
+  // A lock is released when its holder stops watching the junction.
+  const lock = currentLock(junctionId);
+  if (lock && lock.userId === user.id && !stillWatching(junctionId, user.id)) {
+    clearLock(junctionId);
+  }
+
+  broadcastPresence(junctionId);
+}
+
+function stillWatching(junctionId: string, userId: number): boolean {
+  return presenceList(junctionId).some((p) => p.userId === userId);
 }

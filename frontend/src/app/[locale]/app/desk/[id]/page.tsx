@@ -1,10 +1,6 @@
-import { Placeholder } from '@/components/layout/Placeholder';
-import { RequireSession } from '@/components/auth/RequireSession';
+import { DeskView } from '@/components/desk/DeskView';
 
-export default function DeskPage() {
-  return (
-    <RequireSession>
-      <Placeholder stage={3} titleKey="desk" />
-    </RequireSession>
-  );
+export default async function DeskPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return <DeskView junctionId={id} />;
 }

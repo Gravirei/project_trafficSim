@@ -2,7 +2,7 @@ import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import app from '../src/app';
 import { env } from '../src/config/env';
-import { auditRunner } from '../src/engine/auditRunner';
+import { simServer } from '../src/engine/simServer';
 import type { JunctionDef } from '../src/models/junction.model';
 import type { PhaseDurations } from '../src/models/phaseDuration.model';
 
@@ -28,7 +28,16 @@ const fixtureStore = (() => {
     leg_names: ['E', 'N', 'W', 'S'],
     leg_full: ['EAST', 'NORTH', 'WEST', 'SOUTH'],
     map_pos: { x: 560, y: 360 },
-    geometry: { hw: 60 },
+    geometry: {
+      hw: 68,
+      rL: 100,
+      rR: 38,
+      boxR: 70,
+      off0: 17,
+      off1: 51,
+      stopD: 96,
+      clearR: 104,
+    },
     phases: [
       {
         name: 'E·W',
@@ -167,8 +176,6 @@ const fixtureStore = (() => {
   return { CROSS, PENTA, ROUND, Y, T, DURS };
 })();
 
-const { CROSS, PENTA, ROUND, Y, T, DURS } = fixtureStore;
-
 // --- Mocks ---
 jest.mock('../src/models/junction.model', () => ({
   JunctionModel: {
@@ -264,14 +271,6 @@ jest.mock('../src/models/audit.model', () => ({
   },
 }));
 
-jest.mock('../src/models/eventLog.model', () => ({
-  EventLogModel: {
-    append: jest.fn().mockResolvedValue({ id: 1 }),
-    getSince: jest.fn().mockResolvedValue([]),
-    getRecent: jest.fn().mockResolvedValue([]),
-  },
-}));
-
 // Make fixtures available to the mock factories via globalThis.
 (globalThis as { __FIXTURES__?: typeof fixtureStore }).__FIXTURES__ = fixtureStore;
 
@@ -283,9 +282,9 @@ const maintainerToken = makeToken(2, 'testmaint', 'MAINTAINER');
 const auth = (token: string) => `Bearer ${token}`;
 
 beforeAll(async () => {
-  // Drop the global auditRunner state from any prior suite, then init fresh.
-  (auditRunner as unknown as { engines: Map<string, unknown> }).engines = new Map();
-  await auditRunner.initialize();
+  // The simulation server is not ticked in tests; it is only initialised so the
+  // command routes have junctions to act on.
+  await simServer.initialize();
 });
 
 describe('GET /api/junctions', () => {
@@ -457,92 +456,5 @@ describe('POST /api/commands/:id/set-mode', () => {
       .send({ mode: 'manual' });
     expect(res.status).toBe(200);
     expect(res.body.status.mode).toBe('manual');
-  });
-});
-
-describe('POST /api/commands/:id/snapshot (client → audit push)', () => {
-  it('returns 200 without ADMIN', async () => {
-    const res = await request(app)
-      .post('/api/commands/cross/snapshot')
-      .set('Authorization', auth(maintainerToken))
-      .send({
-        junctionId: 'cross',
-        simT: 1,
-        phase: 0,
-        interval: 'G',
-        queues: [0, 0, 0, 0],
-        served: 0,
-        waitAvg: 0,
-        waitMax: 0,
-        pushedAt: Date.now(),
-      });
-    expect(res.status).toBe(200);
-    expect(res.body.ok).toBe(true);
-  });
-
-  it('returns 400 when junctionId does not match', async () => {
-    const res = await request(app)
-      .post('/api/commands/cross/snapshot')
-      .set('Authorization', auth(maintainerToken))
-      .send({
-        junctionId: 'penta',
-        simT: 1,
-        phase: 0,
-        interval: 'G',
-        queues: [0, 0, 0, 0],
-        served: 0,
-        waitAvg: 0,
-        waitMax: 0,
-        pushedAt: Date.now(),
-      });
-    expect(res.status).toBe(400);
-  });
-});
-
-describe('GET /api/telemetry', () => {
-  it('GET /junctions returns array of 5', async () => {
-    const res = await request(app)
-      .get('/api/telemetry/junctions')
-      .set('Authorization', auth(adminToken));
-    expect(res.status).toBe(200);
-    expect(res.body.data).toHaveLength(5);
-    for (const j of res.body.data) {
-      expect(j).toHaveProperty('id');
-      expect(j).toHaveProperty('phase');
-      expect(j).toHaveProperty('interval');
-    }
-  });
-
-  it('GET /junction/:id returns full snapshot', async () => {
-    const res = await request(app)
-      .get('/api/telemetry/junction/cross')
-      .set('Authorization', auth(adminToken));
-    expect(res.status).toBe(200);
-    expect(res.body.data.phase).toBeDefined();
-    expect(res.body.data.interval).toBeDefined();
-    expect(res.body.data.queues).toHaveLength(4);
-  });
-
-  it('GET /junction/penta returns 5-leg snapshot', async () => {
-    const res = await request(app)
-      .get('/api/telemetry/junction/penta')
-      .set('Authorization', auth(adminToken));
-    expect(res.status).toBe(200);
-    expect(res.body.data.queues).toHaveLength(5);
-  });
-
-  it('GET /junction/:id/events returns array', async () => {
-    const res = await request(app)
-      .get('/api/telemetry/junction/cross/events?sinceMs=0&limit=20')
-      .set('Authorization', auth(adminToken));
-    expect(res.status).toBe(200);
-    expect(Array.isArray(res.body.data)).toBe(true);
-  });
-
-  it('GET /junction/:id/drifts is ADMIN-only', async () => {
-    const res = await request(app)
-      .get('/api/telemetry/junction/cross/drifts')
-      .set('Authorization', auth(maintainerToken));
-    expect(res.status).toBe(403);
   });
 });

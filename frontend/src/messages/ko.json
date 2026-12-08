@@ -219,5 +219,36 @@
     "temporaryPasswordPrompt": "새 임시 비밀번호 (8자 이상)",
     "junctionPlacement": "교차로 배치",
     "subsystem": "서브시스템"
+  },
+  "desk": {
+    "connecting": "교차로에 연결 중…",
+    "canvasLabel": "{code} {name} 실시간 시뮬레이션",
+    "approaches": "유입",
+    "live": "실시간",
+    "offline": "오프라인",
+    "control": "제어",
+    "mode": {
+      "fixed": "정주기",
+      "actuated": "적응형",
+      "manual": "수동"
+    },
+    "phase": "현시",
+    "advance": "현시 진행",
+    "viewOnly": "읽기 전용 — 할당되지 않음",
+    "takeControl": "제어 가져오기",
+    "youHoldControl": "제어 보유 중",
+    "release": "해제",
+    "heldBy": "{name} 님이 제어 보유",
+    "showSimulation": "시뮬레이션 제어",
+    "hideSimulation": "시뮬레이션 제어 숨기기",
+    "demand": "수요 · 대/분",
+    "preempt": "긴급차량 우선",
+    "queueDepth": "대기행렬 길이",
+    "served": "처리 대수",
+    "avgWait": "평균 대기",
+    "viewers": "지금 보는 중",
+    "noViewers": "다른 시청자 없음",
+    "eventLog": "이벤트 로그",
+    "preemptApproach": "우선 유입"
   }
 }
