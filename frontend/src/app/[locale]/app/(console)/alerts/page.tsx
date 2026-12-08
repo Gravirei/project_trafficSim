@@ -1,5 +1,5 @@
-import { Placeholder } from '@/components/layout/Placeholder';
+import { AlertsView } from '@/components/alerts/AlertsView';
 
-export default function AlertsPage() {
-  return <Placeholder stage={6} titleKey="alerts" />;
+export default function Page() {
+  return <AlertsView />;
 }

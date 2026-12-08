@@ -58,7 +58,28 @@ const COLLAPSE_KEY = 'greenwave-sidebar-collapsed';
 export function ConsoleShell({ role, children }: { role: ConsoleRole; children: ReactNode }) {
   const t = useTranslations('nav');
   const tAuth = useTranslations('auth');
-  const { logout } = useSession();
+  const { logout, api } = useSession();
+  const [openAlerts, setOpenAlerts] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      api
+        .getAlerts('open')
+        .then((rows) => {
+          if (!cancelled) setOpenAlerts(rows.length);
+        })
+        .catch(() => {
+          // A failed poll must not take the shell down.
+        });
+    };
+    load();
+    const timer = setInterval(load, 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [api]);
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
 
@@ -86,6 +107,9 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
     >
       {entry.icon}
       {!collapsed && <span>{t(entry.labelKey)}</span>}
+      {!collapsed && entry.href === '/app/alerts' && openAlerts > 0 && (
+        <span className="mono ml-auto text-[11px] text-fault">{openAlerts}</span>
+      )}
     </Link>
   );
 

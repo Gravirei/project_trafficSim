@@ -4,9 +4,11 @@ import { initializeWebSocket } from './websocket/liveSocket';
 import pool from './config/db';
 import { ensureDatabaseReady } from './config/initDb';
 import { MetricsModel } from './models/metrics.model';
+import { alertEngine } from './engine/alertEngine';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { simServer } from './engine/simServer';
+import { deviceSimulator } from './engine/deviceSimulator';
 
 const PORT = env.PORT;
 
@@ -26,6 +28,10 @@ async function start(): Promise<void> {
     simServer.start();
     simServer.startReviews();
 
+    await deviceSimulator.initialize();
+    deviceSimulator.start();
+    simServer.startAlerts();
+
     server.listen(PORT, () => {
       logger.info(`Traffic Signal Simulation Server listening on port ${PORT}`);
       logger.info(`REST API:   http://localhost:${PORT}/api`);
@@ -36,11 +42,15 @@ async function start(): Promise<void> {
     // Operator metrics are kept for seven days, matching the widest window
     // /api/history accepts. Runs hourly.
     const METRICS_RETENTION_HOURS = 24 * 7;
+    const ALERT_RETENTION_DAYS = 7;
     const retentionInterval = setInterval(
       async () => {
         try {
           const m = await MetricsModel.purgeOlderThan(METRICS_RETENTION_HOURS);
-          logger.info({ m }, 'Retention cleanup completed');
+          // Resolved alerts are kept for a week so an operator can review what
+          // happened, then dropped so the table does not grow without bound.
+          const a = await alertEngine.purgeResolvedOlderThan(ALERT_RETENTION_DAYS);
+          logger.info({ m, a }, 'Retention cleanup completed');
         } catch (err: unknown) {
           logger.error({ err }, 'Retention cleanup error');
         }
@@ -52,6 +62,7 @@ async function start(): Promise<void> {
       logger.info({ signal }, 'Shutting down gracefully');
       clearInterval(retentionInterval);
       simServer.stop();
+      deviceSimulator.stop();
       server.close(async () => {
         try {
           await pool.end();

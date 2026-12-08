@@ -1,5 +1,5 @@
-import { Placeholder } from '@/components/layout/Placeholder';
+import { DashboardView } from '@/components/dashboard/DashboardView';
 
 export default function DashboardPage() {
-  return <Placeholder stage={3} titleKey="dashboard" />;
+  return <DashboardView />;
 }

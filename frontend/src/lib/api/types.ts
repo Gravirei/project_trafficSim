@@ -223,3 +223,32 @@ export interface ApiAiDecision {
   cost_usd: string;
   latency_ms: number | null;
 }
+
+export interface ApiDevice {
+  junction_id: string;
+  cabinet_id: string;
+  firmware: string;
+  comms_state: 'online' | 'degraded' | 'offline';
+  power_state: 'mains' | 'battery';
+  last_heartbeat: string;
+  detector_faults: number;
+  detector_total: number;
+}
+
+export type ApiAlertSeverity = 'info' | 'warning' | 'critical';
+export type ApiAlertState = 'open' | 'acknowledged' | 'resolved';
+
+export interface ApiAlert {
+  id: string;
+  junction_id: string;
+  rule: string;
+  severity: ApiAlertSeverity;
+  title: string;
+  detail: string | null;
+  state: ApiAlertState;
+  opened_at: string;
+  acknowledged_by: number | null;
+  acknowledged_at: string | null;
+  ack_note: string | null;
+  resolved_at: string | null;
+}

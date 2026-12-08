@@ -62,10 +62,11 @@ export function NetworkMap({ junctions }: { junctions: ApiJunction[] }) {
   const t = useTranslations('map');
   const router = useRouter();
   const { mode } = useAppearance();
-  const { session } = useSession();
+  const { session, api } = useSession();
   const container = useRef<HTMLDivElement | null>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const [status, setStatus] = useState<NetworkStatus>({ junctions: [], viewers: {} });
+  const [alerted, setAlerted] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -197,6 +198,25 @@ export function NetworkMap({ junctions }: { junctions: ApiJunction[] }) {
     };
   }, []);
 
+  // Open alerts mark their junction on the map.
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      api
+        .getAlerts('open')
+        .then((rows) => {
+          if (!cancelled) setAlerted(new Set(rows.map((r) => r.junction_id)));
+        })
+        .catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [api]);
+
   // Push live status into the map sources.
   useEffect(() => {
     const instance = map.current;
@@ -212,7 +232,7 @@ export function NetworkMap({ junctions }: { junctions: ApiJunction[] }) {
           id: j.id,
           code: j.code,
           colour: intervalColour(live?.interval ?? 'R'),
-          ring: mode === 'dark' ? '#05070b' : '#ffffff',
+          ring: alerted.has(j.id) ? '#ef4444' : mode === 'dark' ? '#05070b' : '#ffffff',
           label: mode === 'dark' ? '#e9edf3' : '#0b1220',
         },
         geometry: { type: 'Point' as const, coordinates: [j.map_pos.lng, j.map_pos.lat] },
@@ -242,7 +262,7 @@ export function NetworkMap({ junctions }: { junctions: ApiJunction[] }) {
       type: 'FeatureCollection',
       features: lines,
     });
-  }, [status, junctions, mode]);
+  }, [status, junctions, mode, alerted]);
 
   const totalQueue = status.junctions.reduce(
     (sum, j) => sum + j.queues.reduce((a, b) => a + b, 0),

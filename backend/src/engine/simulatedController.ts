@@ -1,0 +1,97 @@
+import type { JunctionDef, Mode, SimState } from './sim/types';
+import { nextPhase, preemptFor, termGreen } from './sim/controller';
+import type { ControllerAdapter, ControllerState, TimingPatch } from './controllerAdapter';
+
+/**
+ * The simulator behind the controller contract.
+ *
+ * This is the implementation that ships. A real controller would implement the
+ * same interface and translate each call into a protocol message; nothing above
+ * this file would change.
+ */
+export class SimulatedController implements ControllerAdapter {
+  constructor(
+    readonly junctionId: string,
+    private readonly state: SimState
+  ) {}
+
+  get definition(): JunctionDef {
+    return this.state.J;
+  }
+
+  getState(): ControllerState {
+    const S = this.state;
+    return {
+      phase: S.ctl.phase,
+      interval: S.ctl.interval,
+      mode: S.ctl.mode,
+      phaseElapsed: S.ctl.t,
+      queues: S.J.legs.map(
+        (_, leg) => S.vehs.filter((v) => v.path.legA === leg && v.s < v.path.stopS).length
+      ),
+      served: S.stats.served,
+      waitAvg: S.stats.served > 0 ? S.stats.waitSum / S.stats.served : 0,
+      waitMax: S.stats.waitMax,
+      preemptActive: S.ctl.preempt !== null,
+    };
+  }
+
+  setMode(mode: Mode): { ok: true } | { ok: false; reason: string } {
+    this.state.ctl.mode = mode;
+    return { ok: true };
+  }
+
+  forcePhase(phase: number): { ok: true } | { ok: false; reason: string } {
+    if (!Number.isInteger(phase) || phase < 0 || phase >= this.state.J.phases.length) {
+      return { ok: false, reason: 'phase out of range' };
+    }
+    this.state.ctl.phase = phase;
+    this.state.ctl.interval = 'G';
+    this.state.ctl.t = 0;
+    this.state.ctl.resting = false;
+    return { ok: true };
+  }
+
+  setTimings(patch: TimingPatch): { ok: true } | { ok: false; reason: string } {
+    const G = this.state.G;
+    if (patch.thru !== undefined) G.thru = patch.thru;
+    if (patch.left !== undefined) G.left = patch.left;
+    if (patch.yellow !== undefined) G.yellow = patch.yellow;
+    if (patch.allred !== undefined) G.allred = patch.allred;
+    return { ok: true };
+  }
+
+  preempt(leg: number): { ok: true } | { ok: false; reason: string } {
+    if (!Number.isInteger(leg) || leg < 0 || leg >= this.state.J.legs.length) {
+      return { ok: false, reason: 'leg out of range' };
+    }
+    if (this.state.ctl.preempt) {
+      return { ok: false, reason: 'preemption already active' };
+    }
+    preemptFor(this.state, leg);
+    return { ok: true };
+  }
+
+  advancePhase(): { ok: true } | { ok: false; reason: string } {
+    if (this.state.ctl.interval === 'G') termGreen(this.state);
+    else nextPhase(this.state);
+    return { ok: true };
+  }
+
+  pedCall(side: number): { ok: true } | { ok: false; reason: string } {
+    if (!Number.isInteger(side) || side < 0 || side >= this.state.J.legs.length) {
+      return { ok: false, reason: 'side out of range' };
+    }
+    this.state.ctl.pedPending = true;
+    this.state.ctl.pedSide = side;
+    return { ok: true };
+  }
+
+  setDemand(demand: number[]): { ok: true } | { ok: false; reason: string } {
+    if (demand.length !== this.state.J.legs.length) {
+      return { ok: false, reason: 'demand must have one entry per approach' };
+    }
+    this.state.G.demand = demand.map((d) => Math.max(0, Math.min(120, d)));
+    return { ok: true };
+  }
+}

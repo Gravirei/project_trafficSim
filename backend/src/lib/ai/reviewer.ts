@@ -2,6 +2,7 @@ import { AiModel } from '../../models/ai.model';
 import { chat, estimateCostUsd, ProviderError } from './provider';
 import { validateProposal, type AiProposal } from './safety';
 import { logger } from '../../config/logger';
+import type { ControllerAdapter } from '../../engine/controllerAdapter';
 import type { SimState } from '../../engine/sim/types';
 
 export interface ReviewOutcome {
@@ -70,7 +71,10 @@ function parseJson(content: string): unknown {
  * exactly as it was. Nothing the model says reaches the simulation without
  * passing `validateProposal`.
  */
-export async function reviewJunction(S: SimState): Promise<ReviewOutcome> {
+export async function reviewJunction(
+  S: SimState,
+  adapter: ControllerAdapter
+): Promise<ReviewOutcome> {
   const junctionId = S.J.id;
   const inputState = buildInputState(S);
 
@@ -169,14 +173,22 @@ export async function reviewJunction(S: SimState): Promise<ReviewOutcome> {
   const proposal = validation.value;
   const applied: AiProposal = {};
 
-  if (proposal.thru !== undefined) {
-    S.G.thru = proposal.thru;
+  // Timing changes go through the controller contract like every other caller,
+  // so a real controller would receive them as protocol messages.
+  const timing: Record<string, number> = {};
+  if (proposal.thru !== undefined) timing.thru = proposal.thru;
+  if (proposal.left !== undefined) timing.left = proposal.left;
+  if (Object.keys(timing).length > 0) {
+    const result = adapter.setTimings(timing);
+    if (!result.ok) {
+      return { junctionId, accepted: false, reason: result.reason, costUsd };
+    }
     applied.thru = proposal.thru;
-  }
-  if (proposal.left !== undefined) {
-    S.G.left = proposal.left;
     applied.left = proposal.left;
   }
+
+  // The green bounds are a controller-wide safety property, not a protocol
+  // message, so they are applied to the controller itself.
   if (proposal.minGreen !== undefined) {
     S.G.minGreen = proposal.minGreen;
     applied.minGreen = proposal.minGreen;

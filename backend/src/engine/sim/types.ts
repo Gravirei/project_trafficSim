@@ -158,6 +158,8 @@ export type Rng = () => number;
 
 export interface SimState {
   rng: Rng;
+  /** Approaches whose detector has failed; the controller cannot see them. */
+  blindLegs: Set<number>;
   J: JunctionDef;
   booted: boolean;
   night: boolean;

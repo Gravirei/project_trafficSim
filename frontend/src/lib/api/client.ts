@@ -5,6 +5,8 @@
  */
 import type {
   ApiAdminUser,
+  ApiAlert,
+  ApiDevice,
   ApiAiConfigResponse,
   ApiAiDecision,
   ApiAuditEntry,
@@ -66,6 +68,9 @@ export interface ApiClient {
   ): Promise<ApiSubsystem>;
   assignJunctionSubsystem(junctionId: string, subsystemId: number): Promise<void>;
   getAudit(limit?: number, offset?: number): Promise<ApiAuditEntry[]>;
+  getFleet(): Promise<ApiDevice[]>;
+  getAlerts(state?: 'open' | 'acknowledged' | 'resolved'): Promise<ApiAlert[]>;
+  acknowledgeAlert(id: string, note: string | null): Promise<void>;
   getAiConfig(): Promise<ApiAiConfigResponse>;
   updateAiConfig(patch: {
     enabled?: boolean;
@@ -82,7 +87,6 @@ export interface ApiClient {
   getSnapshot(id: string): Promise<ApiSnapshot>;
   getEvents(id: string, sinceMs?: number, limit?: number): Promise<ApiEvent[]>;
   getSpark(id: string): Promise<ApiSparkPoint[]>;
-  getDrifts(id: string): Promise<unknown[]>;
   getAnalyticsSummary(window?: AnalyticsWindow, junctionId?: string): Promise<ApiAnalyticsSummary>;
   getAnalyticsSeries(
     window?: AnalyticsWindow,
@@ -91,7 +95,6 @@ export interface ApiClient {
   ): Promise<ApiAnalyticsPoint[]>;
   getHistory(query?: ApiHistoryQuery): Promise<ApiHistoryResponse>;
   command(id: string, kind: string, body?: unknown): Promise<ApiCommandResult>;
-  pushSnapshot(snapshot: ApiSnapshot): Promise<ApiCommandResult>;
 }
 
 function makeHeaders(token: string | null, hasBody: boolean): Record<string, string> {
@@ -203,6 +206,18 @@ export function createApi(opts: ApiClientOptions): ApiClient {
         subsystemId,
       });
     },
+    getFleet: async () => {
+      const res = await call<{ data: ApiDevice[] }>('GET', '/api/devices');
+      return res.data;
+    },
+    getAlerts: async (state) => {
+      const query = state ? `?state=${state}` : '';
+      const res = await call<{ data: ApiAlert[] }>('GET', `/api/alerts${query}`);
+      return res.data;
+    },
+    acknowledgeAlert: async (id, note) => {
+      await call<{ ok: true }>('POST', `/api/alerts/${id}/acknowledge`, { note });
+    },
     getAiConfig: () => call<ApiAiConfigResponse>('GET', '/api/ai/config'),
     updateAiConfig: (patch) => call<ApiAiConfigResponse>('PUT', '/api/ai/config', patch),
     getAiDecisions: async (junctionId, limit = 5) => {
@@ -252,10 +267,6 @@ export function createApi(opts: ApiClientOptions): ApiClient {
       );
       return res.data;
     },
-    getDrifts: async (id) => {
-      const res = await call<{ data: unknown[] }>('GET', `/api/telemetry/junction/${id}/drifts`);
-      return res.data;
-    },
     getAnalyticsSummary: async (window = '1h', junctionId) => {
       const res = await call<{ data: ApiAnalyticsSummary }>(
         'GET',
@@ -283,7 +294,5 @@ export function createApi(opts: ApiClientOptions): ApiClient {
       ),
     command: (id, kind, body) =>
       call<ApiCommandResult>('POST', `/api/commands/${id}/${kind}`, body ?? {}),
-    pushSnapshot: (snapshot) =>
-      call<ApiCommandResult>('POST', `/api/commands/${snapshot.junctionId}/snapshot`, snapshot),
   };
 }

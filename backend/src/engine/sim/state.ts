@@ -24,6 +24,7 @@ export function createSimState(J: JunctionDef, options: SimOptions): SimState {
 
   return {
     rng,
+    blindLegs: new Set<number>(),
     J,
     booted: true,
     night: false,
