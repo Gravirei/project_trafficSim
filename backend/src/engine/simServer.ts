@@ -43,6 +43,8 @@ export class SimServer {
   private tickCount = 0;
   private lastTickAt = 0;
   private accumulator = 0;
+  /** Simulation seconds per wall second. 1 is real time. */
+  private speed = 1;
   private reviewTimer: NodeJS.Timeout | null = null;
   private alertTimer: NodeJS.Timeout | null = null;
   private readonly phaseChangedAt = new Map<string, number>();
@@ -238,7 +240,9 @@ export class SimServer {
   private tick(): void {
     const now = Date.now();
     // Capped so a long stall cannot make the simulation lurch forward.
-    this.accumulator += Math.min((now - this.lastTickAt) / 1000, 0.5);
+    // Capped so a long stall cannot make the simulation lurch forward, and
+    // scaled so an administrator can accelerate a demonstration.
+    this.accumulator += Math.min((now - this.lastTickAt) / 1000, 0.5) * this.speed;
     this.lastTickAt = now;
 
     while (this.accumulator >= DT) {
@@ -285,6 +289,7 @@ export class SimServer {
 
     void MetricsModel.insertSnapshot({
       junctionId: id,
+      mode: S.ctl.mode,
       simT: S.simT,
       phase: S.ctl.phase,
       interval: S.ctl.interval,
@@ -297,6 +302,15 @@ export class SimServer {
     }).catch((err) => {
       logger.error({ err, junctionId: id }, 'failed to record metrics');
     });
+  }
+
+  /** Sets the simulation clock rate. 1 is real time; 300 is five minutes a second. */
+  setSpeed(speed: number): void {
+    this.speed = Math.max(1, Math.min(300, speed));
+  }
+
+  getSpeed(): number {
+    return this.speed;
   }
 
   has(id: string): boolean {

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { MetricsModel } from '../models/metrics.model';
 import { JunctionModel } from '../models/junction.model';
 import { AppError, asyncHandler } from '../lib/errors';
+import { validate } from '../middleware/validate';
 
 const router = Router();
 
@@ -28,6 +29,8 @@ export const analyticsSeriesQuerySchema = analyticsSummaryQuerySchema
     bucket: z.enum(['1', '5', '15', '60']).default('15'),
   })
   .strict();
+
+export const analyticsModeQuerySchema = analyticsSummaryQuerySchema;
 
 /** Unknown junctions get a generic 404 — no echo of the supplied value. */
 async function requireKnownJunction(id: string | undefined): Promise<void> {
@@ -93,3 +96,26 @@ router.get(
 );
 
 export default router;
+
+/** Performance grouped by the control mode that produced it. */
+router.get(
+  '/modes',
+  validate({ query: analyticsModeQuerySchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const q = req.query as z.infer<typeof analyticsModeQuerySchema>;
+    const minutes = WINDOW_MINUTES[q.window];
+    res.json({
+      data: await MetricsModel.byMode({ minutes, junctionId: q.junction_id ?? null }),
+    });
+  })
+);
+
+/** Vehicles offered against vehicles served, per junction. */
+router.get(
+  '/demand',
+  validate({ query: analyticsModeQuerySchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const q = req.query as z.infer<typeof analyticsModeQuerySchema>;
+    res.json({ data: await MetricsModel.demandVsThroughput(WINDOW_MINUTES[q.window]) });
+  })
+);

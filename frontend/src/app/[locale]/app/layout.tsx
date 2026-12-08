@@ -13,6 +13,7 @@ const CONSOLE_NAMESPACES = [
   'map',
   'ai',
   'alerts',
+  'analytics',
   'common',
   'theme',
   'locale',

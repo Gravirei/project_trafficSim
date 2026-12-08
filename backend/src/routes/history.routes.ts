@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { MetricsModel } from '../models/metrics.model';
 import { JunctionModel } from '../models/junction.model';
 import { AppError, asyncHandler } from '../lib/errors';
+import { validate } from '../middleware/validate';
 
 const router = Router();
 
@@ -78,3 +79,57 @@ router.get(
 );
 
 export default router;
+
+/**
+ * CSV export of the same filtered rows the table shows. Streamed so a long
+ * window does not have to be held in memory.
+ */
+router.get(
+  '/export',
+  validate({ query: historyQuerySchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const q = req.query as unknown as z.infer<typeof historyQuerySchema>;
+    const to = q.to ? new Date(q.to) : new Date();
+    const from = q.from ? new Date(q.from) : new Date(to.getTime() - 60 * 60 * 1000);
+
+    const rows = await MetricsModel.list({
+      junctionId: q.junction_id ?? null,
+      from,
+      to,
+      limit: 5000,
+      offset: 0,
+    });
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="greenwave-history.csv"');
+
+    const escape = (value: unknown): string => {
+      const text = value === null || value === undefined ? '' : String(value);
+      return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+
+    res.write(
+      'recorded_at,junction_id,mode,sim_t,phase,interval,queue_max,queue_avg,wait_avg,wait_max,served\n'
+    );
+    for (const row of rows as unknown as Record<string, unknown>[]) {
+      res.write(
+        [
+          row.recorded_at,
+          row.junction_id,
+          row.mode,
+          row.sim_t,
+          row.phase,
+          row.interval,
+          row.queue_max,
+          row.queue_avg,
+          row.wait_avg,
+          row.wait_max,
+          row.served,
+        ]
+          .map(escape)
+          .join(',') + '\n'
+      );
+    }
+    res.end();
+  })
+);

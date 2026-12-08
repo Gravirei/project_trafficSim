@@ -16,6 +16,7 @@ import {
   MapPin,
   Users,
   BarChart3,
+  FlaskConical,
 } from 'lucide-react';
 import { LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -42,6 +43,7 @@ const OPERATIONS: NavEntry[] = [
     maintainerOnly: true,
   },
   { href: '/app/analytics', labelKey: 'analytics', icon: <BarChart3 className={ICON} /> },
+  { href: '/app/experiments', labelKey: 'experiments', icon: <FlaskConical className={ICON} /> },
   { href: '/app/history', labelKey: 'history', icon: <History className={ICON} /> },
   { href: '/app/alerts', labelKey: 'alerts', icon: <Bell className={ICON} /> },
 ];

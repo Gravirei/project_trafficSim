@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { UserModel } from '../models/user.model';
 import { SubsystemModel } from '../models/subsystem.model';
 import { JunctionModel } from '../models/junction.model';
+import { simServer } from '../engine/simServer';
 import { AuditModel } from '../models/audit.model';
 import { authenticate, authorize, requireUsableAccount } from '../middleware/auth';
 import { validate } from '../middleware/validate';
@@ -327,3 +328,29 @@ router.put(
 );
 
 export default router;
+
+const speedSchema = z.object({ speed: z.number().int().min(1).max(300) }).strict();
+
+/**
+ * The simulation clock rate. This exists so a demonstration does not take
+ * hours; metrics stay stamped in simulation time.
+ */
+router.put(
+  '/simulation/speed',
+  validate({ body: speedSchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const { speed } = req.body as z.infer<typeof speedSchema>;
+    const actor = req.user!;
+
+    simServer.setSpeed(speed);
+    await AuditModel.append({
+      actorId: actor.id,
+      actorRole: actor.role,
+      junctionId: null,
+      action: 'admin.simulation_speed_changed',
+      after: { speed },
+    });
+
+    res.json({ data: { speed: simServer.getSpeed() } });
+  })
+);
