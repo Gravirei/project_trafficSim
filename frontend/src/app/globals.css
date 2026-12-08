@@ -247,3 +247,28 @@
     transition-duration: 0.001ms !important;
   }
 }
+
+/* Horizontal ticker used on the marketing page. */
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* A slow drift for the hero signal halo. */
+@keyframes pulse-slow {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.animate-pulse-slow {
+  animation: pulse-slow 4s ease-in-out infinite;
+}
