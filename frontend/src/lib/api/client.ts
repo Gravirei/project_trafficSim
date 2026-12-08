@@ -5,6 +5,11 @@
  */
 import type {
   ApiAdminUser,
+  ApiDemandRow,
+  ApiExperiment,
+  ApiExperimentMode,
+  ApiExperimentSummary,
+  ApiModePerformance,
   ApiAlert,
   ApiDevice,
   ApiAiConfigResponse,
@@ -69,6 +74,18 @@ export interface ApiClient {
   assignJunctionSubsystem(junctionId: string, subsystemId: number): Promise<void>;
   getAudit(limit?: number, offset?: number): Promise<ApiAuditEntry[]>;
   getFleet(): Promise<ApiDevice[]>;
+  getModePerformance(window?: AnalyticsWindow, junctionId?: string): Promise<ApiModePerformance[]>;
+  getDemandThroughput(window?: AnalyticsWindow): Promise<ApiDemandRow[]>;
+  listExperiments(): Promise<ApiExperimentSummary[]>;
+  getExperiment(id: string): Promise<ApiExperiment>;
+  createExperiment(input: {
+    junctionId: string;
+    name: string;
+    modes: ApiExperimentMode[];
+    durationS: number;
+    demand: number[];
+    seed?: number;
+  }): Promise<ApiExperiment>;
   getAlerts(state?: 'open' | 'acknowledged' | 'resolved'): Promise<ApiAlert[]>;
   acknowledgeAlert(id: string, note: string | null): Promise<void>;
   getAiConfig(): Promise<ApiAiConfigResponse>;
@@ -205,6 +222,32 @@ export function createApi(opts: ApiClientOptions): ApiClient {
       await call<{ data: unknown }>('PUT', `/api/admin/junctions/${junctionId}/subsystem`, {
         subsystemId,
       });
+    },
+    getModePerformance: async (window = '1h', junctionId) => {
+      const res = await call<{ data: ApiModePerformance[] }>(
+        'GET',
+        `/api/analytics/modes${safeQuery({ window, junction_id: junctionId })}`
+      );
+      return res.data;
+    },
+    getDemandThroughput: async (window = '1h') => {
+      const res = await call<{ data: ApiDemandRow[] }>(
+        'GET',
+        `/api/analytics/demand${safeQuery({ window })}`
+      );
+      return res.data;
+    },
+    listExperiments: async () => {
+      const res = await call<{ data: ApiExperimentSummary[] }>('GET', '/api/experiments');
+      return res.data;
+    },
+    getExperiment: async (id) => {
+      const res = await call<{ data: ApiExperiment }>('GET', `/api/experiments/${id}`);
+      return res.data;
+    },
+    createExperiment: async (input) => {
+      const res = await call<{ data: ApiExperiment }>('POST', '/api/experiments', input);
+      return res.data;
     },
     getFleet: async () => {
       const res = await call<{ data: ApiDevice[] }>('GET', '/api/devices');

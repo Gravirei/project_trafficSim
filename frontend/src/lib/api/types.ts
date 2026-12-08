@@ -252,3 +252,56 @@ export interface ApiAlert {
   ack_note: string | null;
   resolved_at: string | null;
 }
+
+export interface ApiModePerformance {
+  mode: string;
+  samples: number;
+  avg_wait: number;
+  p95_queue: number;
+  peak_queue: number;
+  served: number;
+}
+
+export interface ApiDemandRow {
+  junction_id: string;
+  served: number;
+  avg_queue: number;
+  samples: number;
+}
+
+export type ApiExperimentMode = 'fixed' | 'actuated' | 'ai' | 'manual';
+
+export interface ApiExperimentRun {
+  id: string;
+  mode: ApiExperimentMode;
+  served: number;
+  avgWait: number;
+  p95Queue: number;
+  peakQueue: number;
+  throughput: number;
+}
+
+export interface ApiExperiment {
+  id: string;
+  junction_id: string;
+  name: string;
+  seed: string;
+  duration_s: number;
+  demand_profile: number[];
+  modes: ApiExperimentMode[];
+  status: 'pending' | 'running' | 'complete' | 'failed';
+  error: string | null;
+  created_at: string;
+  completed_at: string | null;
+  runs: ApiExperimentRun[];
+}
+
+export interface ApiExperimentSummary {
+  id: string;
+  junction_id: string;
+  name: string;
+  status: string;
+  modes: ApiExperimentMode[];
+  created_at: string;
+  completed_at: string | null;
+}

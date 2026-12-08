@@ -1,5 +1,5 @@
-import { Placeholder } from '@/components/layout/Placeholder';
+import { HistoryView } from '@/components/analytics/HistoryView';
 
-export default function HistoryPage() {
-  return <Placeholder stage={7} titleKey="history" />;
+export default function Page() {
+  return <HistoryView />;
 }

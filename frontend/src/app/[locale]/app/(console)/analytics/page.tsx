@@ -1,5 +1,5 @@
-import { Placeholder } from '@/components/layout/Placeholder';
+import { AnalyticsView } from '@/components/analytics/AnalyticsView';
 
-export default function AnalyticsPage() {
-  return <Placeholder stage={7} titleKey="analytics" />;
+export default function Page() {
+  return <AnalyticsView />;
 }

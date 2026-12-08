@@ -10,6 +10,7 @@ import pool from '../config/db';
 export interface MetricsRow {
   id: number;
   junction_id: string;
+  mode: string;
   recorded_at: Date;
   sim_t: number;
   phase: number;
@@ -62,6 +63,7 @@ function toPublicRow(row: Record<string, unknown>): MetricsRow {
   return {
     id: num(row.id),
     junction_id: String(row.junction_id),
+    mode: String(row.mode ?? ''),
     recorded_at: row.recorded_at as Date,
     sim_t: num(row.sim_t),
     phase: num(row.phase),
@@ -80,6 +82,7 @@ function toPublicRow(row: Record<string, unknown>): MetricsRow {
 /** What the simulation server records for one junction at one instant. */
 export interface MetricsSnapshot {
   junctionId: string;
+  mode: string;
   simT: number;
   phase: number;
   interval: string;
@@ -100,11 +103,12 @@ export const MetricsModel = {
 
     await pool.query(
       `INSERT INTO metrics_snapshots
-         (junction_id, sim_t, phase, "interval", queues, queue_max, queue_avg,
+         (junction_id, mode, sim_t, phase, "interval", queues, queue_max, queue_avg,
           wait_avg, wait_max, served, ped_active, preempt_active)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12)`,
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13)`,
       [
         snap.junctionId,
+        snap.mode,
         snap.simT,
         snap.phase,
         snap.interval,
@@ -224,7 +228,7 @@ export const MetricsModel = {
     offset: number;
   }): Promise<MetricsRow[]> {
     const result = await pool.query<Record<string, unknown>>(
-      `SELECT id, junction_id, recorded_at, sim_t, phase, "interval", queues,
+      `SELECT id, junction_id, mode, recorded_at, sim_t, phase, "interval", queues,
               queue_max, queue_avg, wait_avg, wait_max, served,
               ped_active, preempt_active
          FROM metrics_snapshots
@@ -239,6 +243,75 @@ export const MetricsModel = {
   },
 
   /** Retention cleanup; called by the server's hourly janitor. */
+  /**
+   * Performance grouped by the control mode that produced it. This is what
+   * answers "did adaptive actually help", using real history rather than an
+   * experiment.
+   */
+  async byMode(opts: { minutes: number; junctionId: string | null }): Promise<
+    Array<{
+      mode: string;
+      samples: number;
+      avg_wait: number;
+      p95_queue: number;
+      peak_queue: number;
+      served: number;
+    }>
+  > {
+    const params: unknown[] = [opts.minutes];
+    const where = ["recorded_at >= NOW() - ($1 || ' minutes')::interval"];
+    if (opts.junctionId) {
+      params.push(opts.junctionId);
+      where.push(`junction_id = $${params.length}`);
+    }
+
+    const result = await pool.query(
+      `SELECT mode,
+              COUNT(*)::int                                        AS samples,
+              COALESCE(AVG(wait_avg), 0)::numeric(10,3)             AS avg_wait,
+              COALESCE(percentile_cont(0.95) WITHIN GROUP
+                (ORDER BY queue_max), 0)::numeric(10,3)             AS p95_queue,
+              COALESCE(MAX(queue_max), 0)::int                      AS peak_queue,
+              COALESCE(SUM(served), 0)::int                         AS served
+         FROM metrics_snapshots
+        WHERE ${where.join(' AND ')}
+        GROUP BY mode
+        ORDER BY avg_wait ASC`,
+      params
+    );
+    return result.rows.map((r) => ({
+      mode: r.mode,
+      samples: r.samples,
+      avg_wait: Number(r.avg_wait),
+      p95_queue: Number(r.p95_queue),
+      peak_queue: r.peak_queue,
+      served: r.served,
+    }));
+  },
+
+  /** Demand offered against vehicles actually served, per junction. */
+  async demandVsThroughput(
+    minutes: number
+  ): Promise<Array<{ junction_id: string; served: number; avg_queue: number; samples: number }>> {
+    const result = await pool.query(
+      `SELECT junction_id,
+              COALESCE(SUM(served), 0)::int              AS served,
+              COALESCE(AVG(queue_avg), 0)::numeric(10,3) AS avg_queue,
+              COUNT(*)::int                              AS samples
+         FROM metrics_snapshots
+        WHERE recorded_at >= NOW() - ($1 || ' minutes')::interval
+        GROUP BY junction_id
+        ORDER BY served DESC`,
+      [minutes]
+    );
+    return result.rows.map((r) => ({
+      junction_id: r.junction_id,
+      served: r.served,
+      avg_queue: Number(r.avg_queue),
+      samples: r.samples,
+    }));
+  },
+
   async purgeOlderThan(hours: number): Promise<number> {
     const result = await pool.query(
       `DELETE FROM metrics_snapshots
