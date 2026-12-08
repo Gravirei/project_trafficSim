@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { JunctionModel } from '../models/junction.model';
 import { PhaseDurationModel, type DurationKey } from '../models/phaseDuration.model';
-import { auditRunner } from '../engine/auditRunner';
+import { simServer } from '../engine/simServer';
 import { requireJunctionControl } from '../middleware/auth';
 import { AuditModel } from '../models/audit.model';
 import { validate } from '../middleware/validate';
@@ -68,8 +68,14 @@ router.put(
       return;
     }
 
-    // Propagate to the live engine.
-    auditRunner.setDurations(id, patch);
+    // Propagate to the running simulation.
+    simServer.apply(id, {
+      kind: 'setTiming',
+      thru: patch.thru,
+      left: patch.left,
+      yellow: patch.yellow,
+      allred: patch.allred,
+    });
 
     await AuditModel.append({
       actorId: req.user?.id ?? null,
@@ -99,12 +105,12 @@ router.get(
   validate({ params: idParamSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as z.infer<typeof idParamSchema>;
-    const engine = auditRunner.getEngines().get(id);
-    if (!engine) {
+    const snapshot = simServer.snapshot(id);
+    if (!snapshot) {
       res.status(404).json({ error: `junction not found: ${id}` });
       return;
     }
-    res.json({ data: engine.snapshot() });
+    res.json({ data: snapshot });
   })
 );
 

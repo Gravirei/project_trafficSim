@@ -6,7 +6,6 @@
  * or tokens. `recorded_at` is set by the DB (NOW()), never by a client.
  */
 import pool from '../config/db';
-import type { ClientSnapshot } from '../engine/auditRunner';
 
 export interface MetricsRow {
   id: number;
@@ -78,13 +77,26 @@ function toPublicRow(row: Record<string, unknown>): MetricsRow {
   };
 }
 
+/** What the simulation server records for one junction at one instant. */
+export interface MetricsSnapshot {
+  junctionId: string;
+  simT: number;
+  phase: number;
+  interval: string;
+  queues: number[];
+  waitAvg: number;
+  waitMax: number;
+  served: number;
+  pedActive: boolean;
+  preemptActive: boolean;
+}
+
 export const MetricsModel = {
-  /** Store one desk snapshot. Called only after auth + zod validation. */
-  async insertSnapshot(snap: ClientSnapshot): Promise<void> {
+  /** Store one simulation snapshot. Written by the server, never by a client. */
+  async insertSnapshot(snap: MetricsSnapshot): Promise<void> {
     const queues = snap.queues;
     const queueMax = queues.length > 0 ? Math.max(...queues) : 0;
-    const queueAvg =
-      queues.length > 0 ? queues.reduce((sum, q) => sum + q, 0) / queues.length : 0;
+    const queueAvg = queues.length > 0 ? queues.reduce((sum, q) => sum + q, 0) / queues.length : 0;
 
     await pool.query(
       `INSERT INTO metrics_snapshots
@@ -102,17 +114,14 @@ export const MetricsModel = {
         snap.waitAvg,
         snap.waitMax,
         snap.served,
-        snap.pedActive === true || snap.pedPending === true,
-        snap.preempt !== null && snap.preempt !== undefined,
-      ],
+        snap.pedActive,
+        snap.preemptActive,
+      ]
     );
   },
 
   /** Aggregate KPIs for a fixed time window. `minutes` is a validated number. */
-  async summary(opts: {
-    minutes: number;
-    junctionId: string | null;
-  }): Promise<MetricsSummary> {
+  async summary(opts: { minutes: number; junctionId: string | null }): Promise<MetricsSummary> {
     const result = await pool.query<Record<string, unknown>>(
       `SELECT
          COALESCE(AVG(wait_avg), 0) AS avg_wait,
@@ -124,7 +133,7 @@ export const MetricsModel = {
        FROM metrics_snapshots
        WHERE recorded_at >= NOW() - make_interval(mins => $1)
          AND ($2::text IS NULL OR junction_id = $2)`,
-      [opts.minutes, opts.junctionId],
+      [opts.minutes, opts.junctionId]
     );
     const row = result.rows[0] ?? {};
 
@@ -135,7 +144,7 @@ export const MetricsModel = {
        FROM event_log
        WHERE recorded_at >= NOW() - make_interval(mins => $1)
          AND ($2::text IS NULL OR junction_id = $2)`,
-      [opts.minutes, opts.junctionId, 'PREEMPT:%'],
+      [opts.minutes, opts.junctionId, 'PREEMPT:%']
     );
     const c = counts.rows[0] ?? {};
 
@@ -168,7 +177,7 @@ export const MetricsModel = {
           AND ($3::text IS NULL OR junction_id = $3)
         GROUP BY bucket
         ORDER BY bucket ASC`,
-      [opts.minutes, opts.bucketSeconds, opts.junctionId],
+      [opts.minutes, opts.bucketSeconds, opts.junctionId]
     );
     return result.rows.map((row) => ({
       t: (row.bucket as Date).toISOString(),
@@ -191,7 +200,7 @@ export const MetricsModel = {
         WHERE recorded_at >= NOW() - make_interval(mins => $1)
         GROUP BY junction_id
         ORDER BY p95_queue DESC, junction_id ASC`,
-      [minutes],
+      [minutes]
     );
     return result.rows.map((row) => ({
       junctionId: String(row.junction_id),
@@ -224,7 +233,7 @@ export const MetricsModel = {
           AND recorded_at <= $3
         ORDER BY recorded_at DESC, id DESC
         LIMIT $4 OFFSET $5`,
-      [opts.junctionId, opts.from, opts.to, opts.limit + 1, opts.offset],
+      [opts.junctionId, opts.from, opts.to, opts.limit + 1, opts.offset]
     );
     return result.rows.map(toPublicRow);
   },
@@ -234,7 +243,7 @@ export const MetricsModel = {
     const result = await pool.query(
       `DELETE FROM metrics_snapshots
         WHERE recorded_at < NOW() - make_interval(hours => $1)`,
-      [hours],
+      [hours]
     );
     return result.rowCount ?? 0;
   },
