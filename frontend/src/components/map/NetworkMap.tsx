@@ -36,6 +36,7 @@ export function NetworkMap() {
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterKey>('all');
   const [text, setText] = useState('');
+  const [listOpen, setListOpen] = useState(true);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const openerRef = useRef<HTMLDivElement | null>(null);
 
@@ -137,87 +138,99 @@ export function NetworkMap() {
 
       {/* left: junction list */}
       <section
-        className="overlay flex flex-col border-2 border-rule bg-surface shadow-[5px_5px_0_var(--shadow)]"
-        style={{ top: 14, left: 14, bottom: 14, width: 300 }}
+        className={`overlay panel-list ${listOpen ? '' : 'is-collapsed'}`}
         aria-label={t('junctions')}
       >
-        <div className="panel-h">
+        <button
+          type="button"
+          className="panel-h"
+          aria-expanded={listOpen}
+          aria-controls="junction-list-body"
+          onClick={() => setListOpen((open) => !open)}
+        >
           <span className="t">{t('junctions')}</span>
           <span className="r">{t('ofCount', { shown: rows.length, total: junctions.length })}</span>
-        </div>
-        <input
-          ref={searchRef}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={t('filterPlaceholder')}
-          aria-label={t('filterLabel')}
-          className="mx-2.5 my-2 h-[30px] border-2 border-rule bg-surface-2 px-2 text-[12px] text-ink outline-none"
-        />
-        <div
-          className="flex flex-wrap gap-1.5 border-b-2 border-rule-2 px-2.5 pb-2"
-          role="group"
-          aria-label={t('showLabel')}
-        >
-          {FILTERS.map((key) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={filter === key}
-              onClick={() => setFilter(key)}
-              className={`h-6 border-[1.5px] px-2 text-[9.5px] font-bold tracking-[0.1em] uppercase ${
-                filter === key ? 'border-mint-2 bg-mint text-navy-1' : 'border-rule bg-transparent'
-              }`}
-            >
-              {t(`filter.${key}`)}
-            </button>
-          ))}
-        </div>
-        <div className="rows flex-1 overflow-auto px-2.5">
-          {rows.map((j) => {
-            const off = isOffline(j);
-            const worst = off ? 0 : Math.max(...j.queues);
-            return (
-              <div
-                key={j.id}
-                tabIndex={0}
-                role="button"
-                aria-pressed={j.id === selected}
-                className={`r-item clickable ${j.id === selected ? 'bg-surface-2 shadow-[inset_3px_0_0_var(--mint-2)]' : ''}`}
-                style={{ gridTemplateColumns: '44px 1fr 34px' }}
-                onClick={(event) => {
-                  openerRef.current = event.currentTarget;
-                  setSelected(j.id);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter' && event.key !== ' ') return;
-                  event.preventDefault();
-                  openerRef.current = event.currentTarget;
-                  setSelected(j.id);
-                }}
+          <span className="chev" aria-hidden="true">
+            {listOpen ? '▾' : '▸'}
+          </span>
+        </button>
+        <div className="panel-body" id="junction-list-body">
+          <input
+            ref={searchRef}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={t('filterPlaceholder')}
+            aria-label={t('filterLabel')}
+            className="mx-2.5 my-2 h-[30px] border-2 border-rule bg-surface-2 px-2 text-[12px] text-ink outline-none"
+          />
+          <div
+            className="flex flex-wrap gap-1.5 border-b-2 border-rule-2 px-2.5 pb-2"
+            role="group"
+            aria-label={t('showLabel')}
+          >
+            {FILTERS.map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
+                className={`h-6 border-[1.5px] px-2 text-[9.5px] font-bold tracking-[0.1em] uppercase ${
+                  filter === key
+                    ? 'border-mint-2 bg-mint text-navy-1'
+                    : 'border-rule bg-transparent'
+                }`}
               >
-                <span className="code">{j.code}</span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate">{j.name}</span>
-                    {j.alerts.some((a) => a.severity === 'critical') && (
-                      <span className="sev critical" title={t('criticalAlert')} />
+                {t(`filter.${key}`)}
+              </button>
+            ))}
+          </div>
+          <div className="rows flex-1 overflow-auto px-2.5">
+            {rows.map((j) => {
+              const off = isOffline(j);
+              const worst = off ? 0 : Math.max(...j.queues);
+              return (
+                <div
+                  key={j.id}
+                  tabIndex={0}
+                  role="button"
+                  aria-pressed={j.id === selected}
+                  className={`r-item clickable ${j.id === selected ? 'bg-surface-2 shadow-[inset_3px_0_0_var(--mint-2)]' : ''}`}
+                  style={{ gridTemplateColumns: '44px 1fr 34px' }}
+                  onClick={(event) => {
+                    openerRef.current = event.currentTarget;
+                    setSelected(j.id);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return;
+                    event.preventDefault();
+                    openerRef.current = event.currentTarget;
+                    setSelected(j.id);
+                  }}
+                >
+                  <span className="code">{j.code}</span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate">{j.name}</span>
+                      {j.alerts.some((a) => a.severity === 'critical') && (
+                        <span className="sev critical" title={t('criticalAlert')} />
+                      )}
+                    </div>
+                    {off ? (
+                      <span className="hot text-[11px]">{t('offlineNoData')}</span>
+                    ) : (
+                      <QueueBar queue={worst} blocks={12} />
                     )}
                   </div>
-                  {off ? (
-                    <span className="hot text-[11px]">{t('offlineNoData')}</span>
-                  ) : (
-                    <QueueBar queue={worst} blocks={12} />
-                  )}
+                  <span
+                    className="px text-right text-[18px]"
+                    style={{ color: off ? 'var(--off)' : queueColour(worst) }}
+                  >
+                    {off ? '—' : totalQueue(j)}
+                  </span>
                 </div>
-                <span
-                  className="px text-right text-[18px]"
-                  style={{ color: off ? 'var(--off)' : queueColour(worst) }}
-                >
-                  {off ? '—' : totalQueue(j)}
-                </span>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </section>
 
@@ -391,7 +404,7 @@ export function NetworkMap() {
       )}
 
       {/* legend */}
-      <div className="overlay legend" style={{ left: 330, bottom: 14 }}>
+      <div className={`overlay legend legend-slide ${listOpen ? '' : 'is-shifted'}`}>
         <div className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1">
           <div className="lbl">{t('legendQueue')}</div>
           <div className="lbl">{t('legendSignal')}</div>

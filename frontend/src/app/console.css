@@ -315,6 +315,63 @@
   min-height: 0;
 }
 
+/* ---------- collapsible junction list ----------
+ * The header is the toggle. The panel animates between the full height of the
+ * map area and just its header, so the collapse reads as a dropdown rather
+ * than a jump. The header height is fixed so both ends of the transition are
+ * lengths, which is what makes `height` animatable.
+ */
+
+.gw-console .panel-list {
+  display: flex;
+  flex-direction: column;
+  top: 14px;
+  left: 14px;
+  width: 300px;
+  height: calc(100% - 28px);
+  background: var(--surface);
+  border: 2px solid var(--rule);
+  box-shadow: 5px 5px 0 var(--shadow);
+  transition: height 240ms cubic-bezier(0.2, 0, 0, 1);
+}
+.gw-console .panel-list > .panel-h {
+  flex: none;
+  height: 36px;
+  width: 100%;
+  text-align: left;
+}
+.gw-console .panel-list .chev {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ink-3);
+}
+.gw-console .panel-list > .panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: opacity 180ms ease;
+}
+.gw-console .panel-list.is-collapsed {
+  height: 40px;
+}
+.gw-console .panel-list.is-collapsed > .panel-body {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* the legend clears the list while it is open, and slides in beside the map
+   edge when the list collapses */
+.gw-console .legend-slide {
+  left: 330px;
+  bottom: 14px;
+  transition: left 240ms cubic-bezier(0.2, 0, 0, 1);
+}
+.gw-console .legend-slide.is-shifted {
+  left: 14px;
+}
+
 /* hero window frame — only the map */
 .gw-console .win {
   border: 3px solid var(--frame);
@@ -669,7 +726,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .gw-console .btn,
-  .gw-console .jm.alert .b {
+  .gw-console .jm.alert .b,
+  .gw-console .panel-list,
+  .gw-console .panel-list > .panel-body,
+  .gw-console .legend-slide {
     transition: none;
     animation: none;
   }
