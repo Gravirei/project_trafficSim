@@ -1,335 +1,434 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import * as maplibregl from 'maplibre-gl';
-import 'maplibre-gl/dist/maplibre-gl.css';
-import type { Socket } from 'socket.io-client';
-import { useAppearance } from '@/components/appearance/AppearanceProvider';
-import { useSession } from '@/components/auth/SessionProvider';
-import { loadToken } from '@/lib/auth/session';
-import { createJunctionSocket } from '@/lib/junction/socket';
-import type { ApiJunction } from '@/lib/api/types';
+import { NetworkMapCanvas } from './NetworkMapCanvas';
+import { useNetworkData } from './useNetworkData';
+import {
+  ago,
+  isOffline,
+  levelOf,
+  queueColour,
+  totalQueue,
+  type LiveJunction,
+} from '@/lib/network/map';
 
-// Turbopack does not resolve the worker bundle that ships with the package, so
-// it is served from /public and pointed at explicitly.
-maplibregl.setWorkerUrl('/maplibre-gl-worker.mjs');
+type FilterKey = 'all' | 'jam' | 'alert' | 'ai' | 'off';
 
-interface JunctionStatus {
-  id: string;
-  phase: number;
-  interval: string;
-  queues: number[];
-  served: number;
-  waitAvg: number;
+const FILTERS: FilterKey[] = ['all', 'jam', 'alert', 'ai', 'off'];
+
+function QueueBar({ queue, blocks = 10 }: { queue: number; blocks?: number }) {
+  const filled = Math.min(blocks, Math.ceil(queue / 2));
+  return (
+    <span className={`qbar ${levelOf(queue)}`}>
+      {Array.from({ length: blocks }, (_, k) => (
+        <i key={k} className={k < filled ? 'f' : undefined} />
+      ))}
+    </span>
+  );
 }
 
-interface NetworkStatus {
-  junctions: JunctionStatus[];
-  viewers: Record<string, number>;
-}
-
-/** Metres of road drawn outward from a junction for the congestion overlay. */
-const APPROACH_METRES = 140;
-
-function destination(
-  lat: number,
-  lng: number,
-  bearingDeg: number,
-  metres: number
-): [number, number] {
-  const rad = (bearingDeg * Math.PI) / 180;
-  const dLat = (metres / 111_320) * Math.cos(rad);
-  const dLng = (metres / (111_320 * Math.cos((lat * Math.PI) / 180))) * Math.sin(rad);
-  return [lng + dLng, lat + dLat];
-}
-
-function queueColour(depth: number): string {
-  if (depth > 12) return '#ef4444';
-  if (depth > 6) return '#f59e0b';
-  return '#3b82f6';
-}
-
-function intervalColour(interval: string): string {
-  if (interval === 'G') return '#34d399';
-  if (interval === 'Y') return '#f59e0b';
-  if (interval === 'WALK') return '#60a5fa';
-  return '#ef4444';
-}
-
-export function NetworkMap({ junctions }: { junctions: ApiJunction[] }) {
+export function NetworkMap() {
   const t = useTranslations('map');
-  const router = useRouter();
-  const { mode } = useAppearance();
-  const { session, api } = useSession();
-  const container = useRef<HTMLDivElement | null>(null);
-  const map = useRef<maplibregl.Map | null>(null);
-  const [status, setStatus] = useState<NetworkStatus>({ junctions: [], viewers: {} });
-  const [alerted, setAlerted] = useState<Set<string>>(new Set());
+  const td = useTranslations('dashboard');
+  const { junctions, links, alerts, loading } = useNetworkData();
   const [selected, setSelected] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<FilterKey>('all');
+  const [text, setText] = useState('');
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const openerRef = useRef<HTMLDivElement | null>(null);
 
-  const styleUrl =
-    mode === 'dark'
-      ? 'https://tiles.openfreemap.org/styles/dark'
-      : 'https://tiles.openfreemap.org/styles/positron';
+  const live = useMemo(() => junctions.filter((j) => !isOffline(j)), [junctions]);
+  const queued = useMemo(() => live.reduce((sum, j) => sum + totalQueue(j), 0), [live]);
+  const onGreen = useMemo(() => live.filter((j) => j.interval === 'G').length, [live]);
+  const congested = useMemo(
+    () => live.reduce((sum, j) => sum + j.queues.filter((q) => q > 12).length, 0),
+    [live]
+  );
 
-  const centre = useMemo<[number, number]>(() => {
-    if (junctions.length === 0) return [139.769, 35.6735];
-    const lat = junctions.reduce((a, j) => a + j.map_pos.lat, 0) / junctions.length;
-    const lng = junctions.reduce((a, j) => a + j.map_pos.lng, 0) / junctions.length;
-    return [lng, lat];
-  }, [junctions]);
+  const matches = useCallback(
+    (j: LiveJunction) => {
+      const byFilter =
+        filter === 'all'
+          ? true
+          : filter === 'jam'
+            ? !isOffline(j) && j.queues.some((q) => q > 12)
+            : filter === 'alert'
+              ? j.alerts.length > 0
+              : filter === 'ai'
+                ? j.mode === 'actuated' || j.mode === 'ai'
+                : isOffline(j) || j.device?.comms_state !== 'online';
+      const query = text.trim().toLowerCase();
+      return byFilter && (!query || `${j.code} ${j.name}`.toLowerCase().includes(query));
+    },
+    [filter, text]
+  );
 
-  useEffect(() => {
-    if (!container.current) return;
-    const instance = new maplibregl.Map({
-      container: container.current,
-      style: styleUrl,
-      center: centre,
-      zoom: 15,
-      attributionControl: { compact: true },
-    });
-    map.current = instance;
-    instance.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+  const rows = useMemo(
+    () =>
+      junctions.filter(matches).sort((a, b) => {
+        const key = (j: LiveJunction) => (isOffline(j) ? -1 : totalQueue(j));
+        return key(b) - key(a);
+      }),
+    [junctions, matches]
+  );
 
-    instance.on('error', (e: { error?: { message?: string } }) =>
-      setError(e.error?.message ?? 'map error')
-    );
+  const chosen = useMemo(
+    () => junctions.find((j) => j.id === selected) ?? null,
+    [junctions, selected]
+  );
 
-    // The container can settle after the map is constructed; MapLibre sizes the
-    // canvas from it once, so force a re-measure when layout is done.
-    const resize = () => instance.resize();
-    requestAnimationFrame(resize);
-    setTimeout(resize, 250);
-
-    instance.on('load', () => {
-      instance.resize();
-
-      // Frame the junction cluster rather than a fixed zoom, so a narrow
-      // viewport does not clip it.
-      const bounds = new maplibregl.LngLatBounds();
-      for (const j of junctions) bounds.extend([j.map_pos.lng, j.map_pos.lat]);
-      if (!bounds.isEmpty()) {
-        instance.fitBounds(bounds, { padding: 96, maxZoom: 16, duration: 0 });
-      }
-
-      instance.addSource('junctions', {
-        type: 'geojson',
-        data: { type: 'FeatureCollection', features: [] },
-      });
-      instance.addSource('approaches', {
-        type: 'geojson',
-        data: { type: 'FeatureCollection', features: [] },
-      });
-
-      instance.addLayer({
-        id: 'approaches-line',
-        type: 'line',
-        source: 'approaches',
-        layout: { 'line-cap': 'round' },
-        paint: { 'line-width': 5, 'line-opacity': 0.75, 'line-color': ['get', 'colour'] },
-      });
-
-      instance.addLayer({
-        id: 'junctions-halo',
-        type: 'circle',
-        source: 'junctions',
-        paint: {
-          'circle-radius': 16,
-          'circle-color': ['get', 'colour'],
-          'circle-opacity': 0.18,
-        },
-      });
-
-      instance.addLayer({
-        id: 'junctions-dot',
-        type: 'circle',
-        source: 'junctions',
-        paint: {
-          'circle-radius': 6,
-          'circle-color': ['get', 'colour'],
-          'circle-stroke-width': 2,
-          'circle-stroke-color': ['get', 'ring'],
-        },
-      });
-
-      instance.addLayer({
-        id: 'junctions-label',
-        type: 'symbol',
-        source: 'junctions',
-        layout: {
-          'text-field': ['get', 'code'],
-          'text-size': 11,
-          'text-offset': [0, 1.6],
-          'text-font': ['Noto Sans Regular'],
-        },
-        paint: { 'text-color': ['get', 'label'] },
-      });
-
-      instance.on('click', 'junctions-dot', (event: maplibregl.MapLayerMouseEvent) => {
-        const id = event.features?.[0]?.properties?.id as string | undefined;
-        if (id) setSelected(id);
-      });
-      instance.on('mouseenter', 'junctions-dot', () => {
-        instance.getCanvas().style.cursor = 'pointer';
-      });
-      instance.on('mouseleave', 'junctions-dot', () => {
-        instance.getCanvas().style.cursor = '';
-      });
-    });
-
-    return () => {
-      instance.remove();
-      map.current = null;
-    };
-  }, [styleUrl, centre, junctions]);
-
-  // One room for the whole network, and only for clients that ask for it.
-  useEffect(() => {
-    const token = loadToken();
-    if (!token) return;
-    const socket: Socket = createJunctionSocket(token);
-    socket.on('connect', () => socket.emit('network:subscribe'));
-    socket.on('network:status', (next: NetworkStatus) => setStatus(next));
-    return () => {
-      socket.disconnect();
-    };
+  const closeDrawer = useCallback(() => {
+    setSelected(null);
+    openerRef.current?.focus();
   }, []);
 
-  // Open alerts mark their junction on the map.
+  // `/` focuses the filter, Esc closes the drawer and returns focus.
   useEffect(() => {
-    let cancelled = false;
-    const load = () => {
-      api
-        .getAlerts('open')
-        .then((rows) => {
-          if (!cancelled) setAlerted(new Set(rows.map((r) => r.junction_id)));
-        })
-        .catch(() => {});
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === '/' && document.activeElement !== searchRef.current) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (event.key === 'Escape') closeDrawer();
     };
-    load();
-    const timer = setInterval(load, 15_000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [api]);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [closeDrawer]);
 
-  // Push live status into the map sources.
-  useEffect(() => {
-    const instance = map.current;
-    if (!instance || !instance.isStyleLoaded()) return;
-
-    const byId = new Map(status.junctions.map((j) => [j.id, j]));
-
-    const points = junctions.map((j) => {
-      const live = byId.get(j.id);
-      return {
-        type: 'Feature' as const,
-        properties: {
-          id: j.id,
-          code: j.code,
-          colour: intervalColour(live?.interval ?? 'R'),
-          ring: alerted.has(j.id) ? '#ef4444' : mode === 'dark' ? '#05070b' : '#ffffff',
-          label: mode === 'dark' ? '#e9edf3' : '#0b1220',
-        },
-        geometry: { type: 'Point' as const, coordinates: [j.map_pos.lng, j.map_pos.lat] },
-      };
-    });
-
-    const lines = junctions.flatMap((j) => {
-      const live = byId.get(j.id);
-      return j.leg_angles.map((angle, leg) => ({
-        type: 'Feature' as const,
-        properties: { colour: queueColour(live?.queues[leg] ?? 0) },
-        geometry: {
-          type: 'LineString' as const,
-          coordinates: [
-            [j.map_pos.lng, j.map_pos.lat],
-            destination(j.map_pos.lat, j.map_pos.lng, angle, APPROACH_METRES),
-          ],
-        },
-      }));
-    });
-
-    (instance.getSource('junctions') as maplibregl.GeoJSONSource | undefined)?.setData({
-      type: 'FeatureCollection',
-      features: points,
-    });
-    (instance.getSource('approaches') as maplibregl.GeoJSONSource | undefined)?.setData({
-      type: 'FeatureCollection',
-      features: lines,
-    });
-  }, [status, junctions, mode, alerted]);
-
-  const totalQueue = status.junctions.reduce(
-    (sum, j) => sum + j.queues.reduce((a, b) => a + b, 0),
-    0
-  );
-  const serving = status.junctions.filter((j) => j.interval === 'G').length;
-  const chosen = junctions.find((j) => j.id === selected);
-  const controllable = useMemo(() => {
-    if (!selected || !session) return false;
-    const ids = session.controllableJunctionIds;
-    return ids === null || ids.includes(selected);
-  }, [selected, session]);
+  const serving = chosen ? chosen.phases[chosen.phase] : null;
+  const offline = chosen ? isOffline(chosen) : false;
+  const limit = chosen
+    ? chosen.interval === 'G'
+      ? chosen.plan
+      : chosen.interval === 'Y'
+        ? 3
+        : 2
+    : 0;
+  const explanation = chosen
+    ? chosen.mode === 'manual'
+      ? t('heldByOperator')
+      : chosen.mode === 'fixed'
+        ? t('fixedPlan')
+        : t('adaptivePlan')
+    : '';
 
   return (
-    <div className="absolute inset-0 overflow-hidden">
-      {/* MapLibre forces position:relative on the element it is given, so the
-          positioning lives on this wrapper and the map gets a full-size child. */}
-      <div ref={container} className="h-full w-full" />
+    <div className="fullmap">
+      <div className="map">
+        {loading ? (
+          <p className="absolute inset-0 grid place-items-center text-[13px] text-faint">
+            {t('loading')}
+          </p>
+        ) : (
+          <NetworkMapCanvas
+            junctions={junctions}
+            links={links}
+            embedded={false}
+            selected={selected}
+            onSelect={setSelected}
+            padding={{ top: 90, bottom: 40, left: 340, right: 60 }}
+            filter={matches}
+            flyToSelected
+          />
+        )}
+      </div>
 
-      <div className="pointer-events-none absolute top-6 left-7">
-        <div className="text-[15px] font-light leading-tight">
-          Tokyo
-          <br />
-          Network
+      {/* left: junction list */}
+      <section
+        className="overlay flex flex-col border-2 border-rule bg-surface shadow-[5px_5px_0_var(--shadow)]"
+        style={{ top: 14, left: 14, bottom: 14, width: 300 }}
+        aria-label={t('junctions')}
+      >
+        <div className="panel-h">
+          <span className="t">{t('junctions')}</span>
+          <span className="r">{t('ofCount', { shown: rows.length, total: junctions.length })}</span>
         </div>
-        <div className="lbl mt-2">{t('junctionCount', { count: junctions.length })}</div>
-      </div>
-
-      <div className="pointer-events-none absolute top-6 right-7 text-right">
-        <div className="numeral text-[30px]">{serving}</div>
-        <div className="lbl mt-1">{t('serving')}</div>
-      </div>
-
-      <div className="pointer-events-none absolute bottom-7 left-7">
-        <div className="numeral text-[30px]">{totalQueue}</div>
-        <div className="lbl mt-1">{t('queued')}</div>
-      </div>
-
-      {chosen && (
-        <div className="glass absolute top-24 right-7 w-72 p-5">
-          <div className="mono text-[11px] text-accent">{chosen.code}</div>
-          <div className="mt-1 text-[17px] font-light">{chosen.name}</div>
-          <div className="lbl mt-1.5">
-            {chosen.shape} · {chosen.legs} {t('approaches')}
-          </div>
-          <div className="mt-4 border-t border-hair pt-3 text-[12px] text-muted">
-            {t('viewers', { count: status.viewers[chosen.id] ?? 0 })}
-          </div>
-          <button
-            type="button"
-            onClick={() => router.push(`/app/desk/${chosen.id}`)}
-            className="gw-btn mt-4 w-full"
-          >
-            {t('openDesk')}
-          </button>
-          {!controllable && <div className="lbl mt-3">{t('viewOnly')}</div>}
-        </div>
-      )}
-
-      {error && (
-        <p
-          role="alert"
-          className="absolute bottom-7 left-1/2 -translate-x-1/2 text-[12px] text-fault"
+        <input
+          ref={searchRef}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={t('filterPlaceholder')}
+          aria-label={t('filterLabel')}
+          className="mx-2.5 my-2 h-[30px] border-2 border-rule bg-surface-2 px-2 text-[12px] text-ink outline-none"
+        />
+        <div
+          className="flex flex-wrap gap-1.5 border-b-2 border-rule-2 px-2.5 pb-2"
+          role="group"
+          aria-label={t('showLabel')}
         >
-          {error}
-        </p>
+          {FILTERS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+              className={`h-6 border-[1.5px] px-2 text-[9.5px] font-bold tracking-[0.1em] uppercase ${
+                filter === key ? 'border-mint-2 bg-mint text-navy-1' : 'border-rule bg-transparent'
+              }`}
+            >
+              {t(`filter.${key}`)}
+            </button>
+          ))}
+        </div>
+        <div className="rows flex-1 overflow-auto px-2.5">
+          {rows.map((j) => {
+            const off = isOffline(j);
+            const worst = off ? 0 : Math.max(...j.queues);
+            return (
+              <div
+                key={j.id}
+                tabIndex={0}
+                role="button"
+                aria-pressed={j.id === selected}
+                className={`r-item clickable ${j.id === selected ? 'bg-surface-2 shadow-[inset_3px_0_0_var(--mint-2)]' : ''}`}
+                style={{ gridTemplateColumns: '44px 1fr 34px' }}
+                onClick={(event) => {
+                  openerRef.current = event.currentTarget;
+                  setSelected(j.id);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' && event.key !== ' ') return;
+                  event.preventDefault();
+                  openerRef.current = event.currentTarget;
+                  setSelected(j.id);
+                }}
+              >
+                <span className="code">{j.code}</span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate">{j.name}</span>
+                    {j.alerts.some((a) => a.severity === 'critical') && (
+                      <span className="sev critical" title={t('criticalAlert')} />
+                    )}
+                  </div>
+                  {off ? (
+                    <span className="hot text-[11px]">{t('offlineNoData')}</span>
+                  ) : (
+                    <QueueBar queue={worst} blocks={12} />
+                  )}
+                </div>
+                <span
+                  className="px text-right text-[18px]"
+                  style={{ color: off ? 'var(--off)' : queueColour(worst) }}
+                >
+                  {off ? '—' : totalQueue(j)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* top right: KPIs */}
+      <div className="overlay flex gap-2.5" style={{ top: 14, right: 14 }}>
+        <div className="float min-w-24 border-2 border-rule bg-surface px-3 py-1.5 shadow-[5px_5px_0_var(--shadow)]">
+          <div className="lbl">{t('queued')}</div>
+          <div className="px text-[24px] leading-tight">{queued}</div>
+        </div>
+        <div className="float min-w-24 border-2 border-rule bg-surface px-3 py-1.5 shadow-[5px_5px_0_var(--shadow)]">
+          <div className="lbl">{t('onGreen')}</div>
+          <div className="px good text-[24px] leading-tight">{onGreen}</div>
+        </div>
+        <div className="float min-w-24 border-2 border-rule bg-surface px-3 py-1.5 shadow-[5px_5px_0_var(--shadow)]">
+          <div className="lbl">{t('congested')}</div>
+          <div className="px hot text-[24px] leading-tight">{congested}</div>
+        </div>
+        <div className="float min-w-24 border-2 border-rule bg-surface px-3 py-1.5 shadow-[5px_5px_0_var(--shadow)]">
+          <div className="lbl">{t('alerts')}</div>
+          <div className="px warn text-[24px] leading-tight">{alerts.length}</div>
+        </div>
+      </div>
+
+      {/* right: detail drawer */}
+      {chosen && (
+        <section
+          className="overlay flex w-[330px] flex-col border-2 border-frame bg-surface shadow-[5px_5px_0_var(--shadow)]"
+          style={{ top: 80, right: 14, bottom: 14 }}
+          aria-label={t('junctionDetail')}
+        >
+          <div className="flex items-center gap-2.5 bg-frame px-3 py-2 text-white">
+            <span className="px text-[20px]">{chosen.code}</span>
+            <span className="truncate font-semibold">{chosen.name}</span>
+            <button
+              type="button"
+              aria-label={t('close')}
+              onClick={closeDrawer}
+              className="ml-auto text-[18px] leading-none"
+            >
+              ×
+            </button>
+          </div>
+          <div className="grid flex-1 content-start gap-3.5 overflow-auto p-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={`chip ${chosen.mode}`}>{chosen.mode}</span>
+              <span className="faint">
+                {chosen.shape} · {td('approaches', { count: chosen.legs })} ·{' '}
+                {chosen.lat.toFixed(4)}, {chosen.lng.toFixed(4)}
+              </span>
+            </div>
+
+            {offline ? (
+              <div className="grid grid-cols-[auto_1fr] items-center gap-3 border-2 border-rule-2 p-2.5">
+                <div className="grid gap-1 border-2 border-[#3c4a96] bg-[#0d1338] p-1">
+                  <i className="block h-3.5 w-3.5 bg-[#232a5e]" />
+                  <i className="block h-3.5 w-3.5 bg-[#232a5e]" />
+                  <i className="block h-3.5 w-3.5 bg-[#232a5e]" />
+                </div>
+                <div>
+                  <div className="hot font-bold">{t('cabinetOffline')}</div>
+                  <div className="faint">{t('cabinetOfflineBody')}</div>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-[auto_1fr] items-center gap-3 border-2 border-rule-2 p-2.5">
+                <div className="grid gap-1 border-2 border-[#3c4a96] bg-[#0d1338] p-1">
+                  <i
+                    className="block h-3.5 w-3.5"
+                    style={{
+                      background: chosen.interval === 'R' ? 'var(--jam)' : '#232a5e',
+                    }}
+                  />
+                  <i
+                    className="block h-3.5 w-3.5"
+                    style={{
+                      background: chosen.interval === 'Y' ? 'var(--busy)' : '#232a5e',
+                    }}
+                  />
+                  <i
+                    className="block h-3.5 w-3.5"
+                    style={{
+                      background: chosen.interval === 'G' ? 'var(--free)' : '#232a5e',
+                    }}
+                  />
+                </div>
+                <div>
+                  <div className="lbl">
+                    {t('phaseOf', { phase: chosen.phase + 1, total: chosen.phases.length })}
+                  </div>
+                  <div className="px text-[22px]">
+                    {t(
+                      `interval.${chosen.interval === 'G' ? 'green' : chosen.interval === 'Y' ? 'yellow' : 'allRed'}`
+                    )}{' '}
+                    <span className="mono text-[14px]">
+                      {Math.min(chosen.t, limit).toFixed(0)}/{Math.round(limit)}s
+                    </span>
+                  </div>
+                  <div className="faint text-[11.5px]">{explanation}</div>
+                </div>
+              </div>
+            )}
+
+            {!offline && (
+              <div>
+                <div className="lbl mb-1">{t('approachesTitle')}</div>
+                {chosen.queues.map((q, leg) => {
+                  const isServing =
+                    serving?.moves.some((m) => m[0] === leg) && chosen.interval === 'G';
+                  return (
+                    <div
+                      key={leg}
+                      className="grid items-center gap-2 border-b border-rule-2 py-1"
+                      style={{ gridTemplateColumns: '52px 1fr 26px' }}
+                    >
+                      <span className={`mono ${isServing ? 'good' : ''}`}>
+                        {chosen.legNames[leg] ?? `L${leg + 1}`}
+                        {isServing ? ' ▶' : ''}
+                      </span>
+                      <QueueBar queue={q} blocks={14} />
+                      <span className="mono text-right" style={{ color: queueColour(q) }}>
+                        {q}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div>
+              <div className="lbl mb-1">{t('alertsTitle')}</div>
+              {chosen.alerts.length === 0 ? (
+                <div className="faint">{t('noOpenAlerts')}</div>
+              ) : (
+                chosen.alerts.map((alert) => (
+                  <div key={alert.id} className="flex gap-2 py-1">
+                    <span className={`sev ${alert.severity}`} style={{ marginTop: 4 }} />
+                    <div>
+                      <div>{alert.title}</div>
+                      <div className="faint text-[11.5px]">
+                        {alert.detail ?? ''} · {ago(alert.opened_at)} {t('ago')}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div>
+              <div className="lbl mb-1">{t('cabinet')}</div>
+              {chosen.device ? (
+                <div className="mono">
+                  <span className={`dot ${chosen.device.comms_state}`} />
+                  {chosen.device.cabinet_id} · {chosen.device.comms_state} ·{' '}
+                  {chosen.device.power_state} · {chosen.device.firmware}
+                </div>
+              ) : (
+                <div className="faint">—</div>
+              )}
+            </div>
+
+            <div className="flex gap-2">
+              <Link className="btn solid flex-1" href={`/app/desk/${chosen.id}`}>
+                {t('openDesk')}
+              </Link>
+              <Link className="btn" href={`/app/history?junction_id=${chosen.id}`}>
+                {t('history')}
+              </Link>
+            </div>
+          </div>
+        </section>
       )}
+
+      {/* legend */}
+      <div className="overlay legend" style={{ left: 330, bottom: 14 }}>
+        <div className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1">
+          <div className="lbl">{t('legendQueue')}</div>
+          <div className="lbl">{t('legendSignal')}</div>
+          <div className="row">
+            <i className="line" style={{ background: 'var(--free)' }} />
+            {t('legendFree')}
+          </div>
+          <div className="row">
+            <i className="sq" style={{ background: 'var(--free)' }} />
+            {t('interval.green')}
+          </div>
+          <div className="row">
+            <i className="line" style={{ background: 'var(--busy)' }} />
+            {t('legendBusy')}
+          </div>
+          <div className="row">
+            <i className="sq" style={{ background: 'var(--busy)' }} />
+            {t('interval.yellow')}
+          </div>
+          <div className="row">
+            <i className="line" style={{ background: 'var(--jam)' }} />
+            {t('legendJam')}
+          </div>
+          <div className="row">
+            <i className="sq" style={{ background: 'var(--jam)' }} />
+            {t('interval.allRed')}
+          </div>
+          <div className="row">
+            <i className="line" style={{ background: 'var(--off)' }} />
+            {t('legendNoData')}
+          </div>
+          <div className="row">
+            <i className="sq" style={{ border: '2px solid var(--jam)' }} />
+            {t('criticalAlert')}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -26,6 +26,7 @@ import type {
   ApiHistoryQuery,
   ApiHistoryResponse,
   ApiJunction,
+  ApiJunctionLink,
   ApiLoginResponse,
   ApiSnapshot,
   ApiSparkPoint,
@@ -100,6 +101,7 @@ export interface ApiClient {
   getAiDecisions(junctionId: string, limit?: number): Promise<ApiAiDecision[]>;
   explainJunction(junctionId: string): Promise<{ accepted: boolean; reason?: string }>;
   getJunctions(): Promise<ApiJunction[]>;
+  getJunctionLinks(): Promise<ApiJunctionLink[]>;
   getJunction(id: string): Promise<ApiJunction>;
   getSnapshot(id: string): Promise<ApiSnapshot>;
   getEvents(id: string, sinceMs?: number, limit?: number): Promise<ApiEvent[]>;
@@ -292,6 +294,10 @@ export function createApi(opts: ApiClientOptions): ApiClient {
     },
     getJunctions: async () => {
       const res = await call<{ data: ApiJunction[] }>('GET', '/api/junctions');
+      return res.data;
+    },
+    getJunctionLinks: async () => {
+      const res = await call<{ data: ApiJunctionLink[] }>('GET', '/api/junctions/links');
       return res.data;
     },
     getJunction: async (id) => {

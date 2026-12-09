@@ -38,8 +38,8 @@ export function AiPanel({ junctionId, canCommand }: { junctionId: string; canCom
   }
 
   return (
-    <div className="gw-win mt-6">
-      <div className="gw-win-bar">
+    <div className="win mt-6">
+      <div className="win-bar">
         <span>{t('decisions')}</span>
         <button
           type="button"
@@ -51,7 +51,7 @@ export function AiPanel({ junctionId, canCommand }: { junctionId: string; canCom
         </button>
       </div>
 
-      <div className="gw-win-body">
+      <div className="panel-b">
         {error && <p className="text-[12px] text-fault">{error}</p>}
 
         {decisions.length === 0 && !error && (

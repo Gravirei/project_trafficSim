@@ -1,25 +1,89 @@
 /* ========================================================================
  * Console surface
  *
- * The operator console uses the same pixel language as the marketing page —
- * square corners, hard offset shadows, Pixelify Sans for titles and KPI
- * numerals, DM Sans for prose, JetBrains Mono for data — while keeping the
- * dense layout an operator tool needs.
+ * The operator console follows prototypes/console/console.css: Pixel Deck
+ * tokens, pixel font only for page titles and big counts, DM Sans for UI text,
+ * JetBrains Mono for data. Window frames are reserved for the map.
  *
- * Scoped to `.gw-console`. MapLibre's own chrome is excluded so the map
- * keeps the styling its library ships.
+ * Scoped to `.gw-console`. MapLibre's own chrome is excluded so the map keeps
+ * the styling its library ships.
  * ====================================================================== */
 
 .gw-console {
-  --shadow-hard: #0f1650;
+  /* shared, identical in both themes — the map has to read the same */
+  --navy-1: #1d2668;
+  --navy-2: #283a92;
+  --frame: #3c50b6;
+  --frame-2: #5163c9;
+  --mint: #a6f0e6;
+  --mint-2: #6fdccd;
+  --pink: #e88ac6;
+  --pink-2: #c5579f;
+  --lav: #dcd9fa;
+  --amber: #f2d06b;
+  --deep: #0f1650;
+
+  /* congestion + signal colours */
+  --free: #3fcfb6;
+  --busy: #f2c14b;
+  --jam: #e2588f;
+  --off: #8a93c9;
+
+  /* light */
+  --bg: #dfe4fa;
+  --side: #e9ecfc;
+  --surface: #f6f7fe;
+  --surface-2: #eceffc;
+  --ink: #1c2462;
+  --ink-2: #4a538f;
+  --ink-3: #7a82b8;
+  --rule: #bcc4ec;
+  --rule-2: #d4daf5;
+  --shadow: #9aa6e4;
+  --accent-ink: #3c50b6;
+  --good-ink: #17877a;
+  --hot-ink: #c0458f;
+  --warn-ink: #a87a06;
+
+  /* the names the rest of the console already uses */
+  --fg: var(--ink);
+  --muted: var(--ink-2);
+  --faint: var(--ink-3);
+  --hair: var(--rule);
+  --hair2: var(--rule-2);
+  --paper: var(--surface);
+  --panel: var(--surface);
+  --fault: var(--hot-ink);
+  --ok: var(--good-ink);
+  --warn: var(--warn-ink);
+  --glass: var(--surface);
+  --accent: var(--accent-ink);
+  --accent-solid: var(--mint);
+  --accent-on: var(--navy-1);
+  --shadow-hard: var(--shadow);
 
   background: var(--bg);
-  color: var(--fg);
+  color: var(--ink);
   font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
 }
 
-[data-theme='light'] .gw-console {
-  --shadow-hard: #3c50b6;
+[data-theme='dark'] .gw-console {
+  --bg: #0a0f30;
+  --side: #0d1338;
+  --surface: #121a4b;
+  --surface-2: #161f57;
+  --ink: #e7eaff;
+  --ink-2: #a9b2ea;
+  --ink-3: #7480c4;
+  --rule: #253075;
+  --rule-2: #1c255f;
+  --shadow: #050824;
+  --accent-ink: #9aaaff;
+  --good-ink: #6fe3cf;
+  --hot-ink: #f08fca;
+  --warn-ink: #f2d06b;
 }
 
 /* Square corners everywhere. MapLibre ships its own rounded controls and the
@@ -28,26 +92,53 @@
   border-radius: 0;
 }
 
+.gw-console a {
+  color: inherit;
+  text-decoration: none;
+}
+.gw-console button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.gw-console :focus-visible {
+  outline: 2px solid var(--mint-2);
+  outline-offset: 2px;
+}
+
 /* ---------- type ---------- */
 
-/* Page titles and the big KPI numerals are the only pixel text. */
+/* Page titles and the big counts are the only pixel text. */
 .gw-console h1 {
   font-family: var(--font-pixel), ui-monospace, monospace;
   font-weight: 700;
   letter-spacing: 0.01em;
   line-height: 1.05;
 }
-
+.gw-console .px,
 .gw-console .numeral {
   font-family: var(--font-pixel), ui-monospace, monospace;
   font-weight: 700;
   letter-spacing: 0;
   line-height: 1;
 }
-
-/* Data, tables, timers and logs. */
 .gw-console .mono {
   font-family: var(--font-mono), ui-monospace, monospace;
+}
+.gw-console .muted {
+  color: var(--ink-2);
+}
+.gw-console .faint {
+  color: var(--ink-3);
+}
+.gw-console .hot {
+  color: var(--hot-ink);
+}
+.gw-console .good {
+  color: var(--good-ink);
+}
+.gw-console .warn {
+  color: var(--warn-ink);
 }
 
 /* ---------- primitives ----------
@@ -59,28 +150,37 @@
   .gw-console .lbl {
     font-size: 10px;
     font-weight: 700;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: var(--faint);
+    color: var(--ink-3);
   }
 
-  /* status dot — a square, like every other mark in this language */
   .gw-console .dot {
     display: inline-block;
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
+    margin-right: 7px;
+    vertical-align: 1px;
     flex: none;
   }
+  .gw-console .dot.online {
+    background: var(--free);
+  }
+  .gw-console .dot.degraded {
+    background: var(--busy);
+  }
+  .gw-console .dot.offline {
+    background: var(--jam);
+  }
 
-  /* scope selector, connection state */
   .gw-console .pill {
     display: inline-flex;
     align-items: center;
     gap: 7px;
     height: 26px;
     padding: 0 10px;
-    border: 2px solid var(--hair2);
-    color: var(--muted);
+    border: 2px solid var(--rule);
+    color: var(--ink-2);
     font-size: 10.5px;
     font-weight: 700;
     letter-spacing: 0.1em;
@@ -88,10 +188,9 @@
     white-space: nowrap;
   }
 
-  /* queue depth, demand share */
   .gw-console .bar {
     height: 8px;
-    background: var(--hair);
+    background: var(--surface-2);
     overflow: hidden;
   }
   .gw-console .bar > i {
@@ -100,171 +199,484 @@
     background: var(--accent);
   }
 
-  /* floating panel over the map */
   .gw-console .glass {
-    background: var(--paper);
-    border: 2px solid var(--frame);
-    box-shadow: 6px 6px 0 var(--shadow);
+    background: var(--surface);
+    border: 2px solid var(--rule);
+    box-shadow: 5px 5px 0 var(--shadow);
   }
 
-  /* navigation rows — the active mark is a 3px mint bar */
-  .gw-console .nav-item {
+  .gw-console .navitem {
     position: relative;
     display: flex;
     align-items: center;
     gap: 10px;
-    height: 32px;
-    padding: 0 10px;
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
+    padding: 8px 10px;
+    border-left: 3px solid transparent;
+    color: var(--ink-2);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     cursor: pointer;
   }
-  .gw-console .nav-item:hover {
-    color: var(--fg);
-    background: var(--hair);
+  .gw-console .navitem svg {
+    width: 15px;
+    height: 15px;
+    flex: none;
   }
-  .gw-console .nav-item[data-active='true'] {
-    color: var(--fg);
+  .gw-console .navitem:hover {
+    color: var(--ink);
+    background: var(--surface-2);
   }
-  .gw-console .nav-item[data-active='true']::before {
-    content: '';
-    position: absolute;
-    inset-block: 4px;
-    inset-inline-start: -10px;
-    width: 3px;
-    background: var(--accent);
+  .gw-console .navitem[data-active='true'] {
+    color: var(--ink);
+    background: var(--surface);
+    border-left-color: var(--mint-2);
   }
 }
 
 /* ---------- buttons ---------- */
 
-.gw-console .gw-btn {
+.gw-console .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   white-space: nowrap;
-  height: 34px;
-  padding: 0 16px;
-  border: 2px solid var(--accent-solid);
-  background: var(--accent-solid);
-  color: var(--accent-on);
+  height: 32px;
+  padding: 0 12px;
+  border: 2px solid var(--ink-2);
+  background: var(--surface);
+  color: var(--ink);
   font-family: var(--font-display), system-ui, sans-serif;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  box-shadow: 3px 3px 0 var(--shadow-hard);
-  transition:
-    transform 0.12s,
-    box-shadow 0.12s;
-}
-.gw-console .gw-btn:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: 5px 5px 0 var(--shadow-hard);
-}
-.gw-console .gw-btn:active:not(:disabled) {
-  transform: translate(2px, 2px);
-  box-shadow: 0 0 0 var(--shadow-hard);
-}
-.gw-console .gw-btn:disabled {
-  opacity: 0.35;
-}
-
-/* secondary — outlined, same hard shadow */
-.gw-console .gw-btn-ghost {
-  border-color: currentColor;
-  background: transparent;
-  color: var(--fg);
   box-shadow: 3px 3px 0 var(--shadow);
+  transition:
+    transform 0.1s,
+    box-shadow 0.1s;
 }
-.gw-console .gw-btn-ghost:hover:not(:disabled) {
-  box-shadow: 5px 5px 0 var(--shadow);
+.gw-console .btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--shadow);
 }
-.gw-console .gw-btn-ghost:active:not(:disabled) {
+.gw-console .btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
   box-shadow: 0 0 0 var(--shadow);
 }
-
-/* ---------- window frame ----------
- * Reserved for the hero panels: the live junction view and the AI reviewer.
- * Everything else stays a flat hairline list.
- */
-
-.gw-console .gw-win {
-  border: 3px solid var(--frame);
-  background: var(--panel);
-  box-shadow: 8px 8px 0 var(--shadow);
+.gw-console .btn:disabled {
+  opacity: 0.35;
+}
+.gw-console .btn.solid {
+  background: var(--mint);
+  border-color: var(--mint-2);
+  color: var(--navy-1);
+}
+.gw-console .btn.ghost {
+  background: transparent;
+  border-color: var(--rule);
+  box-shadow: none;
 }
 
-.gw-console .gw-win-bar {
+/* ---------- panels ---------- */
+
+.gw-console .panel {
+  background: var(--surface);
+  border: 2px solid var(--rule);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.gw-console .panel-h {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 2px solid var(--rule-2);
+}
+.gw-console .panel-h .t {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.gw-console .panel-h .r {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.gw-console .panel-b {
+  padding: 10px 12px;
+  min-height: 0;
+}
+
+/* hero window frame — only the map */
+.gw-console .win {
+  border: 3px solid var(--frame);
+  box-shadow: 8px 8px 0 var(--shadow);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.gw-console .win-bar {
+  display: flex;
+  align-items: center;
   gap: 12px;
   background: var(--frame);
   color: #fff;
-  padding: 6px 10px;
-  font-size: 10.5px;
+  padding: 7px 12px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
-
-.gw-console .gw-win-bar .gw-dots {
+.gw-console .win-bar .r {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.gw-console .win-bar .sq {
   display: inline-flex;
   gap: 3px;
 }
-.gw-console .gw-win-bar .gw-dots i {
+.gw-console .win-bar .sq i {
   width: 5px;
   height: 5px;
-  display: block;
-  background: #dcd9fa;
+  background: var(--lav);
   opacity: 0.7;
+  display: block;
 }
-.gw-console .gw-win-bar .gw-dots i:last-child {
-  opacity: 1;
+.gw-console .win-bar .sq i:last-child {
   background: #fff;
+  opacity: 1;
+}
+.gw-console .win-bar a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.gw-console .gw-win-body {
-  padding: 12px;
-  background: var(--paper);
-  color: var(--fg);
+/* ---------- KPI strip ---------- */
+
+.gw-console .kpis {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+}
+.gw-console .kpi {
+  background: var(--surface);
+  border: 2px solid var(--rule);
+  padding: 10px 12px;
+  position: relative;
+  min-width: 0;
+}
+.gw-console .kpi .v {
+  font-family: var(--font-pixel), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 32px;
+  line-height: 1.05;
+  margin-top: 4px;
+}
+.gw-console .kpi .v small {
+  font-size: 16px;
+  color: var(--ink-3);
+}
+.gw-console .kpi .s {
+  font-size: 11px;
+  color: var(--ink-2);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gw-console .kpi .s b {
+  font-weight: 700;
+}
+.gw-console .kpi canvas {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 72px;
+  height: 26px;
+}
+.gw-console .kpi.alarm {
+  border-color: var(--jam);
+  box-shadow: inset 4px 0 0 var(--jam);
 }
 
-.gw-console .gw-win-foot {
+/* ---------- map ---------- */
+
+.gw-console .map {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #1a2150;
+}
+/* the full-screen map fills its container rather than sitting in a column */
+.gw-console .fullmap {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+}
+.gw-console .fullmap .map {
+  position: absolute;
+  inset: 0;
+}
+.gw-console .map .ml {
+  position: absolute;
+  inset: 0;
+}
+.gw-console .overlay {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+.gw-console .overlay > * {
+  pointer-events: auto;
+}
+.gw-console .legend {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 2px solid var(--rule);
+  padding: 8px 10px;
+  font-size: 11px;
+  display: grid;
+  gap: 5px;
+  box-shadow: 4px 4px 0 var(--shadow);
+}
+.gw-console .legend .row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 10px 10px;
-  background: var(--paper);
-  border-top: 2px solid var(--frame);
+  gap: 8px;
+  white-space: nowrap;
+  border: 0;
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}
+.gw-console .legend i.line {
+  width: 22px;
+  height: 5px;
+  display: block;
+}
+.gw-console .legend i.sq {
+  width: 10px;
+  height: 10px;
+  display: block;
+}
+
+/* junction marker (HTML marker) */
+.gw-console .jm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+}
+.gw-console .jm .b {
+  width: 18px;
+  height: 18px;
+  background: #0d1338;
+  border: 2px solid #e7eaff;
+  display: grid;
+  place-items: center;
+  box-shadow: 2px 2px 0 rgba(5, 8, 36, 0.6);
+}
+.gw-console .jm .b i {
+  width: 8px;
+  height: 8px;
+  display: block;
+  background: var(--jam);
+}
+.gw-console .jm .b i.G {
+  background: var(--free);
+}
+.gw-console .jm .b i.Y {
+  background: var(--busy);
+}
+.gw-console .jm .b i.OFF {
+  background: var(--off);
+}
+.gw-console .jm .c {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 10px;
+  line-height: 1;
+  color: #fff;
+  background: #0d1338;
+  padding: 2px 3px;
+}
+.gw-console .jm.alert .b {
+  border-color: var(--jam);
+  animation: gw-ring 1.2s steps(2, end) infinite;
+}
+@keyframes gw-ring {
+  50% {
+    border-color: #fff;
+  }
+}
+.gw-console .jm.sel .b {
+  outline: 3px solid var(--mint);
+  outline-offset: 2px;
+}
+.gw-console .jm.dim {
+  opacity: 0.35;
+}
+.gw-console .maplibregl-ctrl-group {
+  border-radius: 0 !important;
+  box-shadow: 3px 3px 0 var(--shadow) !important;
+}
+.gw-console .maplibregl-ctrl-group button {
+  border-radius: 0 !important;
+}
+
+/* ---------- lists / rows ---------- */
+
+.gw-console .rows {
+  display: grid;
+}
+.gw-console .r-item {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--rule-2);
+}
+.gw-console .r-item:last-child {
+  border-bottom: 0;
+}
+.gw-console .code {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--rule);
+  text-align: center;
+}
+.gw-console .sev {
+  width: 9px;
+  height: 9px;
+  display: inline-block;
+  flex: none;
+}
+.gw-console .sev.critical {
+  background: var(--jam);
+}
+.gw-console .sev.warning {
+  background: var(--busy);
+}
+.gw-console .sev.info {
+  background: var(--frame-2);
+}
+.gw-console .clickable {
+  cursor: pointer;
+}
+.gw-console .clickable:hover {
+  background: var(--surface-2);
+}
+.gw-console .qbar {
+  display: flex;
+  gap: 2px;
+}
+.gw-console .qbar i {
+  width: 7px;
+  height: 12px;
+  display: block;
+  background: var(--rule-2);
+}
+.gw-console .qbar i.f {
+  background: var(--free);
+}
+.gw-console .qbar.busy i.f {
+  background: var(--busy);
+}
+.gw-console .qbar.jam i.f {
+  background: var(--jam);
+}
+.gw-console .chip {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1.5px solid var(--rule);
+  padding: 1px 5px;
+}
+.gw-console .chip.adaptive,
+.gw-console .chip.actuated {
+  border-color: var(--mint-2);
+  color: var(--good-ink);
+}
+.gw-console .chip.ai {
+  border-color: var(--pink-2);
+  color: var(--hot-ink);
+}
+.gw-console .chip.fixed {
+  color: var(--ink-2);
+}
+.gw-console .chip.manual {
+  border-color: var(--busy);
+  color: var(--warn-ink);
+}
+
+.gw-console table.dense {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.gw-console table.dense th {
+  text-align: left;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  padding: 7px 10px;
+  border-bottom: 2px solid var(--rule-2);
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.gw-console table.dense td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--rule-2);
+  white-space: nowrap;
+}
+.gw-console table.dense tr:hover td {
+  background: var(--surface-2);
 }
 
 /* ---------- inputs ---------- */
 
 .gw-console input:not([type='checkbox']):not([type='range']),
 .gw-console select {
-  border-bottom: 2px solid var(--hair2);
+  border-bottom: 2px solid var(--rule);
   transition: border-color 0.12s;
 }
 .gw-console input:not([type='checkbox']):not([type='range']):focus,
 .gw-console select:focus {
-  border-bottom-color: var(--accent);
-}
-
-.gw-console :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
+  border-bottom-color: var(--mint-2);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gw-console .gw-btn,
-  .gw-console .gw-btn-ghost {
+  .gw-console .btn,
+  .gw-console .jm.alert .b {
     transition: none;
+    animation: none;
+  }
+}
+
+@media (max-width: 1280px) {
+  .gw-console .kpis {
+    grid-template-columns: repeat(3, 1fr);
   }
 }

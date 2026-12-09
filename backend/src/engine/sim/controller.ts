@@ -14,7 +14,7 @@ export function planDur(S: SimState, pIdx: number = S.ctl.phase): number {
 }
 
 /** The controller adapts in both adaptive modes; `ai` only changes its inputs. */
-function isAdaptive(S: SimState): boolean {
+export function isAdaptive(S: SimState): boolean {
   return S.ctl.mode === 'actuated' || S.ctl.mode === 'ai';
 }
 

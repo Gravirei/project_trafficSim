@@ -177,7 +177,7 @@ export function ExperimentView() {
           type="button"
           disabled={busy || !junctionId || name.length < 3 || modes.length < 2}
           onClick={run}
-          className="gw-btn mt-6"
+          className="btn solid mt-6"
         >
           {busy ? t('running') : t('run')}
         </button>

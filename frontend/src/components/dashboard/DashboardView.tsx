@@ -1,141 +1,521 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { useSession } from '@/components/auth/SessionProvider';
-import type { ApiAlert, ApiDevice } from '@/lib/api/types';
+import { NetworkMapCanvas } from '@/components/map/NetworkMapCanvas';
+import { useNetworkData } from '@/components/map/useNetworkData';
+import { Sparkline } from './Sparkline';
+import {
+  ago,
+  isOffline,
+  levelOf,
+  queueColour,
+  totalQueue,
+  type LiveJunction,
+} from '@/lib/network/map';
 
-function commsColour(state: ApiDevice['comms_state']): string {
-  if (state === 'offline') return 'var(--fault)';
-  if (state === 'degraded') return 'var(--warn)';
-  return 'var(--ok)';
+const HISTORY_SAMPLE_MS = 30_000;
+const HISTORY_POINTS = 60;
+const INTERVAL_LABEL: Record<string, string> = { G: 'green', Y: 'yellow', R: 'allRed' };
+const MODE_ORDER = ['actuated', 'ai', 'fixed', 'manual'] as const;
+const MODE_COLOUR: Record<string, string> = {
+  actuated: 'var(--free)',
+  ai: 'var(--pink)',
+  fixed: 'var(--off)',
+  manual: 'var(--busy)',
+};
+
+/** Square queue meter, one block per two cars. */
+function QueueBar({ queue, blocks = 10 }: { queue: number; blocks?: number }) {
+  const filled = Math.min(blocks, Math.ceil(queue / 2));
+  return (
+    <span className={`qbar ${levelOf(queue)}`}>
+      {Array.from({ length: blocks }, (_, k) => (
+        <i key={k} className={k < filled ? 'f' : undefined} />
+      ))}
+    </span>
+  );
 }
 
 export function DashboardView() {
-  const t = useTranslations('alerts');
-  const { api } = useSession();
-  const [fleet, setFleet] = useState<ApiDevice[]>([]);
-  const [alerts, setAlerts] = useState<ApiAlert[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const t = useTranslations('dashboard');
+  const { junctions, links, alerts, loading } = useNetworkData();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [queueHistory, setQueueHistory] = useState<number[]>([]);
+  const [waitHistory, setWaitHistory] = useState<number[]>([]);
+  const mapSection = useRef<HTMLElement | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [devices, open] = await Promise.all([api.getFleet(), api.getAlerts('open')]);
-      setFleet(devices);
-      setAlerts(open);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : null);
-    }
-  }, [api]);
+  const live = useMemo(() => junctions.filter((j) => !isOffline(j)), [junctions]);
+  const queued = useMemo(() => live.reduce((sum, j) => sum + totalQueue(j), 0), [live]);
+  const onGreen = useMemo(() => live.filter((j) => j.interval === 'G').length, [live]);
+  const critical = useMemo(() => alerts.filter((a) => a.severity === 'critical').length, [alerts]);
+  const offline = junctions.length - live.length;
+  const degraded = useMemo(
+    () => junctions.filter((j) => j.device?.comms_state === 'degraded').length,
+    [junctions]
+  );
+  const adaptive = useMemo(
+    () => junctions.filter((j) => j.mode === 'actuated' || j.mode === 'ai').length,
+    [junctions]
+  );
+
+  // The served-weighted mean: a junction that has served nobody must not drag
+  // the average down.
+  const avgWait = useMemo(() => {
+    const served = live.reduce((sum, j) => sum + j.served, 0);
+    if (served === 0) return 0;
+    return live.reduce((sum, j) => sum + j.waitAvg * j.served, 0) / served;
+  }, [live]);
 
   useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 10_000);
+    if (live.length === 0) return;
+    const sample = () => {
+      setQueueHistory((prev) => [...prev.slice(-(HISTORY_POINTS - 1)), queued]);
+      setWaitHistory((prev) => [...prev.slice(-(HISTORY_POINTS - 1)), avgWait]);
+    };
+    const timer = setInterval(sample, HISTORY_SAMPLE_MS);
     return () => clearInterval(timer);
-  }, [load]);
+  }, [queued, avgWait, live.length]);
 
-  const critical = alerts.filter((a) => a.severity === 'critical').length;
-  const healthy = fleet.filter(
-    (d) => d.comms_state === 'online' && d.power_state === 'mains' && d.detector_faults === 0
-  ).length;
+  const congested = useMemo(
+    () =>
+      live
+        .flatMap((j) => j.queues.map((q, leg) => ({ junction: j, leg, q })))
+        .sort((a, b) => b.q - a.q)
+        .slice(0, 8),
+    [live]
+  );
+
+  const modeCounts = useMemo(
+    () =>
+      MODE_ORDER.map((mode) => [mode, junctions.filter((j) => j.mode === mode).length] as const),
+    [junctions]
+  );
+
+  const deviceIssues = useMemo(
+    () =>
+      junctions.filter(
+        (j) => j.device && (j.device.comms_state !== 'online' || j.device.power_state !== 'mains')
+      ),
+    [junctions]
+  );
+
+  const tableRows = useMemo(
+    () =>
+      [...junctions].sort((a, b) => {
+        const key = (j: LiveJunction) => (isOffline(j) ? Infinity : totalQueue(j));
+        return key(b) - key(a);
+      }),
+    [junctions]
+  );
+
+  const chosen = useMemo(
+    () => junctions.find((j) => j.id === selected) ?? null,
+    [junctions, selected]
+  );
+
+  const select = useCallback((id: string | null) => {
+    setSelected(id);
+    if (id) {
+      mapSection.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, []);
+
+  const legend = [
+    { colour: 'var(--free)', label: t('legendFree') },
+    { colour: 'var(--busy)', label: t('legendBusy') },
+    { colour: 'var(--jam)', label: t('legendJam') },
+    { colour: 'var(--off)', label: t('legendOff') },
+  ];
 
   return (
-    <div className="h-full overflow-y-auto px-8 py-10">
-      {error && (
-        <p role="alert" className="mb-6 text-[13px] text-fault">
-          {error}
-        </p>
-      )}
+    <div className="h-full overflow-y-auto px-5 pt-5 pb-10">
+      {/* 1 — network map */}
+      <section
+        className="win"
+        style={{ height: 'min(62vh, 640px)', minHeight: 420 }}
+        ref={mapSection}
+      >
+        <div className="win-bar">
+          <span>
+            {t('mapTitle')} / {t('live')}
+          </span>
+          <span className="opacity-80">· {t('junctionCount', { count: junctions.length })}</span>
+          <span className="r">
+            <Link href="/app/map">{t('openFullMap')}</Link>
+            <span className="sq">
+              <i />
+              <i />
+              <i />
+            </span>
+          </span>
+        </div>
+        <div className="map">
+          {loading ? (
+            <p className="absolute inset-0 grid place-items-center text-[13px] text-faint">
+              {t('loading')}
+            </p>
+          ) : (
+            <NetworkMapCanvas
+              junctions={junctions}
+              links={links}
+              embedded
+              selected={selected}
+              onSelect={setSelected}
+              padding={60}
+            />
+          )}
 
-      <div className="grid gap-8 md:grid-cols-3">
-        <div>
-          <div className="numeral text-[40px]">{alerts.length}</div>
-          <div className="lbl mt-1">{t('openAlerts')}</div>
-          {critical > 0 && (
-            <div className="mt-1 text-[12px] text-fault">
-              {critical} {t('critical')}
+          <div className="overlay" style={{ top: 12, left: 12, display: 'flex', gap: 10 }}>
+            <div className="border-2 border-rule bg-surface px-2.5 py-1.5 shadow-[4px_4px_0_var(--shadow)]">
+              <div className="lbl">{t('queued')}</div>
+              <div className="px text-[22px] leading-none">{queued}</div>
+            </div>
+            <div className="border-2 border-rule bg-surface px-2.5 py-1.5 shadow-[4px_4px_0_var(--shadow)]">
+              <div className="lbl">{t('onGreen')}</div>
+              <div className="px text-[22px] leading-none">{onGreen}</div>
+            </div>
+            <div className="border-2 border-rule bg-surface px-2.5 py-1.5 shadow-[4px_4px_0_var(--shadow)]">
+              <div className="lbl">{t('critical')}</div>
+              <div className="px hot text-[22px] leading-none">{critical}</div>
+            </div>
+          </div>
+
+          <div className="overlay legend" style={{ left: 12, bottom: 12 }}>
+            <div className="lbl">{t('legendQueue')}</div>
+            {legend.map((row) => (
+              <div className="row" key={row.label}>
+                <i className="line" style={{ background: row.colour }} />
+                {row.label}
+              </div>
+            ))}
+          </div>
+
+          {chosen && (
+            <div
+              className="overlay w-[270px] border-2 border-frame bg-surface shadow-[5px_5px_0_var(--shadow)]"
+              style={{ top: 12, right: 56 }}
+              role="dialog"
+              aria-label={t('junctionDetail')}
+            >
+              <div className="flex items-center gap-2 bg-frame px-2.5 py-1.5 text-[11px] font-bold tracking-[0.08em] text-white">
+                <span className="mono">{chosen.code}</span>
+                <span className="truncate">{chosen.name}</span>
+                <button
+                  type="button"
+                  aria-label={t('close')}
+                  onClick={() => setSelected(null)}
+                  className="ml-auto text-[14px] leading-none"
+                >
+                  ×
+                </button>
+              </div>
+              <div className="grid gap-2 p-2.5">
+                <div className="flex items-center gap-1.5">
+                  <span className={`chip ${chosen.mode}`}>{chosen.mode}</span>
+                  <span className="faint">
+                    {chosen.shape} · {t('approaches', { count: chosen.legs })}
+                  </span>
+                </div>
+                {isOffline(chosen) ? (
+                  <div className="hot">{t('popOffline')}</div>
+                ) : (
+                  chosen.queues.map((q, leg) => (
+                    <div
+                      key={leg}
+                      className="grid items-center gap-2"
+                      style={{ gridTemplateColumns: '44px 1fr 24px' }}
+                    >
+                      <span className="mono faint">{chosen.legNames[leg] ?? `L${leg + 1}`}</span>
+                      <QueueBar queue={q} />
+                      <span className="mono text-right">{q}</span>
+                    </div>
+                  ))
+                )}
+                {chosen.alerts.length > 0 && (
+                  <div className="hot text-[12px]">
+                    {t('openAlertCount', { count: chosen.alerts.length })}
+                  </div>
+                )}
+                <Link className="btn solid" href={`/app/desk/${chosen.id}`}>
+                  {t('openDesk')}
+                </Link>
+              </div>
             </div>
           )}
         </div>
-        <div>
-          <div className="numeral text-[40px]">
-            {healthy}
-            <span className="text-[20px] text-muted">/{fleet.length}</span>
-          </div>
-          <div className="lbl mt-1">{t('devices')}</div>
-        </div>
-        <div>
-          <div className="numeral text-[40px]">{fleet.length}</div>
-          <div className="lbl mt-1">{t('fleet')}</div>
-        </div>
-      </div>
+      </section>
 
-      <section className="mt-12">
-        <div className="lbl mb-3">{t('fleet')}</div>
-        <div className="border-t border-hair">
-          <div className="grid grid-cols-12 gap-4 border-b border-hair py-2">
-            <span className="lbl col-span-4">{t('comms')}</span>
-            <span className="lbl col-span-3">{t('power')}</span>
-            <span className="lbl col-span-3">{t('detectors')}</span>
-            <span className="lbl col-span-2">{t('firmware')}</span>
+      {/* 2 — KPI strip */}
+      <section className="kpis mt-5" aria-label={t('summary')}>
+        <div className="kpi">
+          <div className="lbl">{t('kpiOnline')}</div>
+          <div className="v">
+            {junctions.length - offline}
+            <small>/{junctions.length}</small>
           </div>
-          {fleet.map((device) => (
-            <div
-              key={device.junction_id}
-              className="grid grid-cols-12 gap-4 border-b border-hair py-3"
-            >
-              <div className="col-span-4 flex items-center gap-2.5">
-                <span className="dot" style={{ background: commsColour(device.comms_state) }} />
-                <span className="mono text-[12px]">{device.cabinet_id}</span>
-              </div>
-              <div className="col-span-3 text-[13px] text-muted">{t(device.power_state)}</div>
-              <div className="col-span-3 text-[13px] text-muted">
-                {device.detector_faults > 0 ? (
-                  <span className="text-fault">
-                    {device.detector_faults}/{device.detector_total}
-                  </span>
-                ) : (
-                  t('ok')
-                )}
-              </div>
-              <div className="mono col-span-2 text-[12px] text-faint">{device.firmware}</div>
-            </div>
-          ))}
+          <div className="s">
+            <b className="hot">{t('offlineCount', { count: offline })}</b> ·{' '}
+            <b className="warn">{t('degradedCount', { count: degraded })}</b>
+          </div>
+        </div>
+        <div className="kpi">
+          <div className="lbl">{t('kpiQueued')}</div>
+          <div className="v">{queued.toLocaleString('en-US')}</div>
+          <div className="s">{t('kpiLast30')}</div>
+          <Sparkline data={queueHistory} color="#3fcfb6" />
+        </div>
+        <div className="kpi">
+          <div className="lbl">{t('kpiAvgWait')}</div>
+          <div className="v">
+            {avgWait.toFixed(1)}
+            <small>s</small>
+          </div>
+          <div className="s">{t('kpiAvgWaitSub')}</div>
+          <Sparkline data={waitHistory} color="#f2c14b" />
+        </div>
+        <div className="kpi">
+          <div className="lbl">{t('kpiOnGreen')}</div>
+          <div className="v">
+            {onGreen}
+            <small>/{live.length}</small>
+          </div>
+          <div className="s">{t('kpiOnGreenSub')}</div>
+        </div>
+        <div className="kpi alarm">
+          <div className="lbl">{t('kpiAlerts')}</div>
+          <div className="v">{alerts.length}</div>
+          <div className="s">
+            <b className="hot">{t('criticalCount', { count: critical })}</b> ·{' '}
+            {t('warningCount', { count: alerts.length - critical })}
+          </div>
+        </div>
+        <div className="kpi">
+          <div className="lbl">{t('kpiAdaptive')}</div>
+          <div className="v">
+            {adaptive}
+            <small>/{junctions.length}</small>
+          </div>
+          <div className="s">{t('kpiAdaptiveSub')}</div>
         </div>
       </section>
 
-      <section className="mt-12">
-        <div className="mb-3 flex items-center justify-between">
-          <span className="lbl">{t('openAlerts')}</span>
-          <Link href="/app/alerts" className="text-[12.5px] text-muted hover:text-fg">
-            {t('all')}
-          </Link>
-        </div>
-        <div className="border-t border-hair">
-          {alerts.length === 0 && <p className="py-8 text-[13px] text-faint">{t('healthy')}</p>}
-          {alerts.slice(0, 8).map((alert) => (
-            <div key={alert.id} className="flex items-start gap-3 border-b border-hair py-3">
-              <span
-                className="dot mt-1.5"
-                style={{
-                  background:
-                    alert.severity === 'critical'
-                      ? 'var(--fault)'
-                      : alert.severity === 'warning'
-                        ? 'var(--warn)'
-                        : 'var(--accent)',
-                }}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="text-[13.5px]">{alert.title}</div>
-                {alert.detail && (
-                  <p className="mt-1 truncate text-[12.5px] text-muted">{alert.detail}</p>
-                )}
+      {/* 3 — three panels */}
+      <div className="mt-3 grid gap-3 lg:grid-cols-[1.1fr_1.2fr_0.9fr]">
+        <section className="panel" aria-label={t('panelCongested')}>
+          <div className="panel-h">
+            <span className="t">{t('panelCongested')}</span>
+            <span className="r">{t('live')}</span>
+          </div>
+          <div className="panel-b rows">
+            {congested.length === 0 && <p className="faint text-[12px]">{t('noData')}</p>}
+            {congested.map(({ junction, leg, q }) => (
+              <div
+                key={`${junction.id}-${leg}`}
+                className="r-item clickable"
+                onClick={() => select(junction.id)}
+              >
+                <span className="code">{junction.code}</span>
+                <div className="min-w-0">
+                  <div className="truncate">
+                    {junction.name}{' '}
+                    <span className="faint">
+                      · {t('approach', { name: junction.legNames[leg] ?? `L${leg + 1}` })}
+                    </span>
+                  </div>
+                  <QueueBar queue={q} blocks={14} />
+                </div>
+                <span className="px text-[20px]" style={{ color: queueColour(q) }}>
+                  {q}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="panel" aria-label={t('panelAlerts')}>
+          <div className="panel-h">
+            <span className="t">{t('panelAlerts')}</span>
+            <span className="r">
+              <span>{t('openCount', { count: alerts.length })}</span>
+              <Link className="btn ghost h-6" href="/app/alerts">
+                {t('all')}
+              </Link>
+            </span>
+          </div>
+          <div className="panel-b rows">
+            {alerts.length === 0 && <p className="faint text-[12px]">{t('noAlerts')}</p>}
+            {alerts.slice(0, 9).map((alert) => (
+              <div
+                key={alert.id}
+                className="r-item clickable"
+                onClick={() => select(alert.junction_id)}
+              >
+                <span className="code">
+                  {junctions.find((j) => j.id === alert.junction_id)?.code ?? '—'}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className={`sev ${alert.severity}`} title={alert.severity} />
+                    <span className="truncate">{alert.title}</span>
+                  </div>
+                  <div className="faint truncate text-[11.5px]">{alert.detail ?? ''}</div>
+                </div>
+                <span className="faint mono">{ago(alert.opened_at)}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="panel" aria-label={t('panelModes')}>
+          <div className="panel-h">
+            <span className="t">{t('panelModes')}</span>
+          </div>
+          <div className="panel-b">
+            <div className="grid gap-2">
+              {modeCounts.map(([mode, count]) => (
+                <div
+                  key={mode}
+                  className="grid items-center gap-2 text-[11.5px]"
+                  style={{ gridTemplateColumns: '70px 1fr 26px' }}
+                >
+                  <span className={`chip ${mode} text-center`}>{mode}</span>
+                  <span className="h-2.5 border border-rule-2 bg-surface-2">
+                    <i
+                      className="block h-full"
+                      style={{
+                        width: `${junctions.length ? (count / junctions.length) * 100 : 0}%`,
+                        background: MODE_COLOUR[mode],
+                      }}
+                    />
+                  </span>
+                  <span className="mono text-right">{count}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="panel-h border-t-2 border-rule-2">
+            <span className="t">{t('panelDevices')}</span>
+          </div>
+          <div className="panel-b">
+            <div className="mb-2.5 grid grid-cols-3 gap-2">
+              <div className="border-2 border-rule-2 px-2 py-1.5">
+                <div className="lbl">{t('devOnline')}</div>
+                <div className="px good text-[24px] leading-tight">
+                  {junctions.filter((j) => j.device?.comms_state === 'online').length}
+                </div>
+              </div>
+              <div className="border-2 border-rule-2 px-2 py-1.5">
+                <div className="lbl">{t('devIssues')}</div>
+                <div className="px hot text-[24px] leading-tight">{offline + degraded}</div>
+              </div>
+              <div className="border-2 border-rule-2 px-2 py-1.5">
+                <div className="lbl">{t('devBattery')}</div>
+                <div className="px warn text-[24px] leading-tight">
+                  {junctions.filter((j) => j.device?.power_state === 'battery').length}
+                </div>
               </div>
             </div>
-          ))}
+            <div className="rows">
+              {deviceIssues.map((j) => (
+                <div key={j.id} className="r-item clickable" onClick={() => select(j.id)}>
+                  <span className="code">{j.code}</span>
+                  <span className="truncate">
+                    <span className={`dot ${j.device!.comms_state}`} />
+                    {j.device!.cabinet_id} · {j.device!.comms_state}
+                    {j.device!.power_state === 'battery' ? ` · ${t('battery')}` : ''}
+                  </span>
+                  <span className="faint mono">{j.device!.firmware}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* 4 — junctions table */}
+      <section className="panel mt-5" aria-label={t('tableTitle')}>
+        <div className="panel-h">
+          <span className="t">{t('tableTitle')}</span>
+          <span className="r">{t('tableSorted', { count: junctions.length })}</span>
+        </div>
+        <div className="max-h-[360px] overflow-auto">
+          <table className="dense">
+            <thead>
+              <tr>
+                <th>{t('colJunction')}</th>
+                <th>{t('colRoad')}</th>
+                <th>{t('colMode')}</th>
+                <th>{t('colSignal')}</th>
+                <th>{t('colQueue')}</th>
+                <th>{t('colTotal')}</th>
+                <th>{t('colCabinet')}</th>
+                <th>{t('colComms')}</th>
+                <th>{t('colPower')}</th>
+                <th>{t('colFirmware')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tableRows.map((j) => {
+                const off = isOffline(j);
+                return (
+                  <tr key={j.id} className="clickable" onClick={() => select(j.id)}>
+                    <td>
+                      <span className="code">{j.code}</span>
+                    </td>
+                    <td>{j.name}</td>
+                    <td>
+                      <span className={`chip ${j.mode}`}>{j.mode}</span>
+                    </td>
+                    <td>
+                      {off ? (
+                        <span className="faint">—</span>
+                      ) : (
+                        <>
+                          <span
+                            className="dot"
+                            style={{
+                              background:
+                                j.interval === 'G'
+                                  ? 'var(--free)'
+                                  : j.interval === 'Y'
+                                    ? 'var(--busy)'
+                                    : 'var(--jam)',
+                            }}
+                          />
+                          P{j.phase + 1} {t(INTERVAL_LABEL[j.interval] ?? 'allRed')}
+                        </>
+                      )}
+                    </td>
+                    <td>
+                      {off ? (
+                        <span className="faint">{t('noData')}</span>
+                      ) : (
+                        j.queues.map((q, leg) => (
+                          <span
+                            key={leg}
+                            className="mono inline-block w-[26px]"
+                            style={{ color: queueColour(q) }}
+                          >
+                            {q}
+                          </span>
+                        ))
+                      )}
+                    </td>
+                    <td className="mono">{off ? '—' : totalQueue(j)}</td>
+                    <td className="mono">{j.device?.cabinet_id ?? '—'}</td>
+                    <td>
+                      <span className={`dot ${j.device?.comms_state ?? ''}`} />
+                      {j.device?.comms_state ?? '—'}
+                    </td>
+                    <td>{j.device?.power_state ?? '—'}</td>
+                    <td className="mono faint">{j.device?.firmware ?? ''}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </section>
     </div>

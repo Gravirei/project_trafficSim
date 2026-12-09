@@ -30,6 +30,14 @@ router.get(
 );
 
 router.get(
+  '/links',
+  asyncHandler(async (_req: Request, res: Response) => {
+    const links = await JunctionModel.getLinks();
+    res.json({ data: links });
+  })
+);
+
+router.get(
   '/:id',
   validate({ params: idParamSchema }),
   asyncHandler(async (req: Request, res: Response) => {

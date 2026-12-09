@@ -57,6 +57,29 @@ const ADMINISTRATION: NavEntry[] = [
 
 const COLLAPSE_KEY = 'greenwave-sidebar-collapsed';
 
+/** The network runs on Bangladesh time. Labelled UTC+6 rather than BST, which
+ *  also means British Summer Time. */
+const NETWORK_TIME_ZONE = 'Asia/Dhaka';
+
+function NetworkClock() {
+  const [now, setNow] = useState<string>('');
+
+  useEffect(() => {
+    const format = () =>
+      new Date().toLocaleTimeString('en-GB', { timeZone: NETWORK_TIME_ZONE, hour12: false });
+    setNow(format());
+    const timer = setInterval(() => setNow(format()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Rendered empty on the server so the markup does not depend on the clock.
+  return (
+    <span className="mono text-[11px] text-faint" title={`UTC+6 · ${NETWORK_TIME_ZONE}`}>
+      {now ? `${now} UTC+6` : ' '}
+    </span>
+  );
+}
+
 export function ConsoleShell({ role, children }: { role: ConsoleRole; children: ReactNode }) {
   const t = useTranslations('nav');
   const tAuth = useTranslations('auth');
@@ -105,7 +128,7 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
       href={entry.href}
       data-active={pathname === entry.href}
       title={collapsed ? t(entry.labelKey) : undefined}
-      className="nav-item"
+      className="navitem"
     >
       {entry.icon}
       {!collapsed && <span>{t(entry.labelKey)}</span>}
@@ -148,7 +171,7 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
         </nav>
 
         <div className="flex items-center gap-2.5 border-t border-hair px-4 py-3">
-          <span className="grid h-5.5 w-5.5 shrink-0 place-items-center rounded-full border border-accent text-[9.5px] font-semibold text-accent">
+          <span className="grid h-5.5 w-5.5 shrink-0 place-items-center border border-accent text-[9.5px] font-semibold text-accent">
             {role === 'admin' ? 'AD' : 'MT'}
           </span>
           {!collapsed && (
@@ -156,6 +179,7 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
               <div className="truncate text-[12.5px]">
                 {role === 'admin' ? tAuth('roleAdmin') : tAuth('roleMaintainer')}
               </div>
+              <NetworkClock />
             </div>
           )}
           {!collapsed && (

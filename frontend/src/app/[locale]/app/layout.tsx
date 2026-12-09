@@ -10,6 +10,7 @@ import '../../console.css';
 const CONSOLE_NAMESPACES = [
   'nav',
   'auth',
+  'dashboard',
   'admin',
   'desk',
   'map',

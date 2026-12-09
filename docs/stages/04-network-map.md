@@ -2,6 +2,17 @@
 
 Status: **complete**
 
+> **2026-12-09 — the network moved from Tokyo to Rajshahi, Bangladesh.** The
+> deployment city changed, so `seedJunctions.ts` now reads a Rajshahi bounding
+> box, resolves names from each way's `name:en` tag before its local `name`,
+> and replaces the previous city's `osm…` junctions in the same transaction
+> (the cascades take their devices, alerts and metrics with them). The OSM API
+> fallback had to be tiled, because a whole city exceeds its 50 000-node limit.
+> The seed also derives `junction_link` rows from the same OpenStreetMap data,
+> so the map colours real streets between junctions instead of straight stubs
+> drawn at each junction's leg angles. The evidence table below is historical
+> and describes the Tokyo network as it was built.
+
 ## Scope
 
 Replace the five synthetic junctions with real Tokyo intersections, and build

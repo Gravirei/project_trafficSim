@@ -178,7 +178,7 @@ function row(overrides: Partial<DbJunctionDef>): DbJunctionDef {
     leg_angles: [90, 180, 270, 0],
     leg_names: ['S', 'W', 'N', 'E'],
     leg_full: ['SOUTH', 'WEST', 'NORTH', 'EAST'],
-    map_pos: { lat: 35.674, lng: 139.762 },
+    map_pos: { lat: 24.3683, lng: 88.5811 },
     geometry: { hw: 68, rL: 100, rR: 38, boxR: 70, off0: 17, off1: 51, stopD: 96, clearR: 104 },
     phases: CROSS_PHASES as DbJunctionDef['phases'],
     move_w: { L: 0.18, T: 0.6, R: 0.22, '*': 0 },

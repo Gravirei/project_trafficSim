@@ -10,6 +10,7 @@ import { toSimDef } from './sim/defs';
 import { createSimState } from './sim/state';
 import { step } from './sim/step';
 import { encodeSnapshot, type WireSnapshot } from './sim/serialize';
+import { adaptiveGreen, isAdaptive, planDur } from './sim/controller';
 import { SimulatedController } from './simulatedController';
 import type { ControllerAdapter } from './controllerAdapter';
 import { DEFAULT_DURATIONS } from './sim/constants';
@@ -340,16 +341,26 @@ export class SimServer {
    */
   networkStatus(): {
     id: string;
+    mode: string;
     phase: number;
     interval: string;
+    t: number;
+    plan: number;
+    resting: boolean;
     queues: number[];
     served: number;
     waitAvg: number;
   }[] {
     return [...this.states.entries()].map(([id, S]) => ({
       id,
+      mode: S.ctl.mode,
       phase: S.ctl.phase,
       interval: S.ctl.interval,
+      // Seconds into the current interval, and the limit it is running to, so
+      // the map can show a countdown without inventing either number.
+      t: Math.round(S.ctl.t * 10) / 10,
+      plan: Math.round((isAdaptive(S) ? adaptiveGreen(S, S.ctl.phase) : planDur(S)) * 10) / 10,
+      resting: S.ctl.resting,
       queues: S.J.legs.map(
         (_, leg) => S.vehs.filter((v) => v.path.legA === leg && v.s < v.path.stopS).length
       ),

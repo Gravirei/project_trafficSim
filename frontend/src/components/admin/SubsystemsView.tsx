@@ -116,7 +116,7 @@ export function SubsystemsView() {
             />
           </div>
           <div className="md:col-span-3">
-            <button type="submit" disabled={busy} className="gw-btn">
+            <button type="submit" disabled={busy} className="btn solid">
               {t('create')}
             </button>
           </div>

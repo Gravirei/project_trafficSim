@@ -4,11 +4,10 @@
  */
 declare module 'swagger-ui-express' {
   import type { RequestHandler, Request, Response, NextFunction } from 'express';
-  const serve: RequestHandler[];
-  function setup(
+  type Setup = (
     spec: unknown,
-    options?: { customSiteTitle?: string; [k: string]: unknown },
-  ): (req: Request, res: Response, next: NextFunction) => void;
-  const swaggerUi: { serve: RequestHandler[]; setup: typeof setup };
+    options?: { customSiteTitle?: string; [k: string]: unknown }
+  ) => (req: Request, res: Response, next: NextFunction) => void;
+  const swaggerUi: { serve: RequestHandler[]; setup: Setup };
   export default swaggerUi;
 }

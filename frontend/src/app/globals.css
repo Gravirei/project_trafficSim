@@ -70,7 +70,12 @@
   --warn: #a87a06;
 }
 
-/* ---------- expose to Tailwind ---------- */
+/* ---------- expose to Tailwind ----------
+ * The console's Pixel Deck tokens live on `.gw-console`, so these utilities
+ * emit `var(--surface)` and resolve at the element rather than at `:root`.
+ * Without them `bg-surface` and `border-rule` generate nothing and the map
+ * overlays render transparent.
+ */
 @theme inline {
   --color-bg: var(--bg);
   --color-side: var(--side);
@@ -87,6 +92,19 @@
   --color-fault: var(--fault);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
+
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-rule: var(--rule);
+  --color-rule-2: var(--rule-2);
+  --color-frame: var(--frame);
+  --color-frame-2: var(--frame-2);
+  --color-mint: var(--mint);
+  --color-mint-2: var(--mint-2);
+  --color-navy-1: var(--navy-1);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
 
   --font-sans: system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;

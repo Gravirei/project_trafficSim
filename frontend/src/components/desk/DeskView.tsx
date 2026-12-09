@@ -124,7 +124,7 @@ export function DeskView({ junctionId }: { junctionId: string }) {
               type="button"
               disabled={!canCommand}
               onClick={() => feed.command({ kind: 'advancePhase' })}
-              className="gw-btn shrink-0"
+              className="btn solid shrink-0"
             >
               {t('advance')}
             </button>
@@ -220,18 +220,18 @@ export function DeskView({ junctionId }: { junctionId: string }) {
 
       {/* canvas */}
       <div className="grid place-items-center overflow-hidden p-6">
-        <div className="gw-win">
-          <div className="gw-win-bar">
+        <div className="win">
+          <div className="win-bar">
             <span>
               {feed.def.code} · {feed.def.name}
             </span>
-            <span className="gw-dots">
+            <span className="sq">
               <i />
               <i />
               <i />
             </span>
           </div>
-          <div className="gw-win-body">
+          <div className="panel-b">
             <canvas
               ref={canvasRef}
               style={{ width: 'min(100%, calc(100vh - 9rem))', aspectRatio: '1 / 1' }}

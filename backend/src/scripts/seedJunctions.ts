@@ -1,22 +1,37 @@
 /**
- * Seeds junction definitions from real OpenStreetMap intersections in Tokyo.
+ * Seeds junction definitions from real OpenStreetMap intersections in Rajshahi.
  *
  * Overpass is tried first with backoff because it returns exactly what is
- * needed, but the public endpoint is frequently at capacity; the OSM API
- * serves a small bounding box reliably and is the fallback. Whichever source
- * answered is recorded so the provenance of the geometry is never a mystery.
+ * needed, but the public endpoint is frequently at capacity; the OSM API is the
+ * fallback and is asked for the box in tiles, because a whole city exceeds its
+ * node limit. Whichever source answered is recorded so the provenance of the
+ * geometry is never a mystery.
+ *
+ * The script also derives the street links between the chosen junctions, so
+ * the console map can colour real roads rather than straight stubs.
  *
  * The script is idempotent: junctions are upserted by id, and rows an operator
- * has edited are not deleted.
+ * has created are not deleted.
  *
  *   npm run db:seed-junctions --workspace=backend
  */
 import pool from '../config/db';
 import { logger } from '../config/logger';
+import { buildRoadGraph, deriveLinks, roadName, type WalkJunction } from '../lib/osm/links';
+import { fetchOsmApiTiled } from '../lib/osm/tiles';
+import {
+  ROAD_CLASSES,
+  WALK_CLASSES,
+  type Bbox,
+  type OsmData,
+  type OsmNode,
+  type OsmWay,
+} from '../lib/osm/types';
+import { bearingDeg, angularGap } from '../lib/osm/links';
 
-const ROAD_CLASSES = /^(primary|secondary|tertiary|trunk)$/;
-
-const BBOX = { south: 35.668, west: 139.762, north: 35.679, east: 139.776 };
+/** Rajshahi city centre: Greater Road, Natore Road, Station Road, Upashahar,
+ *  Shaheb Bazar and the Dhaka–Rajshahi Highway. */
+const BBOX: Bbox = { south: 24.35, west: 88.57, north: 24.39, east: 88.64 };
 const MAX_JUNCTIONS = 30;
 const LEG_MERGE_DEGREES = 18;
 const MIN_LEGS = 3;
@@ -34,29 +49,16 @@ const COMPASS_FULL: Record<string, string> = {
   NE: 'NORTHEAST',
 };
 
-interface OsmNode {
-  id: number;
-  lat: number;
-  lon: number;
-}
-
-interface OsmWay {
-  id: number;
-  nodes: number[];
-  tags: Record<string, string>;
-}
-
-interface Source {
+interface Source extends OsmData {
   name: 'overpass' | 'osm-api';
-  nodes: Map<number, OsmNode>;
-  ways: OsmWay[];
 }
 
 // ---------------------------------------------------------------- fetching
 
 async function fetchOverpass(): Promise<Source | null> {
+  const classes = [...WALK_CLASSES].join('|');
   const query = `[out:json][timeout:60];
-way["highway"~"^(primary|secondary|tertiary|trunk)$"](${BBOX.south},${BBOX.west},${BBOX.north},${BBOX.east});
+way["highway"~"^(${classes})$"](${BBOX.south},${BBOX.west},${BBOX.north},${BBOX.east});
 out body geom;`;
 
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -115,54 +117,14 @@ out body geom;`;
 }
 
 async function fetchOsmApi(): Promise<Source> {
-  const url = `https://api.openstreetmap.org/api/0.6/map?bbox=${BBOX.west},${BBOX.south},${BBOX.east},${BBOX.north}`;
-  const res = await fetch(url, {
-    headers: { 'User-Agent': 'greenwave-seed/1.0' },
-    signal: AbortSignal.timeout(90_000),
+  const data = await fetchOsmApiTiled(BBOX, {
+    onTile: (tile, index, total) =>
+      logger.info({ index, total, west: tile.west, south: tile.south }, 'fetching OSM tile'),
   });
-  if (!res.ok) throw new Error(`OSM API returned ${res.status}`);
-  const xml = await res.text();
-
-  const nodes = new Map<number, OsmNode>();
-  const ways: OsmWay[] = [];
-
-  for (const m of xml.matchAll(/<node id="(\d+)"[^>]*lat="([\d.-]+)" lon="([\d.-]+)"/g)) {
-    nodes.set(Number(m[1]), { id: Number(m[1]), lat: Number(m[2]), lon: Number(m[3]) });
-  }
-
-  for (const block of xml.matchAll(/<way id="(\d+)"[\s\S]*?<\/way>/g)) {
-    const id = Number(block[1]);
-    const nodeRefs = [...block[0].matchAll(/<nd ref="(\d+)"/g)].map((n) => Number(n[1]));
-    const tags: Record<string, string> = {};
-    for (const t of block[0].matchAll(/<tag k="([^"]+)" v="([^"]*)"/g)) {
-      tags[t[1]] = t[2];
-    }
-    // Match the Overpass query's road classes. Without this the fallback would
-    // derive extra legs from footways and service roads, producing a different
-    // junction set for the same intersections.
-    if (nodeRefs.length > 1 && ROAD_CLASSES.test(tags.highway ?? '')) {
-      ways.push({ id, nodes: nodeRefs, tags });
-    }
-  }
-
-  return { name: 'osm-api', nodes, ways };
+  return { name: 'osm-api', ...data };
 }
 
 // ------------------------------------------------------------- geometry
-
-function bearing(from: OsmNode, to: OsmNode): number {
-  const dLon = ((to.lon - from.lon) * Math.PI) / 180;
-  const lat1 = (from.lat * Math.PI) / 180;
-  const lat2 = (to.lat * Math.PI) / 180;
-  const y = Math.sin(dLon) * Math.cos(lat2);
-  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
-  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
-}
-
-function angularGap(a: number, b: number): number {
-  const d = Math.abs(a - b) % 360;
-  return d > 180 ? 360 - d : d;
-}
 
 function compass8(angle: number): string {
   return COMPASS8[Math.round(angle / 45) % 8];
@@ -175,11 +137,17 @@ interface Candidate {
   name: string;
 }
 
-/** Finds nodes where three or more road ways meet, and derives their legs. */
+/**
+ * Finds nodes where three or more major roads meet, and derives their legs.
+ * Link roads are excluded here even though the graph walks them: a slip road
+ * touching a junction would add a leg that carries no through traffic and
+ * change the phase plan.
+ */
 function findIntersections(source: Source): Candidate[] {
   const { nodes, ways } = source;
   const byNode = new Map<number, OsmWay[]>();
   for (const way of ways) {
+    if (!ROAD_CLASSES.has(way.tags.highway ?? '')) continue;
     for (const id of way.nodes) {
       if (!byNode.has(id)) byNode.set(id, []);
       byNode.get(id)!.push(way);
@@ -200,15 +168,15 @@ function findIntersections(source: Source): Candidate[] {
       // Bearing away from the junction along this way, in both directions.
       if (i > 0) {
         const prev = nodes.get(way.nodes[i - 1]);
-        if (prev) bearings.push(bearing(node, prev));
+        if (prev) bearings.push(bearingDeg(node, prev));
       }
       if (i < way.nodes.length - 1) {
         const next = nodes.get(way.nodes[i + 1]);
-        if (next) bearings.push(bearing(node, next));
+        if (next) bearings.push(bearingDeg(node, next));
       }
       const l = Number(way.tags.lanes ?? 0);
       if (l > lanes) lanes = l;
-      if (!name && way.tags.name) name = way.tags.name;
+      if (!name) name = roadName(way.tags);
     }
 
     // Merge bearings that point down the same road.
@@ -319,6 +287,12 @@ async function main(): Promise<void> {
     if (!tooClose) chosen.push(c);
   }
 
+  if (chosen.length < 15) {
+    throw new Error(
+      `Only ${chosen.length} intersections found in the Rajshahi box; refusing to replace the network`
+    );
+  }
+
   const subsystems = await pool.query<{ id: number; slug: string }>(
     'SELECT id, slug FROM subsystems ORDER BY id'
   );
@@ -326,9 +300,17 @@ async function main(): Promise<void> {
     throw new Error('No subsystems exist; seed subsystems before junctions');
   }
 
-  if (chosen.length === 0) {
-    throw new Error('No intersections found; refusing to delete the existing junctions');
-  }
+  // The street graph has to be derived from the OSM data before it is thrown
+  // away, and the leg angles it is matched against are the rounded ones the
+  // database stores.
+  const walkJunctions: WalkJunction[] = chosen.map((c) => ({
+    nodeId: c.node.id,
+    id: `osm${c.node.id}`,
+    angles: c.legs.map((a) => Math.round(a)),
+  }));
+  const graph = buildRoadGraph(source.nodes, source.ways, WALK_CLASSES);
+  const { links, stubs } = deriveLinks(graph, walkJunctions);
+  logger.info({ links: links.length, stubs: stubs.length }, 'street links derived');
 
   const client = await pool.connect();
   let written = 0;
@@ -341,6 +323,14 @@ async function main(): Promise<void> {
     await client.query('DELETE FROM junction_def WHERE id = ANY($1::text[])', [
       ['cross', 'round', 'y', 't', 'penta'],
     ]);
+
+    // The previous city's junctions go with them, and the cascades take their
+    // devices, detectors, alerts, metrics and logs with them. Only `osm…` ids
+    // are removed, so an operator-created junction survives.
+    await client.query(
+      "DELETE FROM junction_def WHERE id LIKE 'osm%' AND NOT (id = ANY($1::text[]))",
+      [walkJunctions.map((j) => j.id)]
+    );
 
     for (const [index, c] of chosen.entries()) {
       const id = `osm${c.node.id}`;
@@ -371,7 +361,7 @@ async function main(): Promise<void> {
         [
           id,
           code,
-          c.name || `TOKYO ${code}`,
+          c.name || `RAJSHAHI ${code}`,
           shape,
           c.legs.length,
           c.legs.map((a) => Math.round(a)),
@@ -405,6 +395,26 @@ async function main(): Promise<void> {
       written++;
     }
 
+    // Links are replaced wholesale for the seeded junctions: the street graph
+    // is derived from OSM on every run, so a stale row would be a road that no
+    // longer connects anything.
+    await client.query("DELETE FROM junction_link WHERE a_id LIKE 'osm%'");
+    for (const link of [...links, ...stubs.map((s) => ({ ...s, b: null, bLeg: null }))]) {
+      await client.query(
+        `INSERT INTO junction_link (a_id, a_leg, b_id, b_leg, road, length_m, coords)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+        [
+          link.a,
+          link.aLeg,
+          'b' in link ? link.b : null,
+          'bLeg' in link ? link.bLeg : null,
+          link.road,
+          link.lengthM,
+          JSON.stringify(link.coords),
+        ]
+      );
+    }
+
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK');
@@ -413,7 +423,10 @@ async function main(): Promise<void> {
     client.release();
   }
 
-  logger.info({ written, source: source.name }, 'junction seed complete');
+  logger.info(
+    { written, links: links.length, stubs: stubs.length, source: source.name },
+    'junction seed complete'
+  );
   await pool.end();
 }
 

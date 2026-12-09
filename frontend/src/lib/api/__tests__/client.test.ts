@@ -3,7 +3,7 @@ import { createApi, ApiError } from '../client';
 describe('createApi', () => {
   function makeFetch(responses: Array<{ status: number; body: unknown }>): typeof fetch {
     let i = 0;
-    return (async (_url: string, init?: RequestInit) => {
+    return (async () => {
       const r = responses[i++] ?? { status: 200, body: {} };
       const headers = new Headers({ 'content-type': 'application/json' });
       return new Response(JSON.stringify(r.body), { status: r.status, headers });
@@ -14,10 +14,13 @@ describe('createApi', () => {
     let captured: { url: string; init: RequestInit } | null = null;
     const fetchImpl = (async (url: string, init: RequestInit) => {
       captured = { url, init };
-      return new Response(JSON.stringify({ token: 't', user: { id: 1, username: 'admin', role: 'ADMIN' } }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({ token: 't', user: { id: 1, username: 'admin', role: 'ADMIN' } }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }
+      );
     }) as unknown as typeof fetch;
     const api = createApi({ baseUrl: 'http://x', getToken: () => null, fetchImpl });
     await api.login('admin_auth@gravirei.com', 'pw');
@@ -73,7 +76,7 @@ describe('createApi', () => {
     expect(captured!.url).toBe('http://x/api/analytics/summary?window=24h&junction_id=cross');
     expect(captured!.url).not.toContain('secret-token');
     expect((captured!.init.headers as Record<string, string>).Authorization).toBe(
-      'Bearer secret-token',
+      'Bearer secret-token'
     );
   });
 

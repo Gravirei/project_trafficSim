@@ -31,6 +31,21 @@ export interface ApiJunction {
   created_at: string;
 }
 
+/**
+ * A street between two junctions, or a stub that leaves one junction and
+ * reaches no other. `bId` is null for a stub.
+ */
+export interface ApiJunctionLink {
+  id: number;
+  a_id: string;
+  a_leg: number;
+  b_id: string | null;
+  b_leg: number | null;
+  road: string | null;
+  length_m: number | null;
+  coords: [number, number][];
+}
+
 export interface ApiSnapshot {
   junctionId: string;
   simT: number;

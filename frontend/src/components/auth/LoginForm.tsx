@@ -103,7 +103,7 @@ export function LoginForm() {
           </p>
         )}
 
-        <button type="submit" disabled={pending} className="gw-btn w-full">
+        <button type="submit" disabled={pending} className="btn solid w-full">
           {pending ? t('signingIn') : t('signIn')}
         </button>
       </form>

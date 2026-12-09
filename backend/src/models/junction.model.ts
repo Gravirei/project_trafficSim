@@ -46,7 +46,27 @@ interface JunctionDefRow {
   created_at: Date;
 }
 
+/**
+ * A street between two junctions, or a stub that leaves one junction and
+ * reaches no other. Derived from OpenStreetMap by the junction seed.
+ */
+export interface JunctionLink {
+  id: number;
+  a_id: string;
+  a_leg: number;
+  b_id: string | null;
+  b_leg: number | null;
+  road: string | null;
+  length_m: number | null;
+  coords: [number, number][];
+}
+
 export const JunctionModel = {
+  async getLinks(): Promise<JunctionLink[]> {
+    const result = await pool.query<JunctionLink>('SELECT * FROM junction_link ORDER BY id');
+    return result.rows;
+  },
+
   async getAll(): Promise<JunctionDef[]> {
     const result = await pool.query<JunctionDefRow>('SELECT * FROM junction_def ORDER BY id');
     return result.rows;
