@@ -57,6 +57,23 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     }
   }, [mode, accent]);
 
+  useEffect(() => {
+    // React owns <html> and drops any attribute it did not render whenever it
+    // re-renders the element, which router.refresh() does on every locale
+    // change. Without this the theme attribute disappears for a frame and the
+    // page repaints in the other theme's colours.
+    const root = document.documentElement;
+    const observer = new MutationObserver(() => {
+      if (root.dataset.theme !== mode) root.dataset.theme = mode;
+      if (root.dataset.accent !== accent) root.dataset.accent = accent;
+    });
+    observer.observe(root, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'data-accent'],
+    });
+    return () => observer.disconnect();
+  }, [mode, accent]);
+
   return (
     <AppearanceContext.Provider value={{ mode, accent, setMode, setAccent }}>
       {children}

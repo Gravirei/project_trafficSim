@@ -20,7 +20,7 @@ html[data-theme='dark']:has(.gw-root) {
 body:has(.gw-root) {
   background: #cfd6f6;
 }
-body[data-theme='dark']:has(.gw-root) {
+[data-theme='dark'] body:has(.gw-root) {
   background: #0b1034;
 }
 
