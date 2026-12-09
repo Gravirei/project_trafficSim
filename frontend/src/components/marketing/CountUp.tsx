@@ -2,23 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+const DURATION_MS = 1300;
+
 /**
- * Counts up to `value` once, when it first scrolls into view.
- *
- * The final number is always the real one; only the presentation animates.
+ * Counts up to `value` once, when it first scrolls into view: 1.3 s, ease-out
+ * cubic. The final number is always the real one; only the presentation moves.
  */
-export function CountUp({
-  value,
-  duration = 1200,
-  className,
-}: {
-  value: number;
-  duration?: number;
-  className?: string;
-}) {
+export function CountUp({ value }: { value: number }) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [display, setDisplay] = useState(0);
-  const [started, setStarted] = useState(false);
 
   useEffect(() => {
     const node = ref.current;
@@ -29,39 +21,28 @@ export function CountUp({
       return;
     }
 
+    let frame = 0;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setStarted(true);
-          observer.disconnect();
-        }
+        if (!entries.some((e) => e.isIntersecting)) return;
+        observer.disconnect();
+        const start = performance.now();
+        const tick = (now: number) => {
+          const progress = Math.min(1, (now - start) / DURATION_MS);
+          setDisplay(Math.round(value * (1 - Math.pow(1 - progress, 3))));
+          if (progress < 1) frame = requestAnimationFrame(tick);
+        };
+        frame = requestAnimationFrame(tick);
       },
-      { threshold: 0.4 }
+      { threshold: 0.6 }
     );
     observer.observe(node);
-    return () => observer.disconnect();
+
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, [value]);
 
-  useEffect(() => {
-    if (!started) return;
-    const start = performance.now();
-    let frame = 0;
-
-    const tick = (now: number) => {
-      const progress = Math.min(1, (now - start) / duration);
-      // Ease out, so the number settles rather than stopping dead.
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplay(Math.round(value * eased));
-      if (progress < 1) frame = requestAnimationFrame(tick);
-    };
-
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [started, value, duration]);
-
-  return (
-    <span ref={ref} className={className}>
-      {display}
-    </span>
-  );
+  return <span ref={ref}>{display.toLocaleString('en-US')}</span>;
 }

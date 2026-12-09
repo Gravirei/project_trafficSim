@@ -72,118 +72,359 @@
     "passwordMismatch": "The two new passwords do not match."
   },
   "marketing": {
-    "eyebrow": "Traffic control simulation · live network",
-    "headlineLine1": "Who moves,",
-    "headlineLine2": "who waits.",
-    "body": "A traffic signal is the most safety-critical machine most people touch every day. It takes a junction where paths must cross and separates them — not with barriers, but with time. GREENWAVE models the controllers behind that decision across a city network of real intersections, and gives operators the tools to run them.",
-    "ctaPrimary": "Request a pilot",
-    "ctaSecondary": "See how it works",
-    "signalCaption": "Stop · cross traffic clears the box",
-    "stats": {
-      "junctions": {
-        "value": "30",
-        "label": "Junctions in the reference network"
-      },
-      "modes": {
-        "value": "4",
-        "label": "Control modes, from fixed to adaptive"
-      },
-      "shapes": {
-        "value": "5",
-        "label": "Junction geometries modelled"
-      }
+    "brand": "GREENWAVE",
+    "locales": {
+      "en": "English",
+      "zh": "中文",
+      "ja": "日本語",
+      "ko": "한국어"
     },
-    "cycle": {
-      "title": "The cycle",
-      "lead": "Every signal runs the same four-step loop. What changes between junctions is how long each step lasts, and who decides.",
-      "steps": {
-        "green": {
-          "name": "Green",
-          "body": "A set of movements that do not conflict is released. How long it stays green is the whole problem."
+    "topbar": {
+      "numbers": "The numbers",
+      "adaptive": "Adaptive AI",
+      "loop": "How it decides",
+      "compare": "Fixed vs adaptive",
+      "modes": "Modes",
+      "contact": "Contact",
+      "cta": "Request a pilot",
+      "toLight": "Switch to light mode",
+      "toDark": "Switch to dark mode"
+    },
+    "opener": {
+      "eyebrow": "Traffic control simulation · Live network",
+      "title1": "Who moves,",
+      "title2": "who <m>waits.</m>",
+      "lead": "A traffic signal is the most safety-critical machine most people touch every day. It takes a junction where paths <b>must</b> cross and separates them — not with barriers, but with <b>time</b>. GREENWAVE models the controllers behind that decision across a city network of real intersections, and gives operators the tools to run them.",
+      "ctaPrimary": "Request a pilot",
+      "ctaSecondary": "See adaptive mode ↓",
+      "spec": "5 junction shapes · Adaptive AI mode · Actuated control · Pedestrian calls · Emergency preemption",
+      "signalLabel": "Animated traffic signal cycling red, green and yellow",
+      "signal": {
+        "r": "Stop · cross traffic clears the box",
+        "g": "Proceed · conflict streams separated in time",
+        "y": "Prepare to stop · termination, not acceleration"
+      },
+      "footLeft": "Who moves, who waits",
+      "footRight": "Signal control for a city network"
+    },
+    "pitch": {
+      "eyebrow": "Adaptive signal control",
+      "title1": "Green where",
+      "title2": "<m>it's needed.</m>",
+      "lead": "A traffic control system that counts every lane and gives the green to the one that's full, with an AI that keeps tuning the timing.",
+      "readout": {
+        "signal": "Signal",
+        "waiting": "Cars waiting",
+        "next": "Next green",
+        "green": "Green",
+        "yellow": "Yellow",
+        "red": "Red",
+        "now": "Now"
+      },
+      "note": "Live from the street on the right. The controller reads the same three things on every approach, every tick.",
+      "windowTitle": "Junction 07 / Live",
+      "canvasLabel": "Animated side view of a street at night, with cars queueing at a signal",
+      "footLeft": "30 junctions · 4 control modes · 5 geometries",
+      "footRight": "Adaptive AI mode"
+    },
+    "numbers": {
+      "eyebrow": "The numbers",
+      "title1": "Intersections are where",
+      "title2": "<m>safety is won or lost.</m>",
+      "lede": "Roads themselves rarely collide with each other. Junctions do — by design. Signal control exists to keep those meetings scheduled, brief, and survivable.",
+      "ticker": [
+        "Phase 3 · E–W through",
+        "Gap-out",
+        "All-red clearance",
+        "Protected left",
+        "Detector call",
+        "Max-out",
+        "Rest-in-green",
+        "Preemption",
+        "Coordination offset",
+        "Saturation flow",
+        "Ring & barrier",
+        "Dilemma zone",
+        "Yield-on-entry",
+        "Adaptive green",
+        "Split phasing"
+      ],
+      "stats": {
+        "crashes": {
+          "bar": "Stat 01 / Crashes",
+          "value": "40",
+          "suffix": "%",
+          "unit": "of all crashes",
+          "body": "happen at intersections — the only place where streams of traffic cross on purpose, many times a minute."
         },
-        "yellow": {
-          "name": "Yellow",
-          "body": "A fixed warning interval. Long enough for a driver already in the box to clear it."
+        "redLight": {
+          "bar": "Stat 02 / Red light",
+          "value": "1000",
+          "suffix": "+",
+          "unit": "deaths per year",
+          "body": "in US crashes where a driver ran a red light — the exact failure a well-timed clearance interval works against."
         },
-        "allRed": {
-          "name": "All-red",
-          "body": "Every approach is held. This is the clearance interval that makes the next green safe."
-        },
-        "decision": {
-          "name": "The decision",
-          "body": "The controller picks the next phase. Fixed timing follows a clock. Adaptive follows the queue. The AI layer tunes both."
+        "delay": {
+          "bar": "Stat 03 / Delay",
+          "value": "10",
+          "suffix": "%",
+          "unit": "of traffic delay",
+          "body": "on major US roads comes from poor signal timing — about 300 million vehicle-hours. Retiming is the cheapest capacity a city will ever buy."
         }
-      }
+      },
+      "footnote": "US figures. Sources: FHWA (intersection crashes), IIHS (1,119 red-light-running deaths in 2024), US DOT (signal-timing delay). This page is a demonstration, not a data source.",
+      "footLeft": "Why signal timing matters",
+      "footRight": "The numbers"
     },
-    "modes": {
-      "title": "Four ways to run a junction",
-      "lead": "A quiet side street and a six-lane arterial do not deserve the same controller.",
-      "fixed": {
-        "name": "Fixed",
-        "body": "A timing plan set by an engineer and followed regardless of traffic. Cheap, predictable, and right for junctions that never fill."
+    "jobs": {
+      "eyebrow": "Three jobs, every second",
+      "title": "What it does",
+      "items": {
+        "count": {
+          "name": "Count",
+          "body": "Reads the queue on every approach of the junction, every tick."
+        },
+        "decide": {
+          "name": "Decide",
+          "body": "Shares green time by lane density. Clearance intervals never change."
+        },
+        "explain": {
+          "name": "Explain",
+          "body": "Logs every phase change with its reason, so operators can replay it."
+        }
       },
-      "adaptive": {
-        "name": "Adaptive",
-        "body": "Detectors extend green while demand keeps arriving and end it early when the queue clears. The phase gaps out or maxes out on its own."
+      "windowTitle": "Network / At a glance",
+      "glance": {
+        "junctions": {
+          "value": "30",
+          "label": "junctions in the reference network"
+        },
+        "modes": {
+          "value": "4",
+          "label": "control modes, fixed to AI"
+        },
+        "shapes": {
+          "value": "5",
+          "label": "junction geometries modelled"
+        }
       },
-      "ai": {
-        "name": "AI",
-        "body": "A language model reviews the junction every few minutes and retunes the adaptive controller, writing its reasoning in plain language for the operator to challenge."
-      },
-      "manual": {
-        "name": "Manual",
-        "body": "The operator holds the phase. Used for incidents, works, and emergency preemption."
-      }
+      "footLeft": "Readout / three jobs",
+      "footRight": "Overview"
     },
-    "fieldNotes": {
-      "title": "Field notes",
-      "lead": "Five junction shapes, each with its own conflict set and its own phase ring.",
-      "cross": {
-        "name": "Cross",
-        "body": "Four approaches, eight movements, and a protected left-turn phase that has to be sequenced against through traffic."
-      },
-      "roundabout": {
-        "name": "Roundabout",
-        "body": "Signalised entries rather than a circulating flow. The controller's job is entry metering, not intersection timing."
-      },
-      "y": {
-        "name": "Y-junction",
-        "body": "Three legs at 120°. Merging movements share a phase, so the conflict set is smaller and the cycle is shorter."
-      },
-      "t": {
-        "name": "T-junction",
-        "body": "A side street meeting a main road. The main road keeps priority and the side street gets a short, demand-actuated green."
-      },
-      "penta": {
-        "name": "Five-way",
-        "body": "Five approaches at uneven angles. The hardest case: every phase has to be checked against four other approaches."
-      }
-    },
-    "why": {
-      "title": "Why it matters",
-      "lead": "The cost of a bad signal plan is paid in seconds, multiplied by every vehicle, every day.",
+    "problem": {
+      "eyebrow": "The cost of a fixed plan",
+      "title1": "An empty lane",
+      "title2": "on green",
       "items": {
         "wait": {
           "name": "Waiting is a tax",
-          "body": "A minute of unnecessary red at a busy approach is a minute multiplied by every driver behind it. Small timing errors compound into visible queues."
+          "body": "A minute of unnecessary red at a busy approach is a minute multiplied by every driver behind it."
         },
-        "safety": {
+        "clock": {
+          "name": "Clocks don't see queues",
+          "body": "A fixed plan gives the same 20 seconds to a six-car queue and to an empty side street."
+        },
+        "clearance": {
           "name": "Clearance is not optional",
-          "body": "Yellow and all-red intervals are the only thing standing between a late green and a side impact. They are never shortened, by anyone, for any reason."
-        },
-        "control": {
-          "name": "Operators need to see",
-          "body": "A controller you cannot inspect is a controller you cannot trust. Every decision is logged with its inputs, so any phase can be replayed and challenged."
+          "body": "Yellow and all-red stand between a late green and a side impact. Nothing here ever shortens them."
         }
-      }
+      },
+      "footLeft": "Why it matters",
+      "footRight": "Problem"
+    },
+    "adaptive": {
+      "eyebrow": "Our greatest feature",
+      "title": "Every lane gets <m>counted.</m>",
+      "intro": "Adaptive mode reads the density in each lane and hands out green time in proportion. The full lane gets more, an empty lane gets skipped, and the AI layer keeps retuning the plan as the day's traffic shifts.",
+      "windowTitle": "Junction 07 / Adaptive",
+      "canvasLabel": "Animated top-down view of a junction running adaptive control",
+      "controls": {
+        "surgeNorth": "Surge north ↓",
+        "surgeEast": "Surge east ←",
+        "reset": "Reset"
+      },
+      "columns": {
+        "lane": "Lane",
+        "waiting": "Cars waiting",
+        "green": "Green"
+      },
+      "lanes": {
+        "N": "North",
+        "E": "East",
+        "S": "South",
+        "W": "West"
+      },
+      "laneName": "{lane} approach",
+      "empty": "Empty — will be skipped",
+      "carsWaiting": "{count, plural, one {# car waiting} other {# cars waiting}}",
+      "skip": "skip",
+      "phaseLabel": "Phase {phase} · {lane} · {interval}",
+      "intervals": {
+        "green": "Green",
+        "resting": "Rest in green",
+        "yellow": "Yellow",
+        "allRed": "All-red"
+      },
+      "callout": "The pink lane holds the most cars. It is served next and gets the longest green.",
+      "footLeft": "Illustrative · runs in your browser with the controller's rules",
+      "footRight": "Green = plan × lane ÷ average, 5–60 s"
+    },
+    "loop": {
+      "eyebrow": "Inside one phase",
+      "title": "How a green gets its length",
+      "items": {
+        "count": {
+          "name": "Count the queue",
+          "body": "Detectors report how many vehicles wait on each approach."
+        },
+        "share": {
+          "name": "Share the time",
+          "body": "<code>plan × lane ÷ avg</code> A lane with twice the average queue gets twice the green, kept between 5 and 60 s."
+        },
+        "gap": {
+          "name": "Gap out or max out",
+          "body": "Green ends the moment the lane empties, or when it reaches its limit."
+        },
+        "longest": {
+          "name": "Serve the longest queue",
+          "body": "The next phase goes to the lane with the most cars. Empty phases are skipped."
+        }
+      },
+      "footLeft": "Yellow 3 s and all-red 2 s are fixed in every mode",
+      "footRight": "Decision loop"
+    },
+    "compare": {
+      "eyebrow": "Same cars, same seed",
+      "title": "One junction, two controllers",
+      "fixedTitle": "Before / Fixed 20 s each",
+      "adaptiveTitle": "After / Adaptive by density",
+      "fixedLabel": "Animated junction running a fixed 20 second plan",
+      "adaptiveLabel": "Animated junction running adaptive control",
+      "avgWait": "Avg wait",
+      "waitingNow": "Cars waiting now",
+      "callout": "The fixed plan keeps giving 20 s to empty lanes. Adaptive moves that time to the lane that's full.",
+      "footLeft": "Illustrative simulation · numbers vary run to run",
+      "runAgain": "Run again"
+    },
+    "modes": {
+      "eyebrow": "Right controller, right junction",
+      "title": "Four modes",
+      "columns": {
+        "mode": "MODE",
+        "who": "WHO DECIDES",
+        "use": "USE IT FOR"
+      },
+      "rows": {
+        "fixed": {
+          "name": "FIXED",
+          "who": "The clock",
+          "use": "Quiet junctions that never fill"
+        },
+        "adaptive": {
+          "name": "ADAPTIVE",
+          "who": "Lane density, every tick",
+          "use": "Most junctions, most hours"
+        },
+        "ai": {
+          "name": "AI",
+          "who": "A model tuning adaptive",
+          "use": "Traffic that shifts through the day"
+        },
+        "manual": {
+          "name": "MANUAL",
+          "who": "The operator",
+          "use": "Incidents, works, emergency preemption"
+        }
+      },
+      "footLeft": "Switch per junction, any time",
+      "footRight": "Modes"
+    },
+    "reviewer": {
+      "eyebrow": "Tuning, in plain language",
+      "title": "The AI reviewer",
+      "windowTitle": "Review / Junction 07",
+      "who": "Proposal",
+      "quote": "“North is holding most of the queue this window. Raise the through plan from 20 to 28 s. Keep minimum green at 5 s.”",
+      "chips": {
+        "within": "WITHIN BOUNDS",
+        "applied": "APPLIED"
+      },
+      "side": {
+        "name": "Every few minutes",
+        "body": "A model reads the junction's counts and proposes new timing for the adaptive controller.",
+        "note": "It writes its reasoning so an operator can read it and challenge it."
+      },
+      "footLeft": "Sample note",
+      "footRight": "AI layer"
+    },
+    "shapes": {
+      "eyebrow": "Each with its own phase ring",
+      "title": "Five junction shapes",
+      "items": {
+        "cross": {
+          "name": "Cross",
+          "body": "4 legs, protected left turns"
+        },
+        "roundabout": {
+          "name": "Roundabout",
+          "body": "Metered entries"
+        },
+        "y": {
+          "name": "Y-junction",
+          "body": "3 legs at 120°"
+        },
+        "t": {
+          "name": "T-junction",
+          "body": "Main road priority"
+        },
+        "penta": {
+          "name": "Five-way",
+          "body": "Hardest conflict set"
+        }
+      },
+      "footLeft": "Cross · Roundabout · Y · T · Five-way",
+      "footRight": "Geometry"
+    },
+    "envelope": {
+      "eyebrow": "Checked on the answer, not the prompt",
+      "title": "Safety envelope",
+      "windowTitle": "Bounds / Green time",
+      "range": "5–60 s",
+      "rangeBody": "the only green range the AI can choose from.",
+      "rangeNote": "Enforced by the controller itself.",
+      "items": {
+        "can": {
+          "name": "Can change",
+          "body": "Through and left-turn plans, min and max green, a preferred phase."
+        },
+        "cannot": {
+          "name": "Cannot change",
+          "body": "Yellow or all-red, conflicting movements, phases the junction doesn't have."
+        },
+        "fails": {
+          "name": "If it fails a check",
+          "body": "The proposal is dropped and the junction keeps running."
+        }
+      },
+      "footLeft": "Every proposal validated before it's applied",
+      "footRight": "Safety"
     },
     "contact": {
-      "title": "Talk to us",
-      "lead": "We are building this with a city in mind. If you run a network and want to see it against your own junctions, tell us."
+      "eyebrow": "Talk to us",
+      "title1": "Keep the clearance.",
+      "title2": "<m>Change the green.</m>",
+      "body": "We're building this with a city in mind. If you run a network and want to see adaptive mode against your own junctions, tell us.",
+      "windowTitle": "Pilot / In scope",
+      "scope": {
+        "layouts": "Your junction layouts",
+        "lanes": "Your lane counts",
+        "sideBySide": "Side by side with your current plan"
+      },
+      "footLeft": "Greenwave",
+      "footRight": "Request a pilot"
     },
     "footer": {
-      "tagline": "Signal control for a city network.",
-      "rights": "All rights reserved."
+      "tagline": "Signal control for a city network. All rights reserved."
     }
   },
   "placeholder": {

@@ -4,7 +4,6 @@ import { useTransition } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { routing } from '@/i18n/routing';
-import { cn } from '@/lib/utils';
 
 const COOKIE = 'NEXT_LOCALE';
 const ONE_YEAR = 60 * 60 * 24 * 365;
@@ -15,7 +14,7 @@ const ONE_YEAR = 60 * 60 * 24 * 365;
  */
 export function LocaleMenu() {
   const locale = useLocale();
-  const t = useTranslations('locale');
+  const t = useTranslations('marketing.locales');
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -26,7 +25,7 @@ export function LocaleMenu() {
   }
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="locales">
       {routing.locales.map((code) => (
         <button
           key={code}
@@ -34,10 +33,6 @@ export function LocaleMenu() {
           onClick={() => select(code)}
           aria-current={code === locale}
           disabled={pending}
-          className={cn(
-            'text-[12px] transition-colors',
-            code === locale ? 'text-fg' : 'text-faint hover:text-fg'
-          )}
         >
           {t(code)}
         </button>

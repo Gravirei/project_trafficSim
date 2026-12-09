@@ -1,33 +1,27 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { cn } from '@/lib/utils';
+import {
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type Ref,
+} from 'react';
 
-interface RevealProps {
-  children: ReactNode;
-  /** Seconds to wait before this element animates in. */
-  delay?: number;
-  /** Direction the element travels from. */
-  from?: 'bottom' | 'left' | 'right' | 'none';
-  className?: string;
-}
-
-const OFFSET: Record<NonNullable<RevealProps['from']>, string> = {
-  bottom: 'translate-y-6',
-  left: '-translate-x-6',
-  right: 'translate-x-6',
-  none: '',
-};
+type RevealChild = ReactElement<{ className?: string; ref?: Ref<HTMLElement> }>;
 
 /**
- * Reveals its children once they scroll into view.
+ * Reveals the element it is given once it scrolls into view: opacity plus an
+ * 18 px rise, once.
  *
- * Motion is the point, so the animation is opacity and a short travel rather
- * than a scale or a bounce — it reads as considered rather than decorative.
- * Respects `prefers-reduced-motion` by rendering immediately.
+ * It clones rather than wrapping, because the sections it is used on are flex
+ * columns whose children rely on being direct children — a wrapper div would
+ * break `margin-top: auto` on the footer caption and `flex: 1` on the grids.
  */
-export function Reveal({ children, delay = 0, from = 'bottom', className }: RevealProps) {
-  const ref = useRef<HTMLDivElement | null>(null);
+export function Reveal({ children }: { children: RevealChild }) {
+  const ref = useRef<HTMLElement | null>(null);
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
@@ -46,23 +40,17 @@ export function Reveal({ children, delay = 0, from = 'bottom', className }: Reve
           observer.disconnect();
         }
       },
-      { threshold: 0.15, rootMargin: '0px 0px -40px 0px' }
+      { threshold: 0.12 }
     );
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
 
-  return (
-    <div
-      ref={ref}
-      style={{ transitionDelay: `${delay * 1000}ms` }}
-      className={cn(
-        'transition-[opacity,transform] duration-700 ease-out will-change-[opacity,transform]',
-        shown ? 'translate-x-0 translate-y-0 opacity-100' : `opacity-0 ${OFFSET[from]}`,
-        className
-      )}
-    >
-      {children}
-    </div>
-  );
+  if (!isValidElement(children)) return children;
+
+  const existing = children.props.className ?? '';
+  return cloneElement(children, {
+    ref,
+    className: `${existing} rv${shown ? ' in' : ''}`.trim(),
+  });
 }

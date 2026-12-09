@@ -1,262 +1,444 @@
 import { getTranslations } from 'next-intl/server';
-import { AppearanceMenu } from './AppearanceMenu';
+import { AdaptiveJunction } from './AdaptiveJunction';
+import { ControllerCompare } from './ControllerCompare';
 import { CountUp } from './CountUp';
-import { LiveJunction } from './LiveJunction';
+import { HeroStreetSection } from './HeroStreet';
+import { JunctionShapes } from './JunctionShapes';
 import { LocaleMenu } from './LocaleMenu';
-import { Marquee } from './Marquee';
+import { PixelSignal } from './PixelSignal';
 import { Reveal } from './Reveal';
+import { ThemeToggle } from './ThemeToggle';
+import { Ticker } from './Ticker';
 
 const CONTACT_EMAIL = 'hello@greenwave.example';
 
-const CYCLE_STEPS = ['green', 'yellow', 'allRed', 'decision'] as const;
-const MODES = ['fixed', 'adaptive', 'ai', 'manual'] as const;
-const SHAPES = ['cross', 'roundabout', 'y', 't', 'penta'] as const;
-const WHY = ['wait', 'safety', 'control'] as const;
+const NAV = ['numbers', 'adaptive', 'loop', 'compare', 'modes', 'contact'] as const;
+const NUMBERS = ['crashes', 'redLight', 'delay'] as const;
+const JOBS = ['count', 'decide', 'explain'] as const;
+const GLANCE = ['junctions', 'modes', 'shapes'] as const;
+const PROBLEM = ['wait', 'clock', 'clearance'] as const;
+const LOOP_STEPS = ['count', 'share', 'gap', 'longest'] as const;
+const LOOP_CARDS = ['c-mint', 'c-lav', 'c-pink', 'c-white'] as const;
+const MODE_ROWS = ['fixed', 'adaptive', 'ai', 'manual'] as const;
+const ENVELOPE = ['can', 'cannot', 'fails'] as const;
+const SCOPE = ['layouts', 'lanes', 'sideBySide'] as const;
+
+function Dots() {
+  return (
+    <span className="dots">
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
+function WinBar({ title }: { title: string }) {
+  return (
+    <div className="win-bar">
+      <span>{title}</span>
+      <Dots />
+    </div>
+  );
+}
+
+const richTags = {
+  m: (chunks: React.ReactNode) => <span className="mint">{chunks}</span>,
+  b: (chunks: React.ReactNode) => <b>{chunks}</b>,
+  code: (chunks: React.ReactNode) => <code>{chunks}</code>,
+};
 
 /**
  * Public marketing page. It deliberately contains no link into the operator
  * console: the console is a separate URL handed out of band.
  *
- * This surface uses the glass and glow language; the console keeps its flat,
- * dense, hairline reading.
+ * The static sections render here on the server; the four live scenes are
+ * client islands that read their own strings from the `marketing` namespace.
  */
 export async function MarketingPage() {
   const t = await getTranslations('marketing');
-  const common = await getTranslations('common');
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-bg text-white">
-      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-        <div
-          className="mkt-bg absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: "url('/marketing-bg.png')" }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/35 to-black/75" />
-      </div>
-
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-black/30 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-6">
-          <span className="text-[12px] font-semibold tracking-[0.22em]">{common('appName')}</span>
-          <nav className="hidden gap-7 text-[13px] text-white/70 md:flex">
-            {(
-              [
-                ['#cycle', t('cycle.title')],
-                ['#modes', t('modes.title')],
-                ['#field-notes', t('fieldNotes.title')],
-                ['#why', t('why.title')],
-                ['#contact', t('contact.title')],
-              ] as const
-            ).map(([href, label]) => (
-              <a key={href} href={href} className="transition-colors duration-200 hover:text-white">
-                {label}
+    <>
+      <header className="topbar">
+        <div className="in">
+          <a className="logo" href="#top">
+            <Dots />
+            {t('brand')}
+          </a>
+          <nav className="nav">
+            {NAV.map((key) => (
+              <a key={key} href={`#${key}`}>
+                {t(`topbar.${key}`)}
               </a>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-6">
+          <div className="topbar-right">
             <LocaleMenu />
-            <AppearanceMenu />
+            <ThemeToggle />
+            <a className="btn sm cta" href="#contact">
+              {t('topbar.cta')}
+            </a>
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl px-6">
-        <section className="grid items-center gap-12 py-24 md:grid-cols-[1fr_auto] md:py-32">
-          <div>
-            <Reveal from="none">
-              <span className="mkt-pill inline-flex items-center gap-2 px-4 py-1.5 text-[11px] tracking-[0.16em] uppercase text-white/80">
-                {t('eyebrow')}
-              </span>
-            </Reveal>
-            <Reveal delay={0.08}>
-              <h1 className="mkt-glow mt-7 text-[clamp(3rem,8.5vw,6.75rem)] font-semibold leading-[0.98] tracking-[-0.03em]">
-                {t('headlineLine1')}
+      <main className="deck" id="top">
+        {/* 01 opener */}
+        <section className="slide light hero opener" aria-labelledby="opener-title">
+          <div className="lane-lines" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+          </div>
+          <div className="opener-grid">
+            <div>
+              <div className="eyebrow ruled">{t('opener.eyebrow')}</div>
+              <h1 id="opener-title">
+                {t('opener.title1')}
                 <br />
-                <span className="bg-gradient-to-r from-[#c084fc] via-[#a855f7] to-[#60a5fa] bg-clip-text text-transparent">
-                  {t('headlineLine2')}
-                </span>
+                {t.rich('opener.title2', richTags)}
               </h1>
-            </Reveal>
-            <Reveal delay={0.16}>
-              <p className="mt-7 max-w-xl text-[16px] leading-relaxed text-white/75">{t('body')}</p>
-            </Reveal>
-            <Reveal delay={0.24}>
-              <div className="mt-10 flex flex-wrap items-center gap-4">
-                <a
-                  href="#contact"
-                  className="inline-flex h-12 items-center rounded-xl bg-gradient-to-r from-[#8A2BE2] to-[#9370DB] px-7 text-[14px] font-medium text-white shadow-[0_8px_30px_rgba(138,43,226,0.45)] transition-all duration-200 hover:translate-y-[-2px] hover:shadow-[0_12px_40px_rgba(138,43,226,0.6)]"
-                >
-                  {t('ctaPrimary')}
+              <div className="bar" />
+              <p className="lead">{t.rich('opener.lead', richTags)}</p>
+              <div className="actions">
+                <a className="btn solid" href="#contact">
+                  {t('opener.ctaPrimary')}
                 </a>
-                <a
-                  href="#cycle"
-                  className="mkt-pill inline-flex h-12 items-center px-7 text-[14px] text-white/90"
-                >
-                  {t('ctaSecondary')}
+                <a className="btn" href="#adaptive">
+                  {t('opener.ctaSecondary')}
                 </a>
               </div>
-            </Reveal>
-          </div>
-
-          <Reveal delay={0.2} from="right" className="hidden md:block">
-            <div className="mkt-glass w-[320px] p-7">
-              <LiveJunction />
+              <div className="spec">{t('opener.spec')}</div>
             </div>
-          </Reveal>
+            <PixelSignal />
+          </div>
+          <div className="foot">
+            <span>{t('opener.footLeft')}</span>
+            <span>{t('opener.footRight')}</span>
+          </div>
         </section>
 
-        <section className="grid gap-6 py-10 md:grid-cols-3">
-          {(['junctions', 'modes', 'shapes'] as const).map((key, i) => (
-            <Reveal key={key} delay={i * 0.08}>
-              <div className="mkt-glass p-8">
-                <div className="mkt-glow text-[52px] font-semibold leading-none tracking-[-0.03em]">
-                  <CountUp value={Number(t(`stats.${key}.value`))} />
+        {/* 02 adaptive pitch */}
+        <section className="slide light hero second" aria-labelledby="pitch-title">
+          <div className="eyebrow">{t('pitch.eyebrow')}</div>
+          <HeroStreetSection>
+            <h2 className="display" id="pitch-title">
+              {t('pitch.title1')}
+              <br />
+              {t.rich('pitch.title2', richTags)}
+            </h2>
+            <div className="bar" />
+            <p className="lead">{t('pitch.lead')}</p>
+          </HeroStreetSection>
+          <div className="foot">
+            <span>{t('pitch.footLeft')}</span>
+            <span>{t('pitch.footRight')}</span>
+          </div>
+        </section>
+
+        {/* 03 the numbers */}
+        <Reveal>
+          <section className="slide dark numbers" id="numbers" aria-labelledby="numbers-title">
+            <Ticker />
+            <div className="eyebrow ruled">{t('numbers.eyebrow')}</div>
+            <h2 id="numbers-title">
+              {t('numbers.title1')}
+              <br />
+              {t.rich('numbers.title2', richTags)}
+            </h2>
+            <p className="lede">{t('numbers.lede')}</p>
+            <div className="stats">
+              {NUMBERS.map((key) => (
+                <div className="win" key={key}>
+                  <WinBar title={t(`numbers.stats.${key}.bar`)} />
+                  <div className="win-body">
+                    <div className="n">
+                      <CountUp value={Number(t(`numbers.stats.${key}.value`))} />
+                      <b>{t(`numbers.stats.${key}.suffix`)}</b>
+                    </div>
+                    <span className="u">{t(`numbers.stats.${key}.unit`)}</span>
+                    <p>{t(`numbers.stats.${key}.body`)}</p>
+                  </div>
                 </div>
-                <div className="mt-3 text-[13.5px] text-white/70">{t(`stats.${key}.label`)}</div>
+              ))}
+            </div>
+            <p className="footnote">{t('numbers.footnote')}</p>
+            <div className="foot">
+              <span>{t('numbers.footLeft')}</span>
+              <span>{t('numbers.footRight')}</span>
+            </div>
+          </section>
+        </Reveal>
+
+        {/* 04 pair: what it does / an empty lane on green */}
+        <div className="pair">
+          <Reveal>
+            <section className="slide light" aria-labelledby="jobs-title">
+              <div className="eyebrow">{t('jobs.eyebrow')}</div>
+              <h2 id="jobs-title">{t('jobs.title')}</h2>
+              <div className="brief-grid">
+                <div className="numlist">
+                  {JOBS.map((key, i) => (
+                    <div className="row" key={key}>
+                      <span className="numbox">{i + 1}</span>
+                      <div>
+                        <b>{t(`jobs.items.${key}.name`)}</b>
+                        <span>{t(`jobs.items.${key}.body`)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="win paper">
+                  <WinBar title={t('jobs.windowTitle')} />
+                  <div className="win-body">
+                    {GLANCE.map((key) => (
+                      <div className="stat" key={key}>
+                        <span className="v">{t(`jobs.glance.${key}.value`)}</span>
+                        <span className="k">{t(`jobs.glance.${key}.label`)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
-            </Reveal>
-          ))}
-        </section>
-
-        <section className="py-10">
-          <Marquee className="text-white/60" duration={46}>
-            {SHAPES.map((shape) => (
-              <span key={shape} className="flex shrink-0 items-center gap-12">
-                <span className="text-[13px] tracking-[0.2em] uppercase">
-                  {t(`fieldNotes.${shape}.name`)}
-                </span>
-                <span className="h-1.5 w-1.5 rounded-full bg-[#a855f7]" />
-              </span>
-            ))}
-          </Marquee>
-        </section>
-
-        <section id="cycle" className="py-24">
-          <Reveal>
-            <div className="max-w-xl">
-              <h2 className="mkt-glow text-[36px] font-semibold tracking-[-0.02em]">
-                {t('cycle.title')}
-              </h2>
-              <p className="mt-4 text-[16px] leading-relaxed text-white/70">{t('cycle.lead')}</p>
-            </div>
-          </Reveal>
-          <div className="mt-14 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-            {CYCLE_STEPS.map((step, i) => (
-              <Reveal key={step} delay={i * 0.1}>
-                <div className="mkt-glass h-full p-7">
-                  <span className="text-[11px] tracking-[0.2em] text-[#c084fc]">0{i + 1}</span>
-                  <h3 className="mt-5 text-[19px] font-medium">{t(`cycle.steps.${step}.name`)}</h3>
-                  <p className="mt-3 text-[14px] leading-relaxed text-white/70">
-                    {t(`cycle.steps.${step}.body`)}
-                  </p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </section>
-
-        <section id="modes" className="py-24">
-          <Reveal>
-            <div className="max-w-xl">
-              <h2 className="mkt-glow text-[36px] font-semibold tracking-[-0.02em]">
-                {t('modes.title')}
-              </h2>
-              <p className="mt-4 text-[16px] leading-relaxed text-white/70">{t('modes.lead')}</p>
-            </div>
-          </Reveal>
-          <div className="mt-14 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-            {MODES.map((mode, i) => (
-              <Reveal key={mode} delay={i * 0.08}>
-                <div className="mkt-glass h-full p-7">
-                  <h3 className="text-[19px] font-medium text-[#c084fc]">
-                    {t(`modes.${mode}.name`)}
-                  </h3>
-                  <p className="mt-3 text-[14px] leading-relaxed text-white/70">
-                    {t(`modes.${mode}.body`)}
-                  </p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </section>
-
-        <section id="field-notes" className="py-24">
-          <Reveal>
-            <div className="max-w-xl">
-              <h2 className="mkt-glow text-[36px] font-semibold tracking-[-0.02em]">
-                {t('fieldNotes.title')}
-              </h2>
-              <p className="mt-4 text-[16px] leading-relaxed text-white/70">
-                {t('fieldNotes.lead')}
-              </p>
-            </div>
-          </Reveal>
-          <div className="mt-14 grid gap-6 md:grid-cols-2">
-            {SHAPES.map((shape, i) => (
-              <Reveal key={shape} delay={i * 0.06}>
-                <div className="mkt-glass p-7">
-                  <h3 className="text-[18px] font-medium">{t(`fieldNotes.${shape}.name`)}</h3>
-                  <p className="mt-3 text-[14px] leading-relaxed text-white/70">
-                    {t(`fieldNotes.${shape}.body`)}
-                  </p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </section>
-
-        <section id="why" className="py-24">
-          <Reveal>
-            <div className="max-w-xl">
-              <h2 className="mkt-glow text-[36px] font-semibold tracking-[-0.02em]">
-                {t('why.title')}
-              </h2>
-              <p className="mt-4 text-[16px] leading-relaxed text-white/70">{t('why.lead')}</p>
-            </div>
-          </Reveal>
-          <div className="mt-14 grid gap-6 md:grid-cols-3">
-            {WHY.map((item, i) => (
-              <Reveal key={item} delay={i * 0.1}>
-                <div className="mkt-glass h-full p-7">
-                  <h3 className="text-[18px] font-medium">{t(`why.items.${item}.name`)}</h3>
-                  <p className="mt-3 text-[14px] leading-relaxed text-white/70">
-                    {t(`why.items.${item}.body`)}
-                  </p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </section>
-
-        <section id="contact" className="py-24">
-          <Reveal>
-            <div className="mkt-glass grid gap-8 p-10 md:grid-cols-[1fr_auto] md:items-center">
-              <div className="max-w-xl">
-                <h2 className="mkt-glow text-[32px] font-semibold tracking-[-0.02em]">
-                  {t('contact.title')}
-                </h2>
-                <p className="mt-4 text-[15px] leading-relaxed text-white/70">
-                  {t('contact.lead')}
-                </p>
+              <div className="foot">
+                <span>{t('jobs.footLeft')}</span>
+                <span>{t('jobs.footRight')}</span>
               </div>
-              <a
-                href={`mailto:${CONTACT_EMAIL}`}
-                className="inline-flex h-12 items-center rounded-xl bg-gradient-to-r from-[#8A2BE2] to-[#9370DB] px-7 text-[14px] font-medium text-white shadow-[0_8px_30px_rgba(138,43,226,0.45)] transition-all duration-200 hover:translate-y-[-2px]"
-              >
-                {CONTACT_EMAIL}
-              </a>
-            </div>
+            </section>
           </Reveal>
-        </section>
+
+          <Reveal>
+            <section className="slide light" aria-labelledby="problem-title">
+              <div className="eyebrow">{t('problem.eyebrow')}</div>
+              <h2 id="problem-title">
+                {t('problem.title1')}
+                <br />
+                {t('problem.title2')}
+              </h2>
+              <div className="twocol" style={{ gridTemplateColumns: '1fr' }}>
+                <div className="side" style={{ marginTop: 6 }}>
+                  {PROBLEM.map((key) => (
+                    <div key={key}>
+                      <h4>{t(`problem.items.${key}.name`)}</h4>
+                      <p className={key === 'clearance' ? 'dim' : undefined}>
+                        {t(`problem.items.${key}.body`)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="foot">
+                <span>{t('problem.footLeft')}</span>
+                <span>{t('problem.footRight')}</span>
+              </div>
+            </section>
+          </Reveal>
+        </div>
+
+        {/* 05 flagship: adaptive AI mode */}
+        <Reveal>
+          <section className="slide dark" id="adaptive" aria-labelledby="adaptive-title">
+            <div className="eyebrow">{t('adaptive.eyebrow')}</div>
+            <h2 id="adaptive-title">{t.rich('adaptive.title', richTags)}</h2>
+            <p className="flag-intro">{t('adaptive.intro')}</p>
+            <AdaptiveJunction />
+            <div className="foot">
+              <span>{t('adaptive.footLeft')}</span>
+              <span>{t('adaptive.footRight')}</span>
+            </div>
+          </section>
+        </Reveal>
+
+        {/* 06 how a green gets its length */}
+        <Reveal>
+          <section className="slide light" id="loop" aria-labelledby="loop-title">
+            <div className="eyebrow">{t('loop.eyebrow')}</div>
+            <h2 id="loop-title">{t('loop.title')}</h2>
+            <div className="flow">
+              {LOOP_STEPS.map((key, i) => (
+                <div className="step" key={key}>
+                  <div className="n">{i + 1}</div>
+                  <div className={`card ${LOOP_CARDS[i]}`}>
+                    <b>{t(`loop.items.${key}.name`)}</b>
+                    <p>{t.rich(`loop.items.${key}.body`, richTags)}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="foot">
+              <span>{t('loop.footLeft')}</span>
+              <span>{t('loop.footRight')}</span>
+            </div>
+          </section>
+        </Reveal>
+
+        {/* 07 fixed vs adaptive */}
+        <Reveal>
+          <section className="slide light" id="compare" aria-labelledby="compare-title">
+            <div className="eyebrow">{t('compare.eyebrow')}</div>
+            <h2 id="compare-title">{t('compare.title')}</h2>
+            <ControllerCompare />
+          </section>
+        </Reveal>
+
+        {/* 08 pair, two rows */}
+        <div className="pair" id="modes">
+          <Reveal>
+            <section className="slide light" aria-labelledby="modes-title">
+              <div className="eyebrow">{t('modes.eyebrow')}</div>
+              <h2 id="modes-title">{t('modes.title')}</h2>
+              <table className="modes">
+                <thead>
+                  <tr>
+                    <th>{t('modes.columns.mode')}</th>
+                    <th>{t('modes.columns.who')}</th>
+                    <th>{t('modes.columns.use')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {MODE_ROWS.map((key) => (
+                    <tr key={key} className={key === 'adaptive' || key === 'ai' ? 'hl' : undefined}>
+                      <td>{t(`modes.rows.${key}.name`)}</td>
+                      <td>{t(`modes.rows.${key}.who`)}</td>
+                      <td>{t(`modes.rows.${key}.use`)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="foot">
+                <span>{t('modes.footLeft')}</span>
+                <span>{t('modes.footRight')}</span>
+              </div>
+            </section>
+          </Reveal>
+
+          <Reveal>
+            <section className="slide dark" aria-labelledby="reviewer-title">
+              <div className="eyebrow">{t('reviewer.eyebrow')}</div>
+              <h2 id="reviewer-title">{t('reviewer.title')}</h2>
+              <div className="twocol">
+                <div className="win paper on-dark">
+                  <WinBar title={t('reviewer.windowTitle')} />
+                  <div className="quote">
+                    <div className="who">{t('reviewer.who')}</div>
+                    {t('reviewer.quote')}
+                    <div className="chips">
+                      <span className="chip ok">{t('reviewer.chips.within')}</span>
+                      <span className="chip">{t('reviewer.chips.applied')}</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="side">
+                  <h4>{t('reviewer.side.name')}</h4>
+                  <p>{t('reviewer.side.body')}</p>
+                  <p className="dim">{t('reviewer.side.note')}</p>
+                </div>
+              </div>
+              <div className="foot">
+                <span>{t('reviewer.footLeft')}</span>
+                <span>{t('reviewer.footRight')}</span>
+              </div>
+            </section>
+          </Reveal>
+
+          <Reveal>
+            <section className="slide dark" aria-labelledby="shapes-title">
+              <div className="eyebrow">{t('shapes.eyebrow')}</div>
+              <h2 id="shapes-title">{t('shapes.title')}</h2>
+              <JunctionShapes />
+              <div className="foot">
+                <span>{t('shapes.footLeft')}</span>
+                <span>{t('shapes.footRight')}</span>
+              </div>
+            </section>
+          </Reveal>
+
+          <Reveal>
+            <section className="slide light" aria-labelledby="envelope-title">
+              <div className="eyebrow">{t('envelope.eyebrow')}</div>
+              <h2 id="envelope-title">{t('envelope.title')}</h2>
+              <div className="twocol">
+                <div className="win paper">
+                  <WinBar title={t('envelope.windowTitle')} />
+                  <div className="quote">
+                    <div className="big-num">{t('envelope.range')}</div>
+                    <div style={{ marginTop: 8 }}>{t('envelope.rangeBody')}</div>
+                    <div style={{ fontSize: 10, marginTop: 14, color: 'var(--ink-2)' }}>
+                      {t('envelope.rangeNote')}
+                    </div>
+                  </div>
+                </div>
+                <div className="checks">
+                  {ENVELOPE.map((key) => (
+                    <div className="it" key={key}>
+                      <i className={key === 'can' ? 'y' : key === 'cannot' ? 'n' : undefined} />
+                      <div>
+                        <b>{t(`envelope.items.${key}.name`)}</b>
+                        <span>{t(`envelope.items.${key}.body`)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="foot">
+                <span>{t('envelope.footLeft')}</span>
+                <span>{t('envelope.footRight')}</span>
+              </div>
+            </section>
+          </Reveal>
+        </div>
+
+        {/* 09 closer */}
+        <Reveal>
+          <section className="slide dark" id="contact" aria-labelledby="contact-title">
+            <div className="eyebrow">{t('contact.eyebrow')}</div>
+            <h2
+              id="contact-title"
+              style={{ fontSize: 'clamp(44px,6vw,80px)', lineHeight: 1.02, marginTop: 14 }}
+            >
+              {t('contact.title1')}
+              <br />
+              {t.rich('contact.title2', richTags)}
+            </h2>
+            <div className="closer-grid">
+              <div>
+                <p>{t('contact.body')}</p>
+                <div className="mail">
+                  <a className="btn solid" href={`mailto:${CONTACT_EMAIL}`}>
+                    {CONTACT_EMAIL}
+                  </a>
+                </div>
+              </div>
+              <div className="win scope">
+                <WinBar title={t('contact.windowTitle')} />
+                <ul>
+                  {SCOPE.map((key) => (
+                    <li key={key}>{t(`contact.scope.${key}`)}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <div className="foot">
+              <span>{t('contact.footLeft')}</span>
+              <span>{t('contact.footRight')}</span>
+            </div>
+          </section>
+        </Reveal>
       </main>
 
-      <footer className="relative z-10 border-t border-white/10">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-6 py-10 text-[12px] text-white/50 md:flex-row md:items-center md:justify-between">
-          <span>
-            {common('appName')} — {t('footer.tagline')}
+      <footer className="footer">
+        <div className="row">
+          <span className="logo">
+            <Dots />
+            {t('brand')}
           </span>
-          <span>{t('footer.rights')}</span>
+          <small>{t('footer.tagline')}</small>
         </div>
       </footer>
-    </div>
+    </>
   );
 }

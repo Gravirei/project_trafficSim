@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 export type ThemeMode = 'dark' | 'light';
 export type Accent = 'cobalt' | 'cyan' | 'violet';
@@ -25,6 +25,7 @@ const AppearanceContext = createContext<Appearance | null>(null);
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<ThemeMode>('dark');
   const [accent, setAccent] = useState<Accent>('cobalt');
+  const firstRun = useRef(true);
 
   useEffect(() => {
     try {
@@ -39,6 +40,13 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // The bootstrap script has already put the saved values on <html> before
+    // first paint. Writing the default state here would repaint the page in the
+    // wrong theme for a frame, so the first pass is skipped.
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
     const root = document.documentElement;
     root.dataset.theme = mode;
     root.dataset.accent = accent;
