@@ -177,7 +177,7 @@ export function ExperimentView() {
           type="button"
           disabled={busy || !junctionId || name.length < 3 || modes.length < 2}
           onClick={run}
-          className="mt-6 h-9 rounded-md bg-accent-solid px-4 text-[13px] font-medium text-accent-on transition-opacity hover:opacity-90 disabled:opacity-35"
+          className="gw-btn mt-6"
         >
           {busy ? t('running') : t('run')}
         </button>

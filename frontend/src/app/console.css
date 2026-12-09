@@ -1,0 +1,270 @@
+/* ========================================================================
+ * Console surface
+ *
+ * The operator console uses the same pixel language as the marketing page —
+ * square corners, hard offset shadows, Pixelify Sans for titles and KPI
+ * numerals, DM Sans for prose, JetBrains Mono for data — while keeping the
+ * dense layout an operator tool needs.
+ *
+ * Scoped to `.gw-console`. MapLibre's own chrome is excluded so the map
+ * keeps the styling its library ships.
+ * ====================================================================== */
+
+.gw-console {
+  --shadow-hard: #0f1650;
+
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-display), system-ui, sans-serif;
+}
+
+[data-theme='light'] .gw-console {
+  --shadow-hard: #3c50b6;
+}
+
+/* Square corners everywhere. MapLibre ships its own rounded controls and the
+   map is explicitly out of scope, so its subtree is left alone. */
+.gw-console *:not(.maplibregl-map):not(.maplibregl-map *) {
+  border-radius: 0;
+}
+
+/* ---------- type ---------- */
+
+/* Page titles and the big KPI numerals are the only pixel text. */
+.gw-console h1 {
+  font-family: var(--font-pixel), ui-monospace, monospace;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+}
+
+.gw-console .numeral {
+  font-family: var(--font-pixel), ui-monospace, monospace;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+/* Data, tables, timers and logs. */
+.gw-console .mono {
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+
+/* ---------- primitives ----------
+ * In the components layer so a Tailwind utility written beside them wins:
+ * `.lbl text-warn` has to be able to recolour the label.
+ */
+
+@layer components {
+  .gw-console .lbl {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+
+  /* status dot — a square, like every other mark in this language */
+  .gw-console .dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    flex: none;
+  }
+
+  /* scope selector, connection state */
+  .gw-console .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 26px;
+    padding: 0 10px;
+    border: 2px solid var(--hair2);
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  /* queue depth, demand share */
+  .gw-console .bar {
+    height: 8px;
+    background: var(--hair);
+    overflow: hidden;
+  }
+  .gw-console .bar > i {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+  }
+
+  /* floating panel over the map */
+  .gw-console .glass {
+    background: var(--paper);
+    border: 2px solid var(--frame);
+    box-shadow: 6px 6px 0 var(--shadow);
+  }
+
+  /* navigation rows — the active mark is a 3px mint bar */
+  .gw-console .nav-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 32px;
+    padding: 0 10px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .gw-console .nav-item:hover {
+    color: var(--fg);
+    background: var(--hair);
+  }
+  .gw-console .nav-item[data-active='true'] {
+    color: var(--fg);
+  }
+  .gw-console .nav-item[data-active='true']::before {
+    content: '';
+    position: absolute;
+    inset-block: 4px;
+    inset-inline-start: -10px;
+    width: 3px;
+    background: var(--accent);
+  }
+}
+
+/* ---------- buttons ---------- */
+
+.gw-console .gw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  height: 34px;
+  padding: 0 16px;
+  border: 2px solid var(--accent-solid);
+  background: var(--accent-solid);
+  color: var(--accent-on);
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  box-shadow: 3px 3px 0 var(--shadow-hard);
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+.gw-console .gw-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 var(--shadow-hard);
+}
+.gw-console .gw-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--shadow-hard);
+}
+.gw-console .gw-btn:disabled {
+  opacity: 0.35;
+}
+
+/* secondary — outlined, same hard shadow */
+.gw-console .gw-btn-ghost {
+  border-color: currentColor;
+  background: transparent;
+  color: var(--fg);
+  box-shadow: 3px 3px 0 var(--shadow);
+}
+.gw-console .gw-btn-ghost:hover:not(:disabled) {
+  box-shadow: 5px 5px 0 var(--shadow);
+}
+.gw-console .gw-btn-ghost:active:not(:disabled) {
+  box-shadow: 0 0 0 var(--shadow);
+}
+
+/* ---------- window frame ----------
+ * Reserved for the hero panels: the live junction view and the AI reviewer.
+ * Everything else stays a flat hairline list.
+ */
+
+.gw-console .gw-win {
+  border: 3px solid var(--frame);
+  background: var(--panel);
+  box-shadow: 8px 8px 0 var(--shadow);
+}
+
+.gw-console .gw-win-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--frame);
+  color: #fff;
+  padding: 6px 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.gw-console .gw-win-bar .gw-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+.gw-console .gw-win-bar .gw-dots i {
+  width: 5px;
+  height: 5px;
+  display: block;
+  background: #dcd9fa;
+  opacity: 0.7;
+}
+.gw-console .gw-win-bar .gw-dots i:last-child {
+  opacity: 1;
+  background: #fff;
+}
+
+.gw-console .gw-win-body {
+  padding: 12px;
+  background: var(--paper);
+  color: var(--fg);
+}
+
+.gw-console .gw-win-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px 10px;
+  background: var(--paper);
+  border-top: 2px solid var(--frame);
+}
+
+/* ---------- inputs ---------- */
+
+.gw-console input:not([type='checkbox']):not([type='range']),
+.gw-console select {
+  border-bottom: 2px solid var(--hair2);
+  transition: border-color 0.12s;
+}
+.gw-console input:not([type='checkbox']):not([type='range']):focus,
+.gw-console select:focus {
+  border-bottom-color: var(--accent);
+}
+
+.gw-console :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gw-console .gw-btn,
+  .gw-console .gw-btn-ghost {
+    transition: none;
+  }
+}

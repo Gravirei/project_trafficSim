@@ -89,11 +89,7 @@ export function ChangePasswordForm() {
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={pending}
-          className="h-10 w-full rounded-md bg-accent-solid text-[13px] font-medium text-accent-on transition-opacity hover:opacity-90 disabled:opacity-50"
-        >
+        <button type="submit" disabled={pending} className="gw-btn w-full">
           {pending ? t('signingIn') : t('forcedPasswordChange')}
         </button>
       </form>

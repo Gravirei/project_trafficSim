@@ -12,13 +12,6 @@ import '../globals.css';
 
 // Self-hosted: a build that reaches out to a font CDN cannot be reproduced and
 // fails outright in a network-restricted build environment.
-const inter = localFont({
-  src: '../fonts/inter-latin.woff2',
-  weight: '100 900',
-  variable: '--font-inter',
-  display: 'swap',
-});
-
 const jetbrainsMono = localFont({
   src: '../fonts/jetbrains-mono-latin.woff2',
   weight: '100 800',
@@ -56,11 +49,7 @@ export default async function LocaleLayout({
   setRequestLocale(locale);
 
   return (
-    <html
-      lang={locale}
-      suppressHydrationWarning
-      className={`${inter.variable} ${jetbrainsMono.variable}`}
-    >
+    <html lang={locale} suppressHydrationWarning className={jetbrainsMono.variable}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: appearanceBootstrapScript }} />
       </head>

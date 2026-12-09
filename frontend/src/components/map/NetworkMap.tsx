@@ -314,7 +314,7 @@ export function NetworkMap({ junctions }: { junctions: ApiJunction[] }) {
           <button
             type="button"
             onClick={() => router.push(`/app/desk/${chosen.id}`)}
-            className="mt-4 h-8 w-full rounded-md bg-accent-solid text-[12.5px] font-medium text-accent-on transition-opacity hover:opacity-90"
+            className="gw-btn mt-4 w-full"
           >
             {t('openDesk')}
           </button>

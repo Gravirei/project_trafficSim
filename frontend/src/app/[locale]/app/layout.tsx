@@ -1,5 +1,7 @@
 import { getLocale, getMessages } from 'next-intl/server';
+import { dmSans, pixelify } from '@/app/fonts';
 import { ConsoleProviders } from '@/components/auth/ConsoleProviders';
+import '../../console.css';
 
 /**
  * The console ships only the namespaces its own screens read, so the console's
@@ -26,7 +28,7 @@ export default async function ConsoleRootLayout({ children }: { children: React.
 
   return (
     <ConsoleProviders locale={locale} messages={messages}>
-      {children}
+      <div className={`gw-console ${pixelify.variable} ${dmSans.variable}`}>{children}</div>
     </ConsoleProviders>
   );
 }

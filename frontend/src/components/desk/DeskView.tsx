@@ -124,7 +124,7 @@ export function DeskView({ junctionId }: { junctionId: string }) {
               type="button"
               disabled={!canCommand}
               onClick={() => feed.command({ kind: 'advancePhase' })}
-              className="h-8 shrink-0 rounded-md bg-accent-solid px-3 text-[12.5px] font-medium text-accent-on transition-opacity hover:opacity-90 disabled:opacity-35"
+              className="gw-btn shrink-0"
             >
               {t('advance')}
             </button>
@@ -220,11 +220,25 @@ export function DeskView({ junctionId }: { junctionId: string }) {
 
       {/* canvas */}
       <div className="grid place-items-center overflow-hidden p-6">
-        <canvas
-          ref={canvasRef}
-          style={{ width: 'min(100%, calc(100vh - 3rem))', aspectRatio: '1 / 1' }}
-          aria-label={t('canvasLabel', { code: feed.def.code, name: feed.def.name })}
-        />
+        <div className="gw-win">
+          <div className="gw-win-bar">
+            <span>
+              {feed.def.code} · {feed.def.name}
+            </span>
+            <span className="gw-dots">
+              <i />
+              <i />
+              <i />
+            </span>
+          </div>
+          <div className="gw-win-body">
+            <canvas
+              ref={canvasRef}
+              style={{ width: 'min(100%, calc(100vh - 9rem))', aspectRatio: '1 / 1' }}
+              aria-label={t('canvasLabel', { code: feed.def.code, name: feed.def.name })}
+            />
+          </div>
+        </div>
       </div>
 
       {/* telemetry rail */}

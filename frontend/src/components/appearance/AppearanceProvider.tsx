@@ -3,59 +3,54 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 export type ThemeMode = 'dark' | 'light';
-export type Accent = 'cobalt' | 'cyan' | 'violet';
 
 interface Appearance {
   mode: ThemeMode;
-  accent: Accent;
   setMode: (mode: ThemeMode) => void;
-  setAccent: (accent: Accent) => void;
 }
 
 const STORAGE_KEY = 'greenwave-appearance';
-const ACCENTS: Accent[] = ['cobalt', 'cyan', 'violet'];
 
 const AppearanceContext = createContext<Appearance | null>(null);
 
 /**
  * Appearance is a personal preference, not an org setting: the server holds
- * the default and each operator overrides it locally. Both attributes live on
+ * the default and each operator overrides it locally. The attribute lives on
  * <html> so the token layer in globals.css can resolve derived colours.
+ *
+ * There is no accent setting: mint is the single accent, exactly as on the
+ * marketing page.
  */
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<ThemeMode>('dark');
-  const [accent, setAccent] = useState<Accent>('cobalt');
   const firstRun = useRef(true);
 
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
-      const saved = JSON.parse(raw) as Partial<{ mode: ThemeMode; accent: Accent }>;
+      const saved = JSON.parse(raw) as Partial<{ mode: ThemeMode }>;
       if (saved.mode === 'dark' || saved.mode === 'light') setMode(saved.mode);
-      if (saved.accent && ACCENTS.includes(saved.accent)) setAccent(saved.accent);
     } catch {
-      // A malformed or blocked storage entry just means we keep the defaults.
+      // A malformed or blocked storage entry just means we keep the default.
     }
   }, []);
 
   useEffect(() => {
-    // The bootstrap script has already put the saved values on <html> before
+    // The bootstrap script has already put the saved value on <html> before
     // first paint. Writing the default state here would repaint the page in the
     // wrong theme for a frame, so the first pass is skipped.
     if (firstRun.current) {
       firstRun.current = false;
       return;
     }
-    const root = document.documentElement;
-    root.dataset.theme = mode;
-    root.dataset.accent = accent;
+    document.documentElement.dataset.theme = mode;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode, accent }));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode }));
     } catch {
       // Storage can be unavailable in private modes; appearance still applies.
     }
-  }, [mode, accent]);
+  }, [mode]);
 
   useEffect(() => {
     // React owns <html> and drops any attribute it did not render whenever it
@@ -65,19 +60,13 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement;
     const observer = new MutationObserver(() => {
       if (root.dataset.theme !== mode) root.dataset.theme = mode;
-      if (root.dataset.accent !== accent) root.dataset.accent = accent;
     });
-    observer.observe(root, {
-      attributes: true,
-      attributeFilter: ['data-theme', 'data-accent'],
-    });
+    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
     return () => observer.disconnect();
-  }, [mode, accent]);
+  }, [mode]);
 
   return (
-    <AppearanceContext.Provider value={{ mode, accent, setMode, setAccent }}>
-      {children}
-    </AppearanceContext.Provider>
+    <AppearanceContext.Provider value={{ mode, setMode }}>{children}</AppearanceContext.Provider>
   );
 }
 
@@ -93,11 +82,8 @@ export function useAppearance(): Appearance {
 export const appearanceBootstrapScript = `
 (function(){try{
   var s=JSON.parse(localStorage.getItem('${STORAGE_KEY}')||'{}');
-  var r=document.documentElement;
-  r.dataset.theme=(s.mode==='light'||s.mode==='dark')?s.mode:'dark';
-  r.dataset.accent=(['cobalt','cyan','violet'].indexOf(s.accent)>-1)?s.accent:'cobalt';
+  document.documentElement.dataset.theme=(s.mode==='light'||s.mode==='dark')?s.mode:'dark';
 }catch(e){
   document.documentElement.dataset.theme='dark';
-  document.documentElement.dataset.accent='cobalt';
 }})();
 `;

@@ -1,6 +1,6 @@
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
-import { dmSans, pixelify } from '@/components/marketing/fonts';
+import { dmSans, pixelify } from '@/app/fonts';
 import '../../marketing.css';
 
 /**

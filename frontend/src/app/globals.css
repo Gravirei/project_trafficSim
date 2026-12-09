@@ -3,82 +3,71 @@
 /* ========================================================================
  * GREENWAVE design tokens
  *
- * Surfaces and text are set by [data-theme]; the brand accent by
- * [data-accent]. Both live on <html> so derived tokens resolve correctly.
+ * The palette is the pixel language the marketing page introduced: navy
+ * surfaces, mint as the single accent, pink and amber for fault and warning.
+ * Surfaces and text follow [data-theme] on <html>.
  *
- * The accent is deliberately kept outside the signal palette: red, amber
- * and green mean signal state and alert severity only, never brand.
+ * Mint is both the accent and the healthy state, exactly as on the marketing
+ * page, where one colour is the primary action and the green signal.
  * ====================================================================== */
 
-/* ---------- surfaces & text ---------- */
 :root,
 [data-theme='dark'] {
-  --bg: #05070b;
-  --side: #070a0f;
-  --hair: rgb(255 255 255 / 0.07);
-  --hair2: rgb(255 255 255 / 0.13);
-  --fg: #e9edf3;
-  --muted: rgb(233 237 243 / 0.56);
-  --faint: rgb(233 237 243 / 0.3);
-  --glass: rgb(8 11 17 / 0.78);
+  --bg: #0b1034;
+  --side: #0f1546;
+  --panel: #22307c;
+  --paper: #161e5c;
+  --paper-2: #1b2467;
+  --frame: #3c50b6;
+  --frame-2: #5163c9;
+  --shadow: #2a3794;
+  --rule: #2d3987;
 
-  --fault: #ef4444;
-  --ok: #34d399;
-  --warn: #f59e0b;
+  --hair: rgb(154 164 220 / 0.16);
+  --hair2: rgb(154 164 220 / 0.3);
+
+  --fg: #e7eaff;
+  --muted: #a9b2ea;
+  --faint: rgb(169 178 234 / 0.55);
+  --glass: #161e5c;
+
+  --accent: #a6f0e6;
+  --accent-solid: #a6f0e6;
+  --accent-on: #1d2668;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+
+  --fault: #e88ac6;
+  --ok: #a6f0e6;
+  --warn: #f2d06b;
 }
 
 [data-theme='light'] {
-  --bg: #eef1f5;
-  --side: #e6eaf0;
-  --hair: rgb(11 18 32 / 0.08);
-  --hair2: rgb(11 18 32 / 0.16);
-  --fg: #0b1220;
-  --muted: rgb(11 18 32 / 0.6);
-  --faint: rgb(11 18 32 / 0.4);
-  --glass: rgb(255 255 255 / 0.82);
+  --bg: #cfd6f6;
+  --side: #e4e8fc;
+  --panel: #22307c;
+  --paper: #fbfbff;
+  --paper-2: #eef0fd;
+  --frame: #3c50b6;
+  --frame-2: #5163c9;
+  --shadow: #9aa6e4;
+  --rule: #9aa4dc;
 
-  --fault: #dc2626;
-  --ok: #059669;
-  --warn: #d97706;
-}
+  --hair: rgb(60 80 182 / 0.16);
+  --hair2: rgb(60 80 182 / 0.3);
 
-/* ---------- accent ----------
- * --accent is for text, markers and data lines on the page background.
- * --accent-solid / --accent-on are the filled-surface pair (buttons, calls to
- * action) and are chosen so the foreground clears WCAG AA at 4.5:1.
- */
-:root {
-  --accent: #3b82f6;
-  --accent-solid: #2563eb;
-  --accent-on: #ffffff;
-}
-[data-accent='cyan'] {
-  --accent: #22d3ee;
-  --accent-solid: #22d3ee;
-  --accent-on: #04222a;
-}
-[data-accent='violet'] {
-  --accent: #a78bfa;
-  --accent-solid: #a78bfa;
-  --accent-on: #171033;
-}
-[data-theme='light'][data-accent='cyan'] {
-  --accent: #0891b2;
-  --accent-solid: #0e7490;
-  --accent-on: #ffffff;
-}
-[data-theme='light'][data-accent='violet'] {
-  --accent: #7c3aed;
-  --accent-solid: #7c3aed;
-  --accent-on: #ffffff;
-}
+  --fg: #1c2462;
+  --muted: #4a538f;
+  --faint: rgb(74 83 143 / 0.6);
+  --glass: #fbfbff;
 
-/* ---------- derived from accent ---------- */
-:root {
+  --accent: #1f8f80;
+  --accent-solid: #a6f0e6;
+  --accent-on: #1d2668;
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
-  --road: color-mix(in srgb, var(--accent) 20%, transparent);
-  --road2: color-mix(in srgb, var(--accent) 42%, transparent);
-  --glow: color-mix(in srgb, var(--accent) 55%, transparent);
+
+  --fault: #c5579f;
+  --ok: #1f8f80;
+  --warn: #a87a06;
 }
 
 /* ---------- expose to Tailwind ---------- */
@@ -98,11 +87,8 @@
   --color-fault: var(--fault);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
-  --color-road: var(--road);
-  --color-road2: var(--road2);
-  --color-glow: var(--glow);
 
-  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-sans: system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
@@ -127,117 +113,6 @@
   }
 }
 
-/* ========================================================================
- * Design language
- *
- * Flat, hairline-separated, no gradients in UI chrome. Numerals are light
- * and large; labels are tiny and muted. The only filled surface is .glass.
- * ====================================================================== */
-
-.lbl {
-  font-size: 9.5px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--faint);
-}
-
-.numeral {
-  font-weight: 200;
-  letter-spacing: -0.035em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-/* status dot — used for severity, connection and comms state */
-.dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex: none;
-}
-
-/* hairline pill — scope selectors, connection state, map controls */
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--hair2);
-  color: var(--muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-/* horizontal meter — queue depth, demand share */
-.bar {
-  height: 3px;
-  border-radius: 2px;
-  background: var(--hair);
-  overflow: hidden;
-}
-.bar > i {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--accent);
-}
-
-.glass {
-  background: var(--glass);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid var(--hair2);
-  border-radius: 14px;
-}
-
-/* navigation rows — active state is a 2px accent line, not a filled pill */
-.nav-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.nav-item:hover {
-  color: var(--fg);
-  background: var(--hair);
-}
-.nav-item[data-active='true'] {
-  color: var(--fg);
-}
-.nav-item[data-active='true']::before {
-  content: '';
-  position: absolute;
-  inset-block: 7px;
-  inset-inline-start: -10px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-
-/* list rows */
-.row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 30px;
-  border-bottom: 1px solid var(--hair);
-  color: var(--muted);
-  font-size: 12.5px;
-}
-.row:last-child {
-  border-bottom: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -246,29 +121,4 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
-}
-
-/* Horizontal ticker used on the marketing page. */
-@keyframes marquee {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
-}
-
-/* A slow drift for the hero signal halo. */
-@keyframes pulse-slow {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  50% {
-    opacity: 0.55;
-  }
-}
-
-.animate-pulse-slow {
-  animation: pulse-slow 4s ease-in-out infinite;
 }
