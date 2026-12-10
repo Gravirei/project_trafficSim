@@ -1,5 +1,11 @@
-import { AiConfigView } from '@/components/admin/AiConfigView';
+import { Suspense } from 'react';
+import { AiControlView } from '@/components/admin/ai/AiControlView';
 
 export default function Page() {
-  return <AiConfigView />;
+  // useSearchParams needs a Suspense boundary above it.
+  return (
+    <Suspense fallback={null}>
+      <AiControlView />
+    </Suspense>
+  );
 }

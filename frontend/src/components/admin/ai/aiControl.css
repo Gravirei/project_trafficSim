@@ -1,0 +1,576 @@
+/* ========================================================================
+ * AI control
+ *
+ * Eight sub-tabs, one calm column each, at most 860 px wide. Ported from the
+ * approved demo's inline styles in prototypes/console/ai-control.html and
+ * scoped to `.gw-console`.
+ * ====================================================================== */
+
+.gw-console .subtabs {
+  flex: none;
+  min-height: 46px;
+  display: flex;
+  gap: 2px;
+  border-bottom: 2px solid var(--rule);
+  overflow-x: auto;
+}
+.gw-console .subtabs button {
+  font:
+    700 11px var(--font-display),
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 14px 16px 12px;
+  background: none;
+  border: 0;
+  color: var(--ink-3);
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -2px;
+  white-space: nowrap;
+}
+.gw-console .subtabs button:hover {
+  color: var(--ink);
+}
+.gw-console .subtabs button[aria-selected='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--mint-2);
+}
+.gw-console .aipane {
+  max-width: 860px;
+  display: grid;
+  gap: 28px;
+  padding: 8px 0 90px;
+}
+.gw-console .aipane[hidden] {
+  display: none !important;
+}
+.gw-console .aipane > header h2 {
+  margin: 0 0 6px;
+  font:
+    700 22px var(--font-pixel),
+    var(--font-display),
+    system-ui,
+    sans-serif;
+}
+.gw-console .aipane > header p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+  max-width: 640px;
+}
+.gw-console .block {
+  display: grid;
+  gap: 12px;
+}
+.gw-console .block > .lbl {
+  margin: 0;
+}
+.gw-console .hint {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  line-height: 1.55;
+}
+
+/* overview */
+.gw-console .hero {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 28px;
+  align-items: center;
+  padding: 26px 28px;
+  border: 2px solid var(--rule);
+  background: var(--surface);
+}
+.gw-console .hero .gwbot {
+  margin: 6px 10px 10px 6px;
+}
+.gw-console .hero h2 {
+  margin: 0;
+  font:
+    700 26px var(--font-pixel),
+    var(--font-display),
+    system-ui,
+    sans-serif;
+}
+.gw-console .hero .sub {
+  color: var(--ink-2);
+  font-size: 14px;
+  margin-top: 6px;
+}
+.gw-console .hero .row {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.gw-console .stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.gw-console .stat {
+  border: 2px solid var(--rule);
+  background: var(--surface);
+  padding: 14px 16px;
+  display: grid;
+  gap: 4px;
+  text-decoration: none;
+  color: var(--ink);
+}
+.gw-console a.stat:hover {
+  border-color: var(--mint-2);
+}
+.gw-console .stat .v {
+  font:
+    600 26px var(--font-mono),
+    ui-monospace,
+    monospace;
+}
+.gw-console .stat .s {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.gw-console .checklist {
+  display: grid;
+  border: 2px solid var(--rule);
+  background: var(--surface);
+}
+.gw-console .checklist button {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  padding: 13px 16px;
+  border: 0;
+  border-bottom: 1.5px solid var(--rule);
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  font:
+    14px var(--font-display),
+    system-ui,
+    sans-serif;
+}
+.gw-console .checklist button:last-child {
+  border-bottom: 0;
+}
+.gw-console .checklist button:hover {
+  background: var(--surface-2);
+}
+.gw-console .checklist .ok {
+  color: var(--good-ink);
+  font-weight: 700;
+}
+.gw-console .checklist .todo {
+  color: #f2c14b;
+  font-weight: 700;
+}
+.gw-console .checklist .r {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.gw-console .estop {
+  border: 2px solid var(--pink-2);
+  padding: 16px 18px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px;
+  align-items: center;
+}
+.gw-console .estop b {
+  font-size: 15px;
+}
+.gw-console .estop p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.gw-console .btn.danger {
+  background: var(--pink-2);
+  color: #fff;
+  border-color: var(--pink-2);
+}
+
+/* autonomy */
+.gw-console .levels {
+  display: grid;
+  gap: 10px;
+}
+.gw-console .level {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 4px 14px;
+  padding: 16px 18px;
+  border: 2px solid var(--rule);
+  background: var(--surface);
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+.gw-console .level .rd {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--rule);
+  border-radius: 50%;
+  margin-top: 2px;
+  grid-row: span 2;
+}
+.gw-console .level[aria-pressed='true'] {
+  border-color: var(--mint-2);
+  box-shadow: 4px 4px 0 var(--mint-2);
+}
+.gw-console .level[aria-pressed='true'] .rd {
+  border-color: var(--mint-2);
+  background: radial-gradient(circle, var(--mint-2) 0 45%, transparent 50%);
+}
+.gw-console .level.warn[aria-pressed='true'] {
+  border-color: #f2c14b;
+  box-shadow: 4px 4px 0 #f2c14b;
+}
+.gw-console .level.warn[aria-pressed='true'] .rd {
+  border-color: #f2c14b;
+  background: radial-gradient(circle, #f2c14b 0 45%, transparent 50%);
+}
+.gw-console .level b {
+  font-size: 15px;
+}
+.gw-console .level span.d {
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.gw-console .actions {
+  border: 2px solid var(--rule);
+  background: var(--surface);
+}
+.gw-console .arow {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1.5px solid var(--rule);
+}
+.gw-console .arow:last-child {
+  border-bottom: 0;
+}
+.gw-console .arow .n {
+  font-size: 14px;
+}
+.gw-console .arow .why {
+  font-size: 12px;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+.gw-console .mini-seg {
+  display: inline-flex;
+  border: 2px solid var(--rule);
+}
+.gw-console .mini-seg button {
+  font:
+    700 10.5px var(--font-display),
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.gw-console .mini-seg button + button {
+  border-left: 2px solid var(--rule);
+}
+.gw-console .mini-seg button[aria-pressed='true'] {
+  background: var(--mint);
+  color: #0d1030;
+}
+.gw-console .mini-seg button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* model */
+.gw-console .providers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.gw-console .prov {
+  border: 2px solid var(--rule);
+  background: var(--surface);
+  padding: 14px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  display: grid;
+  gap: 4px;
+}
+.gw-console .prov b {
+  font-size: 14px;
+}
+.gw-console .prov span {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.gw-console .prov[aria-pressed='true'] {
+  border-color: var(--mint-2);
+  box-shadow: 4px 4px 0 var(--mint-2);
+}
+.gw-console .fld {
+  display: grid;
+  gap: 6px;
+}
+.gw-console .fld input,
+.gw-console .fld select {
+  width: 100%;
+  font:
+    13px var(--font-display),
+    system-ui,
+    sans-serif;
+  padding: 8px 10px;
+  border: 2px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+}
+.gw-console .fld input.mono {
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+.gw-console .fld input:focus-visible,
+.gw-console .fld select:focus-visible {
+  outline: 2px solid var(--mint-2);
+  outline-offset: 1px;
+}
+.gw-console .two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.gw-console .testres {
+  font:
+    12.5px var(--font-mono),
+    ui-monospace,
+    monospace;
+  padding: 10px 12px;
+  border: 1.5px solid var(--rule);
+  background: var(--surface-2);
+}
+.gw-console .testres.ok {
+  border-color: var(--mint-2);
+  color: var(--good-ink);
+}
+.gw-console .testres.bad {
+  border-color: var(--pink-2);
+  color: var(--hot-ink);
+}
+
+/* sliders, cards, meters */
+.gw-console .sl {
+  display: grid;
+  grid-template-columns: 1fr 260px 70px;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 16px;
+  border-bottom: 1.5px solid var(--rule);
+}
+.gw-console .sl:last-child {
+  border-bottom: 0;
+}
+.gw-console .sl .n {
+  font-size: 14px;
+}
+.gw-console .sl .d {
+  font-size: 12px;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+.gw-console .sl input {
+  accent-color: var(--mint-2);
+  width: 100%;
+}
+.gw-console .sl .v {
+  font:
+    600 14px var(--font-mono),
+    ui-monospace,
+    monospace;
+  text-align: right;
+}
+.gw-console .card {
+  border: 2px solid var(--rule);
+  background: var(--surface);
+}
+.gw-console .meter {
+  height: 12px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--rule);
+}
+.gw-console .meter i {
+  display: block;
+  height: 100%;
+  background: var(--mint);
+}
+
+/* toggles */
+.gw-console .tg {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 16px;
+  border-bottom: 1.5px solid var(--rule);
+}
+.gw-console .tg:last-child {
+  border-bottom: 0;
+}
+.gw-console .tg .n {
+  font-size: 14px;
+}
+.gw-console .tg .d {
+  font-size: 12px;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+.gw-console .sw {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border: 2px solid var(--rule);
+  background: var(--surface-2);
+  cursor: pointer;
+  padding: 0;
+}
+.gw-console .sw::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  background: var(--ink-3);
+  transition: left 0.15s;
+}
+.gw-console .sw[aria-checked='true'] {
+  background: color-mix(in srgb, var(--mint) 35%, transparent);
+  border-color: var(--mint-2);
+}
+.gw-console .sw[aria-checked='true']::after {
+  left: 21px;
+  background: var(--mint-2);
+}
+.gw-console .sw:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.gw-console .lock {
+  font:
+    700 9.5px var(--font-display),
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  border: 1.5px solid var(--rule);
+  padding: 1px 5px;
+  margin-left: 6px;
+}
+
+/* junctions */
+.gw-console .jgrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.gw-console .jt {
+  border: 2px solid var(--rule);
+  padding: 9px 10px;
+  cursor: pointer;
+  background: var(--surface);
+  color: var(--ink-2);
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.gw-console .jt b {
+  display: block;
+  font:
+    700 13px var(--font-mono),
+    ui-monospace,
+    monospace;
+  color: var(--ink);
+}
+.gw-console .jt[aria-pressed='true'] {
+  border-color: var(--mint-2);
+  background: color-mix(in srgb, var(--mint) 14%, transparent);
+}
+.gw-console .quick {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* change log */
+.gw-console .log {
+  border: 2px solid var(--rule);
+  background: var(--surface);
+}
+.gw-console .log div {
+  display: grid;
+  grid-template-columns: 120px 1fr auto;
+  gap: 14px;
+  padding: 12px 16px;
+  border-bottom: 1.5px solid var(--rule);
+  font-size: 14px;
+}
+.gw-console .log div:last-child {
+  border-bottom: 0;
+}
+.gw-console .log .t {
+  font:
+    12px var(--font-mono),
+    ui-monospace,
+    monospace;
+  color: var(--ink-3);
+}
+.gw-console .log .u {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* the floating save bar */
+.gw-console .savebar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 22px;
+  z-index: 40;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px 10px 18px;
+  border: 2px solid var(--mint-2);
+  background: var(--surface);
+  box-shadow: 5px 5px 0 var(--mint-2);
+}
+.gw-console .savebar[hidden] {
+  display: none;
+}
+.gw-console .savebar .err {
+  font-size: 12.5px;
+  color: var(--hot-ink);
+}
+
+@media (max-width: 1280px) {
+  .gw-console .providers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gw-console .sl {
+    grid-template-columns: 1fr 180px 60px;
+  }
+}
