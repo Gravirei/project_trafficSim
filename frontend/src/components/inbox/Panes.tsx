@@ -82,7 +82,7 @@ function AskAi({ question, itemId }: { question: string; itemId: string }) {
   const { ask } = useAgent();
   return (
     <button type="button" className="btn ghost ask" onClick={() => ask(question, { itemId })}>
-      <span className="orb-mini" aria-hidden="true" />
+      <span className="orb-mini gw-round" aria-hidden="true" />
       Ask AI about this
     </button>
   );

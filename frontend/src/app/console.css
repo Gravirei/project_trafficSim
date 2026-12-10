@@ -87,8 +87,9 @@
 }
 
 /* Square corners everywhere. MapLibre ships its own rounded controls and the
-   map is explicitly out of scope, so its subtree is left alone. */
-.gw-console *:not(.maplibregl-map):not(.maplibregl-map *) {
+   map is explicitly out of scope, so its subtree is left alone — and so is the
+   bot, whose body, eyes and dots are round by design. */
+.gw-console *:not(.maplibregl-map, .maplibregl-map *, .gw-round, .gw-round *) {
   border-radius: 0;
 }
 

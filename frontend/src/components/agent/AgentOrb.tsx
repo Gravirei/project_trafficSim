@@ -416,7 +416,7 @@ export function AgentOrb() {
         onMouseLeave={() => setHovered(false)}
       >
         <BotFace size={60} expression={expression} />
-        <span className="orb-badge" hidden={open || needsYou === 0}>
+        <span className="orb-badge gw-round" hidden={open || needsYou === 0}>
           {needsYou}
         </span>
       </button>

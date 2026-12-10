@@ -36,7 +36,7 @@ export function BotFace({
   return (
     <span
       ref={ref}
-      className={cn('gwbot', expression !== 'neutral' && expression, className)}
+      className={cn('gwbot gw-round', expression !== 'neutral' && expression, className)}
       style={{ '--sz': `${size}px` } as CSSProperties}
       aria-hidden="true"
     >

@@ -6,10 +6,19 @@
  * `.gw-console`, like the rest of the console.
  * ====================================================================== */
 
+/* The page is a head and a box that fills what is left; the three columns
+   scroll on their own, so the page itself never scrolls. */
+.gw-console .content.inbox-page {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+  overflow: hidden;
+  padding-bottom: 22px;
+}
+
 .gw-console .ibx {
   display: grid;
   grid-template-columns: 210px 400px minmax(0, 1fr);
-  height: calc(100vh - 104px);
+  height: 100%;
   min-height: 560px;
   border: 2px solid var(--rule);
   background: var(--surface);

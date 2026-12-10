@@ -43,6 +43,20 @@ const FOLDERS: Array<{ key: ApiInboxFolder; name: string; colour: string }> = [
 
 const FOLDER_KEYS = FOLDERS.map((folder) => folder.key);
 
+/** The demo's folder list, with its two small headings between the groups. */
+const FOLDER_LIST: Array<{ folder: (typeof FOLDERS)[number] } | { heading: string }> = [
+  { folder: FOLDERS[0] },
+  { folder: FOLDERS[1] },
+  { heading: 'By type' },
+  { folder: FOLDERS[2] },
+  { folder: FOLDERS[3] },
+  { folder: FOLDERS[4] },
+  { folder: FOLDERS[5] },
+  { folder: FOLDERS[6] },
+  { heading: 'Closed' },
+  { folder: FOLDERS[7] },
+];
+
 function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-GB', {
     timeZone: 'Asia/Dhaka',
@@ -166,6 +180,15 @@ export function InboxView() {
     };
   }, [api, selected]);
 
+  // The demo opens the first item of a folder rather than an empty pane, and
+  // the same happens when the selection has gone — after an approval moves an
+  // item to Done, say. `replace` keeps Back working.
+  useEffect(() => {
+    if (list.items.length === 0) return;
+    if (selected && list.items.some((item) => item.id === selected)) return;
+    setUrl(folder, list.items[0].id);
+  }, [folder, list.items, selected, setUrl]);
+
   const select = useCallback(
     (item: ApiInboxItem) => {
       setUrl(folder, item.id);
@@ -235,170 +258,186 @@ export function InboxView() {
   }, [api, list.items, loadList]);
 
   return (
-    <div className="ibx">
-      <nav className="fold" aria-label="Folders">
-        {FOLDERS.map((entry) => {
-          const total = counts?.total[entry.key] ?? 0;
-          return (
-            <button
-              key={entry.key}
-              type="button"
-              aria-current={folder === entry.key}
-              onClick={() => setUrl(entry.key, null)}
-            >
-              <i style={{ background: entry.colour }} aria-hidden="true" />
-              {entry.name}
-              <span className={`n ${entry.key === 'need' && total > 0 ? 'hot' : ''}`}>
-                {total || ''}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
-
-      <section className="list" aria-label="Messages">
-        <div className="lhead">
-          <div className="row1">
-            <h2>{folderName}</h2>
-            <span className="sp" />
-            <button type="button" className="linkbtn" onClick={markAllRead}>
-              Mark all read
-            </button>
-          </div>
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search the inbox…  (junction, rule, words)"
-            aria-label="Search the inbox"
-          />
+    <div className="content inbox-page">
+      <div className="pagehead">
+        <div>
+          <div className="crumb">Operations · Rajshahi network</div>
+          <h1>Agent inbox</h1>
         </div>
+      </div>
 
-        <div className="items" ref={listRef}>
-          {loading && list.items.length === 0 ? (
-            <div className="empty" style={{ height: 200 }}>
-              Loading…
-            </div>
-          ) : list.items.length === 0 ? (
-            <div className="empty" style={{ height: 200 }}>
-              Nothing here. Nice.
-            </div>
-          ) : (
-            list.items.map((item) => {
-              const tag = stateTag(item);
-              return (
-                <div
-                  key={item.id}
-                  className={`it${item.unread ? ' unread' : ''}${item.id === selected ? ' sel' : ''}`}
-                  data-id={item.id}
-                  tabIndex={0}
-                  role="button"
-                  aria-current={item.id === selected}
-                  onClick={() => select(item)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      select(item);
-                    }
-                  }}
+      <div className="ibx">
+        <nav className="fold" aria-label="Folders">
+          {FOLDER_LIST.map((row) =>
+            'heading' in row ? (
+              <div className="lbl" key={row.heading}>
+                {row.heading}
+              </div>
+            ) : (
+              <button
+                key={row.folder.key}
+                type="button"
+                aria-current={folder === row.folder.key}
+                onClick={() => setUrl(row.folder.key, null)}
+              >
+                <i style={{ background: row.folder.colour }} aria-hidden="true" />
+                {row.folder.name}
+                <span
+                  className={`n ${
+                    row.folder.key === 'need' && (counts?.total.need ?? 0) > 0 ? 'hot' : ''
+                  }`}
                 >
-                  <span className="dot" aria-hidden="true" />
-                  <span className="ttl">{item.title}</span>
-                  <span className="tm">{clock(item.time)}</span>
-                  <span className="pv">{item.preview}</span>
-                  <span className="meta">
-                    <span className={`kind k-${item.kind}`}>
-                      {item.kind === 'decision' ? 'AI decision' : item.kind}
-                    </span>
-                    {item.junctions.slice(0, 3).map((code) => (
-                      <span className="code" key={code}>
-                        {code}
-                      </span>
-                    ))}
-                    {item.junctions.length > 3 && (
-                      <span className="code">+{item.junctions.length - 3}</span>
-                    )}
-                    {tag && (
-                      <span className={`state ${tag.tone === 'plain' ? '' : tag.tone}`}>
-                        {tag.label}
-                      </span>
-                    )}
-                    {item.muted && <span className="state">MUTED</span>}
-                  </span>
-                </div>
-              );
-            })
+                  {counts?.total[row.folder.key] || ''}
+                </span>
+              </button>
+            )
           )}
+        </nav>
 
-          {list.muted && folder !== 'alert' && (
-            <div className="collapsed">
-              <b>{list.muted.count.toLocaleString('en-GB')} similar alerts</b> muted by the agent
-              {list.muted.incidentTitle ? ` · part of “${list.muted.incidentTitle}”` : ''} ·{' '}
-              <button type="button" onClick={() => setUrl('alert', null)}>
-                show
+        <section className="list" aria-label="Messages">
+          <div className="lhead">
+            <div className="row1">
+              <h2>{folderName}</h2>
+              <span className="sp" />
+              <button type="button" className="linkbtn" onClick={markAllRead}>
+                Mark all read
               </button>
             </div>
-          )}
-        </div>
-      </section>
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search the inbox…  (junction, rule, words)"
+              aria-label="Search the inbox"
+            />
+          </div>
 
-      <article className="read" aria-live="polite">
-        {detail ? (
-          <div className="wrap">
-            {detail.kind === 'suggestion' && (
-              <SuggestionPane
-                detail={detail}
-                actions={actions}
-                act={act}
-                busy={busy}
-                error={error}
-                onOpen={(id) => setUrl(folder, id)}
-              />
+          <div className="items" ref={listRef}>
+            {loading && list.items.length === 0 ? (
+              <div className="empty" style={{ height: 200 }}>
+                Loading…
+              </div>
+            ) : list.items.length === 0 ? (
+              <div className="empty" style={{ height: 200 }}>
+                Nothing here.
+              </div>
+            ) : (
+              list.items.map((item) => {
+                const tag = stateTag(item);
+                return (
+                  <div
+                    key={item.id}
+                    className={`it${item.unread ? ' unread' : ''}${item.id === selected ? ' sel' : ''}`}
+                    data-id={item.id}
+                    tabIndex={0}
+                    role="button"
+                    aria-current={item.id === selected}
+                    onClick={() => select(item)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        select(item);
+                      }
+                    }}
+                  >
+                    <span className="dot" aria-hidden="true" />
+                    <span className="ttl">{item.title}</span>
+                    <span className="tm">{clock(item.time)}</span>
+                    <span className="pv">{item.preview}</span>
+                    <span className="meta">
+                      <span className={`kind k-${item.kind}`}>
+                        {item.kind === 'decision' ? 'AI decision' : item.kind}
+                      </span>
+                      {item.junctions.slice(0, 3).map((code) => (
+                        <span className="code" key={code}>
+                          {code}
+                        </span>
+                      ))}
+                      {item.junctions.length > 3 && (
+                        <span className="code">+{item.junctions.length - 3}</span>
+                      )}
+                      {tag && (
+                        <span className={`state ${tag.tone === 'plain' ? '' : tag.tone}`}>
+                          {tag.label}
+                        </span>
+                      )}
+                      {item.muted && <span className="state">MUTED</span>}
+                    </span>
+                  </div>
+                );
+              })
             )}
-            {detail.kind === 'incident' && (
-              <IncidentPane
-                detail={detail}
-                actions={actions}
-                act={act}
-                busy={busy}
-                error={error}
-                onOpen={(id) => setUrl(folder, id)}
-              />
-            )}
-            {detail.kind === 'alert' && (
-              <AlertPane
-                detail={detail}
-                actions={actions}
-                act={act}
-                busy={busy}
-                error={error}
-                onOpen={(id) => setUrl('all', id)}
-              />
-            )}
-            {detail.kind === 'decision' && (
-              <DecisionPane
-                detail={detail}
-                actions={actions}
-                act={act}
-                busy={busy}
-                error={error}
-                onOpen={(id) => setUrl(folder, id)}
-              />
-            )}
-            {detail.kind === 'briefing' && (
-              <BriefingPane
-                detail={detail}
-                actions={actions}
-                act={act}
-                busy={busy}
-                error={error}
-                onOpen={(id) => setUrl(folder, id)}
-              />
+
+            {list.muted && folder !== 'alert' && (
+              <div className="collapsed">
+                <b>{list.muted.count.toLocaleString('en-GB')} similar alerts</b> muted by the agent
+                {list.muted.incidentTitle ? ` · part of “${list.muted.incidentTitle}”` : ''} ·{' '}
+                <button type="button" onClick={() => setUrl('alert', null)}>
+                  show
+                </button>
+              </div>
             )}
           </div>
-        ) : (
-          <div className="empty">Select an item</div>
-        )}
-      </article>
+        </section>
+
+        <article className="read" aria-live="polite">
+          {detail ? (
+            <div className="wrap">
+              {detail.kind === 'suggestion' && (
+                <SuggestionPane
+                  detail={detail}
+                  actions={actions}
+                  act={act}
+                  busy={busy}
+                  error={error}
+                  onOpen={(id) => setUrl(folder, id)}
+                />
+              )}
+              {detail.kind === 'incident' && (
+                <IncidentPane
+                  detail={detail}
+                  actions={actions}
+                  act={act}
+                  busy={busy}
+                  error={error}
+                  onOpen={(id) => setUrl(folder, id)}
+                />
+              )}
+              {detail.kind === 'alert' && (
+                <AlertPane
+                  detail={detail}
+                  actions={actions}
+                  act={act}
+                  busy={busy}
+                  error={error}
+                  onOpen={(id) => setUrl('all', id)}
+                />
+              )}
+              {detail.kind === 'decision' && (
+                <DecisionPane
+                  detail={detail}
+                  actions={actions}
+                  act={act}
+                  busy={busy}
+                  error={error}
+                  onOpen={(id) => setUrl(folder, id)}
+                />
+              )}
+              {detail.kind === 'briefing' && (
+                <BriefingPane
+                  detail={detail}
+                  actions={actions}
+                  act={act}
+                  busy={busy}
+                  error={error}
+                  onOpen={(id) => setUrl(folder, id)}
+                />
+              )}
+            </div>
+          ) : (
+            <div className="empty">Select an item</div>
+          )}
+        </article>
+      </div>
     </div>
   );
 }
