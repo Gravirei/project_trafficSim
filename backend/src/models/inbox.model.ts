@@ -264,6 +264,32 @@ export const InboxModel = {
     return result.rows[0] ? toSuggestion(result.rows[0]) : null;
   },
 
+  /** How many suggestions are waiting for a decision in the caller's scope. */
+  async countPending(junctionIds: string[] | null): Promise<number> {
+    const params: unknown[] = [];
+    const scope =
+      junctionIds === null ? '' : `AND junction_ids && $${params.push(junctionIds)}::text[]`;
+    const result = await pool.query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n FROM suggestion WHERE status = 'pending' ${scope}`,
+      params
+    );
+    return Number(result.rows[0]?.n ?? 0);
+  },
+
+  /** The newest suggestion waiting for a decision, for the bot's nudge. */
+  async newestPending(junctionIds: string[] | null): Promise<{ id: string; title: string } | null> {
+    const params: unknown[] = [];
+    const scope =
+      junctionIds === null ? '' : `AND junction_ids && $${params.push(junctionIds)}::text[]`;
+    const result = await pool.query<{ id: string; title: string }>(
+      `SELECT id, title FROM suggestion WHERE status = 'pending' ${scope}
+        ORDER BY created_at DESC LIMIT 1`,
+      params
+    );
+    const row = result.rows[0];
+    return row ? { id: String(row.id), title: String(row.title) } : null;
+  },
+
   async decideSuggestion(
     id: string,
     status: string,

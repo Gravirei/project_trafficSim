@@ -1,0 +1,471 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import Link from 'next/link';
+import { cn } from '@/lib/utils';
+import { BotFace, type BotExpression } from './BotFace';
+import { useAgent, type UiMessage } from './AgentContext';
+
+/**
+ * The floating bot and its chat panel, mounted once in the console shell so it
+ * is on every page. The bot only ever reads and proposes: a proposal is a card
+ * that links to the Agent inbox, where a person decides.
+ */
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+/** Bullets, bold and code, and nothing else: the answer is text, never markup. */
+function renderAnswer(text: string): ReactNode[] {
+  const inline = (line: string, key: string): ReactNode[] =>
+    line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, index) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return <strong key={`${key}-${index}`}>{part.slice(2, -2)}</strong>;
+      }
+      if (part.startsWith('`') && part.endsWith('`')) {
+        return <code key={`${key}-${index}`}>{part.slice(1, -1)}</code>;
+      }
+      return <span key={`${key}-${index}`}>{part}</span>;
+    });
+
+  const nodes: ReactNode[] = [];
+  const lines = text.split('\n');
+  let bullets: string[] = [];
+
+  const flush = (key: string) => {
+    if (bullets.length === 0) return;
+    nodes.push(
+      <ul key={key}>
+        {bullets.map((item, index) => (
+          <li key={`${key}-${index}`}>{inline(item, `${key}-${index}`)}</li>
+        ))}
+      </ul>
+    );
+    bullets = [];
+  };
+
+  lines.forEach((raw, index) => {
+    const line = raw.trim();
+    if (line === '') {
+      flush(`b${index}`);
+      return;
+    }
+    const bullet = line.match(/^[-*]\s+(.*)$/);
+    if (bullet) {
+      bullets.push(bullet[1]);
+      return;
+    }
+    flush(`b${index}`);
+    nodes.push(<p key={`p${index}`}>{inline(line, `p${index}`)}</p>);
+  });
+  flush('bend');
+  return nodes;
+}
+
+function Answer({ message }: { message: UiMessage }) {
+  return (
+    <div className={cn('om ai', message.failed && 'failed')}>
+      {message.tools.length > 0 && (
+        <div className="used">
+          {message.tools.map((tool, index) => (
+            <span
+              key={`${tool.name}-${index}`}
+              className={cn(!tool.done && 'running', tool.done && !tool.ok && 'refused')}
+            >
+              {tool.name}
+              {tool.args ? `(${tool.args})` : '()'}
+            </span>
+          ))}
+        </div>
+      )}
+      {message.text ? (
+        <div className="txt">{renderAnswer(message.text)}</div>
+      ) : (
+        <div className="dots" aria-label="Thinking">
+          <span />
+          <span />
+          <span />
+        </div>
+      )}
+      {message.proposals.length > 0 && (
+        <div className="acts">
+          {message.proposals.map((proposal) => (
+            <Link key={proposal.id} href={`/app/inbox?folder=need&item=s:${proposal.id}`}>
+              Review in inbox
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AgentOrb() {
+  const {
+    open,
+    setOpen,
+    messages,
+    busy,
+    listening,
+    setListening,
+    needsYou,
+    nudge,
+    dismissNudge,
+    modelState,
+    asleep,
+    isAdmin,
+    pageTitle,
+    chips,
+    ask,
+    newConversation,
+    announcement,
+  } = useAgent();
+
+  const [hovered, setHovered] = useState(false);
+  const [afterAnswer, setAfterAnswer] = useState(false);
+  const [alerted, setAlerted] = useState(false);
+  const [hopping, setHopping] = useState(false);
+  const [wide, setWide] = useState(false);
+  const [input, setInput] = useState('');
+  const [canSpeak, setCanSpeak] = useState(false);
+
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const hopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wasBusy = useRef(false);
+  const wasOpen = useRef(false);
+
+  const usable = modelState === 'ready';
+
+  const expression: BotExpression = listening
+    ? 'surprised'
+    : busy
+      ? 'think'
+      : afterAnswer
+        ? 'happy'
+        : hovered
+          ? 'happy'
+          : alerted
+            ? 'alert'
+            : asleep
+              ? 'sleep'
+              : 'neutral';
+
+  const hop = useCallback(() => {
+    setHopping(true);
+    if (hopTimer.current) clearTimeout(hopTimer.current);
+    hopTimer.current = setTimeout(() => setHopping(false), 520);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (hopTimer.current) clearTimeout(hopTimer.current);
+    },
+    []
+  );
+
+  // A moment of happiness once an answer has landed.
+  useEffect(() => {
+    if (wasBusy.current && !busy) {
+      setAfterAnswer(true);
+      const timer = setTimeout(() => setAfterAnswer(false), 1400);
+      wasBusy.current = busy;
+      return () => clearTimeout(timer);
+    }
+    if (busy) setAfterAnswer(false);
+    wasBusy.current = busy;
+  }, [busy]);
+
+  // The bot hops and looks alarmed for a moment when it has something to say.
+  useEffect(() => {
+    if (!nudge) return;
+    hop();
+    setAlerted(true);
+    const timer = setTimeout(() => setAlerted(false), 2600);
+    return () => clearTimeout(timer);
+  }, [hop, nudge]);
+
+  // Focus follows the panel: into the input on open, back to the bot on close.
+  useEffect(() => {
+    if (open && !wasOpen.current) {
+      const timer = setTimeout(() => inputRef.current?.focus(), 60);
+      wasOpen.current = open;
+      return () => clearTimeout(timer);
+    }
+    if (!open && wasOpen.current) buttonRef.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+
+  // Keep the newest message in view.
+  useEffect(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [messages]);
+
+  useEffect(() => {
+    const speech = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionCtor;
+      webkitSpeechRecognition?: SpeechRecognitionCtor;
+    };
+    setCanSpeak(Boolean(speech.SpeechRecognition || speech.webkitSpeechRecognition));
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'j') {
+        event.preventDefault();
+        setOpen(!open);
+      } else if (event.key === 'Escape' && open) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, setOpen]);
+
+  const speak = useCallback(() => {
+    const speech = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionCtor;
+      webkitSpeechRecognition?: SpeechRecognitionCtor;
+    };
+    const Ctor = speech.SpeechRecognition ?? speech.webkitSpeechRecognition;
+    if (!Ctor || listening) return;
+
+    const recognition = new Ctor();
+    recognition.lang = document.documentElement.lang || 'en-US';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = (event) => {
+      const text = event.results[0]?.[0]?.transcript;
+      if (text) ask(text);
+    };
+    recognition.onerror = () => setListening(false);
+    recognition.onend = () => setListening(false);
+    setListening(true);
+    recognition.start();
+  }, [ask, listening, setListening]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const text = input.trim();
+    if (!text || !usable) return;
+    setInput('');
+    ask(text);
+  };
+
+  return (
+    <>
+      <p className="sr-only" role="status">
+        {announcement}
+      </p>
+
+      {nudge && !open && (
+        <div className="orb-nudge" role="status">
+          <span>
+            <b>{nudge.title}</b> needs your decision.
+          </span>
+          <button type="button" className="x" aria-label="Dismiss" onClick={dismissNudge}>
+            ×
+          </button>
+          <Link href={`/app/inbox?folder=need&item=s:${nudge.id}`} onClick={dismissNudge}>
+            Review in inbox →
+          </Link>
+        </div>
+      )}
+
+      <section className={cn('orb-panel', wide && 'wide')} hidden={!open} aria-label="Greenwave AI">
+        <div className="orb-head">
+          <BotFace size={26} expression={expression} />
+          <span className="t">Greenwave AI</span>
+          <span className="ctx">on: {pageTitle}</span>
+          <span className="sp" />
+          <button
+            type="button"
+            onClick={newConversation}
+            title="New conversation"
+            aria-label="New conversation"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+            >
+              <path d="M8 3v10M3 8h10" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => setWide((prev) => !prev)}
+            title={wide ? 'Collapse' : 'Expand'}
+            aria-label={wide ? 'Collapse' : 'Expand'}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+            >
+              <path d="M10 2h4v4M6 14H2v-4M14 2l-5 5M2 14l5-5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            title="Close (Esc)"
+            aria-label="Close"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            >
+              <path d="M3 3l10 10M13 3L3 13" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="orb-msgs" ref={listRef}>
+          {!usable && (
+            <div className="orb-hello">
+              <BotFace size={74} expression={expression} />
+              {isAdmin ? (
+                <>
+                  <h3>Connect a model</h3>
+                  <p>
+                    The assistant needs a model before it can answer. Nothing else in the console
+                    depends on it.
+                  </p>
+                  <Link href="/app/admin/ai?tab=model" onClick={() => setOpen(false)}>
+                    Open AI control →
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <h3>The AI is unavailable</h3>
+                  <p>An administrator has not connected a model yet.</p>
+                </>
+              )}
+            </div>
+          )}
+          {usable && messages.length === 0 && (
+            <div className="orb-hello">
+              <BotFace size={74} expression={expression} />
+              <h3>Good afternoon.</h3>
+              <p>
+                I watch the junctions you can see, their alerts and their experiments. Ask me
+                anything about the system, or pick a question below.
+              </p>
+            </div>
+          )}
+          {messages.map((message) =>
+            message.role === 'user' ? (
+              <div className="om me" key={message.id}>
+                {message.text}
+              </div>
+            ) : (
+              <Answer key={message.id} message={message} />
+            )
+          )}
+        </div>
+
+        <div className="orb-foot">
+          <div className="orb-chips">
+            {chips.map((chip) => (
+              <button type="button" key={chip} disabled={!usable || busy} onClick={() => ask(chip)}>
+                {chip}
+              </button>
+            ))}
+          </div>
+          <form className="orb-in" onSubmit={submit}>
+            <input
+              ref={inputRef}
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              placeholder={usable ? 'Ask, or tell me what to look into…' : 'No model connected'}
+              autoComplete="off"
+              aria-label="Message"
+              disabled={!usable}
+            />
+            {canSpeak && (
+              <button
+                type="button"
+                className={cn(listening && 'rec')}
+                onClick={speak}
+                disabled={!usable}
+                title="Speak"
+                aria-label="Speak"
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                >
+                  <rect x="5.5" y="1.5" width="5" height="8" rx="2.5" />
+                  <path d="M3 8a5 5 0 0010 0M8 13v2" />
+                </svg>
+              </button>
+            )}
+            <button
+              className="send"
+              type="submit"
+              disabled={!usable || !input.trim()}
+              title="Send"
+              aria-label="Send"
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M2 2l12 6-12 6 2-6z" />
+              </svg>
+            </button>
+          </form>
+          <div className="orb-hint">
+            <span>Proposes changes to the inbox · never applies them</span>
+            <span>
+              <kbd>Ctrl</kbd> <kbd>J</kbd>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <button
+        ref={buttonRef}
+        type="button"
+        className={cn('orb', open && 'open', hopping && 'hop')}
+        aria-label="Open Greenwave AI, Ctrl+J"
+        aria-expanded={open}
+        title="Greenwave AI · Ctrl+J"
+        onClick={() => {
+          hop();
+          setOpen(!open);
+        }}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+      >
+        <BotFace size={60} expression={expression} />
+        <span className="orb-badge" hidden={open || needsYou === 0}>
+          {needsYou}
+        </span>
+      </button>
+    </>
+  );
+}

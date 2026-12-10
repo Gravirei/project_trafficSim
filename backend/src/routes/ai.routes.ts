@@ -30,6 +30,25 @@ const WINDOW_MINUTES: Record<string, number> = { '1h': 60, '6h': 360, '24h': 144
 
 export { configPatchSchema };
 
+/**
+ * What the bot needs to know before anyone types: is there a model, is the bot
+ * switched on, and is autonomy off. Readable by a maintainer, and it carries
+ * no key, no base URL and nothing about the configuration itself.
+ */
+router.get(
+  '/status',
+  asyncHandler(async (_req: Request, res: Response) => {
+    const config = await AiModel.getConfig();
+    res.json({
+      data: {
+        configured: Boolean(config && modelUsable(config)),
+        orb: config?.capabilities.orb ?? false,
+        autonomy: config?.autonomy ?? 'off',
+      },
+    });
+  })
+);
+
 /** The key is never returned, only whether one is set and its last four characters. */
 async function publicConfig() {
   const [config, key, spend] = await Promise.all([

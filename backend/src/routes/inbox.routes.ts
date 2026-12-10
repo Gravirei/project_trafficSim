@@ -7,7 +7,7 @@ import { alertEngine } from '../engine/alertEngine';
 import { simServer } from '../engine/simServer';
 import { executeCommand } from './commands.routes';
 import { safetyCheck } from '../lib/ai/analysers/runner';
-import { canControlJunction } from '../lib/access';
+import { canControlJunction, controllableJunctionIds } from '../lib/access';
 import type { Role } from '../models/user.model';
 import { authenticate, authorize, requireUsableAccount } from '../middleware/auth';
 import { validate } from '../middleware/validate';
@@ -19,6 +19,23 @@ router.use(authenticate, requireUsableAccount);
 
 const idParam = z.object({ id: z.coerce.number().int().positive() });
 const reasonSchema = z.object({ reason: z.string().trim().min(3).max(500) }).strict();
+
+/**
+ * What the shell and the bot badge show: how many suggestions are waiting for
+ * this account, and the newest of them so a nudge can link straight to it.
+ */
+router.get(
+  '/counts',
+  asyncHandler(async (req: Request, res: Response) => {
+    const user = req.user!;
+    const junctionIds = await controllableJunctionIds(user.id, user.role);
+    const [needsYou, next] = await Promise.all([
+      InboxModel.countPending(junctionIds),
+      InboxModel.newestPending(junctionIds),
+    ]);
+    res.json({ data: { needsYou, next } });
+  })
+);
 
 /** A suggestion may be undone for this long after it was applied. */
 const UNDO_WINDOW_MS = 24 * 3_600_000;

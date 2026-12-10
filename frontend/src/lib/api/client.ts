@@ -25,6 +25,12 @@ import type {
   ApiAiDecision,
   ApiAiPerformance,
   ApiAiTestResult,
+  ApiAiConversation,
+  ApiAiMessage,
+  ApiChatEvent,
+  ApiChatRequest,
+  ApiInboxCounts,
+  ApiAiStatus,
   ApiAuditEntry,
   ApiSession,
   ApiSubsystem,
@@ -133,6 +139,18 @@ export interface ApiClient {
   getHistoryOverview(junctionId: string, hours?: number): Promise<ApiOverviewPoint[]>;
   getHistoryEvents(query?: ApiHistoryQuery): Promise<ApiHistoryEvent[]>;
   command(id: string, kind: string, body?: unknown): Promise<ApiCommandResult>;
+  getInboxCounts(): Promise<ApiInboxCounts>;
+  getAiStatus(): Promise<ApiAiStatus>;
+  getAiConversations(limit?: number): Promise<ApiAiConversation[]>;
+  getAiConversation(
+    id: string
+  ): Promise<{ conversation: ApiAiConversation; messages: ApiAiMessage[] }>;
+  /** Streams one answer; resolves when the stream ends. */
+  streamChat(
+    input: ApiChatRequest,
+    onEvent: (event: ApiChatEvent) => void,
+    signal?: AbortSignal
+  ): Promise<void>;
 }
 
 function makeHeaders(token: string | null, hasBody: boolean): Record<string, string> {
@@ -491,5 +509,81 @@ export function createApi(opts: ApiClientOptions): ApiClient {
     },
     command: (id, kind, body) =>
       call<ApiCommandResult>('POST', `/api/commands/${id}/${kind}`, body ?? {}),
+
+    getInboxCounts: async () => {
+      const res = await call<{ data: ApiInboxCounts }>('GET', '/api/inbox/counts');
+      return res.data;
+    },
+
+    getAiStatus: async () => {
+      const res = await call<{ data: ApiAiStatus }>('GET', '/api/ai/status');
+      return res.data;
+    },
+
+    getAiConversations: async (limit = 10) => {
+      const res = await call<{ data: ApiAiConversation[] }>(
+        'GET',
+        `/api/ai/conversations?limit=${limit}`
+      );
+      return res.data;
+    },
+
+    getAiConversation: async (id) => {
+      const res = await call<{
+        data: { conversation: ApiAiConversation; messages: ApiAiMessage[] };
+      }>('GET', `/api/ai/conversations/${encodeURIComponent(id)}`);
+      return res.data;
+    },
+
+    streamChat: async (input, onEvent, signal) => {
+      const res = await fetchImpl(`${baseUrl}/api/ai/chat`, {
+        method: 'POST',
+        headers: makeHeaders(getToken(), true),
+        body: JSON.stringify(input),
+        signal,
+      });
+
+      if (!res.ok || !res.body) {
+        const text = await res.text();
+        let message = `POST /api/ai/chat failed (${res.status})`;
+        try {
+          const parsed = JSON.parse(text) as { error?: string };
+          if (parsed.error) message = parsed.error;
+        } catch {
+          // A plain-text body is a proxy or limiter answering, not the API.
+        }
+        throw new ApiError(res.status, message, text);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        // Frames are separated by a blank line; a partial frame waits for more.
+        let split = buffer.indexOf('\n\n');
+        while (split !== -1) {
+          const frame = buffer.slice(0, split);
+          buffer = buffer.slice(split + 2);
+          const data = frame
+            .split('\n')
+            .find((line) => line.startsWith('data:'))
+            ?.slice(5)
+            .trim();
+          if (data) {
+            try {
+              onEvent(JSON.parse(data) as ApiChatEvent);
+            } catch {
+              // A frame that is not JSON is not an event; the next one is.
+            }
+          }
+          split = buffer.indexOf('\n\n');
+        }
+      }
+    },
   };
 }

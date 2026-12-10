@@ -361,6 +361,8 @@ export interface ApiAiConfig {
   model: string;
   reviewIntervalS: number;
   dailyCapUsd: number;
+  /** Whether the last connection test found the model able to call tools. */
+  toolsSupported?: boolean;
   updatedAt: string;
 }
 
@@ -541,4 +543,51 @@ export interface ApiExperimentSummary {
   created_at: string;
   completed_at: string | null;
   runs: ApiExperimentSummaryRun[];
+}
+
+export interface ApiInboxCounts {
+  /** Suggestions waiting for this account to decide. */
+  needsYou: number;
+  /** The newest of them, so a nudge can link straight to it. */
+  next: { id: string; title: string } | null;
+}
+
+export interface ApiAiConversation {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ApiAiMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  tool_calls: Array<{ name: string; args: Record<string, unknown>; ok: boolean }>;
+  proposals: string[];
+  created_at: string;
+}
+
+export interface ApiChatRequest {
+  conversationId?: string;
+  message: string;
+  context: { route: string; junctionCode?: string };
+}
+
+/** One event of a streamed answer. */
+export type ApiChatEvent =
+  | { type: 'meta'; conversationId: string }
+  | { type: 'tool'; phase: 'start'; name: string; args: string }
+  | { type: 'tool'; phase: 'end'; name: string; ok: boolean }
+  | { type: 'text'; delta: string }
+  | { type: 'proposal'; suggestionId: string; title: string }
+  | { type: 'error'; message: string }
+  | { type: 'done'; conversationId: string; messageId: string; stop: string };
+
+export interface ApiAiStatus {
+  /** A model is configured and reachable in principle. */
+  configured: boolean;
+  /** The bot is switched on in AI control. */
+  orb: boolean;
+  autonomy: ApiAutonomy;
 }

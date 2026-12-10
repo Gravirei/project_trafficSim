@@ -21,6 +21,8 @@ import {
 import { LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/components/auth/SessionProvider';
+import { AgentProvider } from '@/components/agent/AgentContext';
+import { AgentOrb } from '@/components/agent/AgentOrb';
 
 export type ConsoleRole = 'admin' | 'maintainer';
 
@@ -139,85 +141,88 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
   );
 
   return (
-    <div className="flex h-screen">
-      <aside
-        className={cn(
-          'flex shrink-0 flex-col border-r border-hair bg-side transition-[width] duration-150',
-          collapsed ? 'w-14' : 'w-58'
-        )}
-      >
-        <div className="flex h-13 items-center gap-2.25 border-b border-hair px-4">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="text-accent">
-            <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.2" />
-            <circle cx="12" cy="12" r="3.2" fill="currentColor" />
-          </svg>
-          {!collapsed && (
-            <span className="text-[11.5px] font-medium tracking-[0.18em]">GREENWAVE</span>
+    <AgentProvider>
+      <div className="flex h-screen">
+        <aside
+          className={cn(
+            'flex shrink-0 flex-col border-r border-hair bg-side transition-[width] duration-150',
+            collapsed ? 'w-14' : 'w-58'
           )}
-        </div>
-
-        <nav className="flex-1 space-y-6 overflow-y-auto px-4 py-5">
-          <div>
-            {!collapsed && <div className="lbl mb-2">{t('operations')}</div>}
-            <div className="space-y-0.5">{OPERATIONS.filter(visible).map(renderEntry)}</div>
+        >
+          <div className="flex h-13 items-center gap-2.25 border-b border-hair px-4">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="text-accent">
+              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.2" />
+              <circle cx="12" cy="12" r="3.2" fill="currentColor" />
+            </svg>
+            {!collapsed && (
+              <span className="text-[11.5px] font-medium tracking-[0.18em]">GREENWAVE</span>
+            )}
           </div>
 
-          {role === 'admin' && (
+          <nav className="flex-1 space-y-6 overflow-y-auto px-4 py-5">
             <div>
-              {!collapsed && <div className="lbl mb-2">{t('administration')}</div>}
-              <div className="space-y-0.5">{ADMINISTRATION.map(renderEntry)}</div>
+              {!collapsed && <div className="lbl mb-2">{t('operations')}</div>}
+              <div className="space-y-0.5">{OPERATIONS.filter(visible).map(renderEntry)}</div>
             </div>
-          )}
-        </nav>
 
-        <div className="flex items-center gap-2.5 border-t border-hair px-4 py-3">
-          <span className="grid h-5.5 w-5.5 shrink-0 place-items-center border border-accent text-[9.5px] font-semibold text-accent">
-            {role === 'admin' ? 'AD' : 'MT'}
-          </span>
-          {!collapsed && (
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[12.5px]">
-                {role === 'admin' ? tAuth('roleAdmin') : tAuth('roleMaintainer')}
+            {role === 'admin' && (
+              <div>
+                {!collapsed && <div className="lbl mb-2">{t('administration')}</div>}
+                <div className="space-y-0.5">{ADMINISTRATION.map(renderEntry)}</div>
               </div>
-              <NetworkClock />
-            </div>
-          )}
-          {!collapsed && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={logout}
-                aria-label={tAuth('signOut')}
-                title={tAuth('signOut')}
-                className="text-faint transition-colors hover:text-fault"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={toggleCollapsed}
-                aria-label={t('collapseSidebar')}
-                className="text-faint transition-colors hover:text-fg"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-            </div>
-          )}
-        </div>
+            )}
+          </nav>
 
-        {collapsed && (
-          <button
-            type="button"
-            onClick={toggleCollapsed}
-            aria-label={t('expandSidebar')}
-            className="grid h-9 place-items-center border-t border-hair text-faint transition-colors hover:text-fg"
-          >
-            <ChevronLeft className="h-4 w-4 rotate-180" />
-          </button>
-        )}
-      </aside>
+          <div className="flex items-center gap-2.5 border-t border-hair px-4 py-3">
+            <span className="grid h-5.5 w-5.5 shrink-0 place-items-center border border-accent text-[9.5px] font-semibold text-accent">
+              {role === 'admin' ? 'AD' : 'MT'}
+            </span>
+            {!collapsed && (
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[12.5px]">
+                  {role === 'admin' ? tAuth('roleAdmin') : tAuth('roleMaintainer')}
+                </div>
+                <NetworkClock />
+              </div>
+            )}
+            {!collapsed && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={logout}
+                  aria-label={tAuth('signOut')}
+                  title={tAuth('signOut')}
+                  className="text-faint transition-colors hover:text-fault"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleCollapsed}
+                  aria-label={t('collapseSidebar')}
+                  className="text-faint transition-colors hover:text-fg"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
 
-      <main className="relative min-w-0 flex-1 overflow-hidden">{children}</main>
-    </div>
+          {collapsed && (
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label={t('expandSidebar')}
+              className="grid h-9 place-items-center border-t border-hair text-faint transition-colors hover:text-fg"
+            >
+              <ChevronLeft className="h-4 w-4 rotate-180" />
+            </button>
+          )}
+        </aside>
+
+        <main className="relative min-w-0 flex-1 overflow-hidden">{children}</main>
+      </div>
+      <AgentOrb />
+    </AgentProvider>
   );
 }
