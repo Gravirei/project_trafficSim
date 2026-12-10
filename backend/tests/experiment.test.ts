@@ -84,7 +84,12 @@ describe('an experiment does not touch the live junction', () => {
 
 describe('an experiment report is complete', () => {
   it('records one run per mode with every metric', async () => {
-    const id = await ExperimentRunner.create(request({ modes: ['fixed', 'actuated', 'ai'] }), 1);
+    // `ai` is deliberately absent: an offline run never calls the AI reviewer,
+    // so it would be identical to actuated. The route refuses it outright.
+    const id = await ExperimentRunner.create(
+      request({ modes: ['fixed', 'actuated', 'manual'] }),
+      1
+    );
     await ExperimentRunner.run(id);
 
     const report = await ExperimentRunner.get(id);
@@ -98,7 +103,39 @@ describe('an experiment report is complete', () => {
       expect(run.p95Queue).toBeGreaterThanOrEqual(0);
       expect(run.peakQueue).toBeGreaterThanOrEqual(0);
       expect(run.throughput).toBeGreaterThanOrEqual(0);
+      expect(run.maxWait).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  it('records the queue and served every fifteen simulated seconds', async () => {
+    const id = await ExperimentRunner.create(request({ durationS: 60 }), 1);
+    await ExperimentRunner.run(id);
+
+    const report = await ExperimentRunner.get(id);
+    for (const run of report!.runs) {
+      expect(run.series).not.toBeNull();
+      // t = 0, 15, 30 and 45; the run ends before the next sample is due.
+      expect(run.series).toHaveLength(4);
+      expect(run.series![0].t).toBe(0);
+      expect(run.series![1].t).toBeCloseTo(15, 5);
+      expect(run.series![3].t).toBeCloseTo(45, 5);
+      // Served only ever grows, and the queue is never negative.
+      for (let i = 1; i < run.series!.length; i++) {
+        expect(run.series![i].served).toBeGreaterThanOrEqual(run.series![i - 1].served);
+        expect(run.series![i].queue).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
+  it('reports the junction and its creator with the experiment', async () => {
+    const id = await ExperimentRunner.create(request(), 1);
+    await ExperimentRunner.run(id);
+    const report = await ExperimentRunner.get(id);
+
+    expect(report!.code).toMatch(/^T\d\d$/);
+    expect(report!.leg_names.length).toBeGreaterThanOrEqual(3);
+    expect(report!.phase_count).toBeGreaterThan(0);
+    expect(report!.created_by).toBeTruthy();
   });
 
   it('orders runs by average wait, so the winner is first', async () => {
@@ -136,7 +173,11 @@ describe('experiments are listable', () => {
     await ExperimentRunner.run(id);
 
     const rows = await ExperimentRunner.list(null);
-    expect(rows.some((r) => Number(r.id) === id)).toBe(true);
+    const row = rows.find((r) => Number(r.id) === id);
+    expect(row).toBeDefined();
+    expect(row!.code).toMatch(/^T\d\d$/);
+    expect(row!.duration_s).toBe(60);
+    expect(row!.runs.map((r) => r.mode).sort()).toEqual(['actuated', 'fixed']);
   });
 
   it('scopes the list to a junction set', async () => {

@@ -6,13 +6,20 @@ import { HistoryModel } from '../src/models/history.model';
  * tables, and the exclusion of `phase` rows, are the parts that can go wrong.
  */
 
-const JUNCTION = 'osm317589883';
-const OTHER = 'osm6320312599';
+// Deliberately not the junctions analyticsModel.test.ts uses: both suites
+// clear the snapshot rows of the junctions they touch, and jest runs them in
+// parallel.
+const JUNCTION = 'osm367872141';
+const OTHER = 'osm575992279';
 const BOTH = [JUNCTION, OTHER];
 
 let junctionId = '';
 const now = Date.now();
 const at = (minutesAgo: number) => new Date(now - minutesAgo * 60_000);
+
+/** Anchored to the previous hour so two rows always share a five-minute bucket. */
+const prevHour = Math.floor(now / 3_600_000) * 3_600_000 - 3_600_000;
+const inPrevHour = (minutes: number) => new Date(prevHour + minutes * 60_000);
 
 beforeAll(async () => {
   const rows = await pool.query<{ id: string }>('SELECT id FROM junction_def WHERE id = $1', [
@@ -65,13 +72,14 @@ async function alert(openedAt: Date, rule: string, severity: string): Promise<vo
 
 describe('the overview', () => {
   it('buckets in five minutes and reports queue and wait', async () => {
-    await snapshot(at(10), 4, 100);
-    await snapshot(at(9), 6, 110);
+    // Both rows sit inside the previous hour, so they always share a bucket.
+    await snapshot(inPrevHour(10), 4, 100);
+    await snapshot(inPrevHour(12), 6, 110);
 
     const points = await HistoryModel.overview({
       junctionId,
-      from: at(60),
-      to: new Date(now + 60_000),
+      from: new Date(prevHour - 60_000),
+      to: new Date(prevHour + 3_600_000),
       bucketSeconds: 300,
     });
 
@@ -81,19 +89,19 @@ describe('the overview', () => {
   });
 
   it('leaves out rows from another junction', async () => {
-    await snapshot(at(10), 4, 100);
+    await snapshot(inPrevHour(10), 4, 100);
     await pool.query(
       `INSERT INTO metrics_snapshots
          (junction_id, recorded_at, mode, sim_t, phase, "interval", queues, queue_max, queue_avg,
           wait_avg, wait_max, served)
        VALUES ($1,$2,'actuated',0,0,'G','[]'::jsonb,90,90,0,0,1)`,
-      [OTHER, at(10)]
+      [OTHER, inPrevHour(10)]
     );
 
     const points = await HistoryModel.overview({
       junctionId,
-      from: at(60),
-      to: new Date(now + 60_000),
+      from: new Date(prevHour - 60_000),
+      to: new Date(prevHour + 3_600_000),
       bucketSeconds: 300,
     });
 
@@ -103,6 +111,12 @@ describe('the overview', () => {
 });
 
 describe('the event stream', () => {
+  // Assertions look for the rows this suite inserted rather than counting the
+  // whole result: the simulator writes a start row per junction on every boot,
+  // and a boot from another suite running in parallel can land in the window.
+  const find = (events: Awaited<ReturnType<typeof HistoryModel.events>>, title: string) =>
+    events.find((e) => e.title === title);
+
   it('merges alerts and controller events, newest first', async () => {
     await alert(at(30), 'detector_fault', 'critical');
     await event(at(20), 'ev', 'PREEMPTION — EMERGENCY VEHICLE ON NORTH');
@@ -115,10 +129,22 @@ describe('the event stream', () => {
       limit: 100,
     });
 
-    expect(events.map((e) => e.kind)).toEqual(['alert', 'event', 'alert']);
-    expect(events[0].rule).toBe('long_wait');
-    expect(events[1].tag).toBe('ev');
-    expect(events[1].severity).toBe('critical');
+    const order = events
+      .filter((e) =>
+        [
+          'detector_fault at T01',
+          'long_wait at T01',
+          'PREEMPTION — EMERGENCY VEHICLE ON NORTH',
+        ].includes(e.title)
+      )
+      .map((e) => e.title);
+    expect(order).toEqual([
+      'long_wait at T01',
+      'PREEMPTION — EMERGENCY VEHICLE ON NORTH',
+      'detector_fault at T01',
+    ]);
+    expect(find(events, 'PREEMPTION — EMERGENCY VEHICLE ON NORTH')?.kind).toBe('event');
+    expect(find(events, 'PREEMPTION — EMERGENCY VEHICLE ON NORTH')?.severity).toBe('critical');
   });
 
   it('never returns phase rows, which are already in the snapshots', async () => {
@@ -132,8 +158,8 @@ describe('the event stream', () => {
       limit: 100,
     });
 
-    expect(events).toHaveLength(1);
-    expect(events[0].tag).toBe('sys');
+    expect(events.some((e) => e.tag === 'phase')).toBe(false);
+    expect(find(events, 'WATCHDOG — PHASE 3 WAITED 90S')?.tag).toBe('sys');
   });
 
   it('gives a controller event a severity the chips can show', async () => {
@@ -148,7 +174,9 @@ describe('the event stream', () => {
       limit: 100,
     });
 
-    expect(events.map((e) => e.severity)).toEqual(['critical', 'warning', 'warning']);
+    expect(find(events, 'MODE CHANGED — FIXED → ACTUATED')?.severity).toBe('warning');
+    expect(find(events, 'WALK INTERVAL — CROSSING N LEG')?.severity).toBe('warning');
+    expect(find(events, 'PREEMPTION — EMERGENCY VEHICLE ON NORTH')?.severity).toBe('critical');
   });
 
   it('leaves out events outside the range', async () => {
@@ -162,8 +190,8 @@ describe('the event stream', () => {
       limit: 100,
     });
 
-    expect(events).toHaveLength(1);
-    expect(events[0].rule).toBe('detector_fault');
+    expect(find(events, 'long_wait at T01')).toBeUndefined();
+    expect(find(events, 'detector_fault at T01')).toBeDefined();
   });
 
   it('scopes to one junction when asked', async () => {
@@ -174,6 +202,6 @@ describe('the event stream', () => {
       to: new Date(now + 60_000),
       limit: 100,
     });
-    expect(events).toEqual([]);
+    expect(find(events, 'long_wait at T01')).toBeUndefined();
   });
 });

@@ -411,6 +411,12 @@ export interface ApiDemandRow {
 
 export type ApiExperimentMode = 'fixed' | 'actuated' | 'ai' | 'manual';
 
+export interface ApiSeriesPoint {
+  t: number;
+  queue: number;
+  served: number;
+}
+
 export interface ApiExperimentRun {
   id: string;
   mode: ApiExperimentMode;
@@ -419,11 +425,18 @@ export interface ApiExperimentRun {
   p95Queue: number;
   peakQueue: number;
   throughput: number;
+  maxWait: number;
+  /** Queue and served every 15 simulated seconds; null for runs before V018. */
+  series: ApiSeriesPoint[] | null;
 }
 
 export interface ApiExperiment {
   id: string;
   junction_id: string;
+  code: string;
+  junction_name: string;
+  leg_names: string[];
+  phase_count: number;
   name: string;
   seed: string;
   duration_s: number;
@@ -433,15 +446,28 @@ export interface ApiExperiment {
   error: string | null;
   created_at: string;
   completed_at: string | null;
+  created_by: string | null;
   runs: ApiExperimentRun[];
+}
+
+export interface ApiExperimentSummaryRun {
+  mode: ApiExperimentMode;
+  avgWait: number;
+  p95Queue: number;
+  throughput: number;
+  served: number;
 }
 
 export interface ApiExperimentSummary {
   id: string;
   junction_id: string;
+  code: string;
   name: string;
   status: string;
   modes: ApiExperimentMode[];
+  seed: string;
+  duration_s: number;
   created_at: string;
   completed_at: string | null;
+  runs: ApiExperimentSummaryRun[];
 }

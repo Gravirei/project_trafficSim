@@ -21,20 +21,39 @@ const COL: Record<DurationKey, string> = {
   truck_share: 'truck_share',
 };
 
+const SELECT = 'junction_id, thru, left_phase AS "left", yellow, allred, truck_share, updated_at';
+
+/**
+ * Every timing column is NUMERIC, and `pg` returns NUMERIC as a string. The
+ * controller adds and compares these values, so a string here turns `thru + 3`
+ * into concatenation and silently rewrites the plan. Coerce at the boundary.
+ */
+function toDurations(row: Record<string, unknown>): PhaseDurations {
+  return {
+    junction_id: String(row.junction_id),
+    thru: Number(row.thru),
+    left: Number(row.left),
+    yellow: Number(row.yellow),
+    allred: Number(row.allred),
+    truck_share: Number(row.truck_share),
+    updated_at: row.updated_at as Date,
+  };
+}
+
 export const PhaseDurationModel = {
   async getByJunctionId(junctionId: string): Promise<PhaseDurations | null> {
-    const result = await pool.query<PhaseDurations>(
-      'SELECT junction_id, thru, left_phase AS "left", yellow, allred, truck_share, updated_at FROM phase_durations WHERE junction_id = $1',
-      [junctionId],
+    const result = await pool.query<Record<string, unknown>>(
+      `SELECT ${SELECT} FROM phase_durations WHERE junction_id = $1`,
+      [junctionId]
     );
-    return result.rows[0] || null;
+    return result.rows[0] ? toDurations(result.rows[0]) : null;
   },
 
   async getAll(): Promise<PhaseDurations[]> {
-    const result = await pool.query<PhaseDurations>(
-      'SELECT junction_id, thru, left_phase AS "left", yellow, allred, truck_share, updated_at FROM phase_durations ORDER BY junction_id',
+    const result = await pool.query<Record<string, unknown>>(
+      `SELECT ${SELECT} FROM phase_durations ORDER BY junction_id`
     );
-    return result.rows;
+    return result.rows.map(toDurations);
   },
 
   /**
@@ -43,7 +62,7 @@ export const PhaseDurationModel = {
    */
   async update(
     junctionId: string,
-    patch: Partial<Pick<PhaseDurations, DurationKey>>,
+    patch: Partial<Pick<PhaseDurations, DurationKey>>
   ): Promise<PhaseDurations | null> {
     const fields: string[] = [];
     const values: Array<string | number> = [];
@@ -57,12 +76,12 @@ export const PhaseDurationModel = {
     if (fields.length === 0) return this.getByJunctionId(junctionId);
     fields.push('updated_at = NOW()');
     values.push(junctionId);
-    const result = await pool.query<PhaseDurations>(
+    const result = await pool.query<Record<string, unknown>>(
       `UPDATE phase_durations SET ${fields.join(', ')}
         WHERE junction_id = $${i}
-        RETURNING junction_id, thru, left_phase AS "left", yellow, allred, truck_share, updated_at`,
-      values,
+        RETURNING ${SELECT}`,
+      values
     );
-    return result.rows[0] || null;
+    return result.rows[0] ? toDurations(result.rows[0]) : null;
   },
 };

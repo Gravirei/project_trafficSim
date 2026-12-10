@@ -13,11 +13,27 @@ router.use(authenticate, requireUsableAccount);
 
 const MODES = ['fixed', 'actuated', 'ai', 'manual'] as const;
 
+/**
+ * An offline run never calls the AI reviewer — that is an LLM call made by the
+ * live sim server — so an `ai` run would be identical to `actuated`. Storing
+ * one would be a comparison that says nothing, so it is refused outright
+ * rather than silently run as actuated. Runs stored before this rule still
+ * display, with a note.
+ */
+const OFFLINE_MODES = ['fixed', 'actuated', 'manual'] as const;
+
 const createSchema = z
   .object({
     junctionId: z.string().min(1).max(32),
     name: z.string().min(3).max(120),
-    modes: z.array(z.enum(MODES)).min(2).max(4),
+    modes: z
+      .array(z.enum(MODES))
+      .min(2)
+      .max(4)
+      .refine((list) => list.every((mode) => (OFFLINE_MODES as readonly string[]).includes(mode)), {
+        message:
+          'Offline runs cannot use ai mode: the AI reviewer only runs on the live simulation, so an ai run would be identical to actuated.',
+      }),
     durationS: z.number().int().min(60).max(7200),
     demand: z.array(z.number().min(0).max(120)).min(3).max(5),
     /** Omit to derive a seed from the name, so a rerun reproduces the traffic. */

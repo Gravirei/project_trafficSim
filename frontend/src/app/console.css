@@ -1897,10 +1897,15 @@
 .gw-console .cmp .kpi .vs {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--ink-2);
   margin-top: 4px;
+}
+.gw-console .cmp .kpi .vs span {
+  white-space: nowrap;
 }
 .gw-console .verdict {
   border: 2px solid var(--mint-2);

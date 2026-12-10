@@ -88,6 +88,7 @@ export interface ApiClient {
   getDemandThroughput(window?: AnalyticsWindow): Promise<ApiDemandRow[]>;
   listExperiments(): Promise<ApiExperimentSummary[]>;
   getExperiment(id: string): Promise<ApiExperiment>;
+  rerunExperiment(id: string): Promise<ApiExperiment>;
   createExperiment(input: {
     junctionId: string;
     name: string;
@@ -269,6 +270,10 @@ export function createApi(opts: ApiClientOptions): ApiClient {
     },
     getExperiment: async (id) => {
       const res = await call<{ data: ApiExperiment }>('GET', `/api/experiments/${id}`);
+      return res.data;
+    },
+    rerunExperiment: async (id) => {
+      const res = await call<{ data: ApiExperiment }>('POST', `/api/experiments/${id}/rerun`);
       return res.data;
     },
     createExperiment: async (input) => {
