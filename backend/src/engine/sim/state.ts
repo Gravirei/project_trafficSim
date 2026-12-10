@@ -59,6 +59,8 @@ export function createSimState(J: JunctionDef, options: SimOptions): SimState {
       callSince: J.phases.map(() => null),
       cycleLength: 0,
       watchdogTrips: 0,
+      cycles: 0,
+      maxOuts: 0,
     },
     vehs: [],
     peds: [],

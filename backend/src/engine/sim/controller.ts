@@ -230,6 +230,7 @@ function nextInRing(S: SimState): number {
 }
 
 export function nextPhase(S: SimState): void {
+  S.ctl.cycles++;
   const ctl = S.ctl;
   const n = S.J.phases.length;
   ctl.pedActive = false;
@@ -397,6 +398,7 @@ export function stepController(S: SimState, dt: number): void {
           pushLog(S, 'phase', 'GAP-OUT — NO FURTHER DEMAND');
           termGreen(S);
         } else if (ctl.t >= plan) {
+          ctl.maxOuts++;
           pushLog(S, 'phase', 'MAX-OUT — GREEN LIMIT REACHED');
           termGreen(S);
         }

@@ -1,0 +1,445 @@
+import pool from '../../../config/db';
+import { AiModel } from '../../../models/ai.model';
+import { InboxModel } from '../../../models/inbox.model';
+import { ExperimentRunner, seedFrom } from '../../../engine/experimentRunner';
+import { simServer } from '../../../engine/simServer';
+import { boundsFromLimits, type Limits } from '../agentConfig';
+import { logger } from '../../../config/logger';
+import { findFlappingRules } from './flapping';
+import { findJunctionIncidents } from './junctionIncident';
+import { findModeMismatches } from './modeMismatch';
+import { findMaxOuts } from './maxOut';
+import { buildBriefing } from './briefing';
+import type { AlertSample, CommandSample, JunctionSample } from './types';
+
+/**
+ * Runs every analyser on a schedule and writes what they find into the inbox.
+ *
+ * Nothing here calls a model. A model, when one is configured, may only
+ * rewrite the prose a finding carries; the numbers and the action come from the
+ * analyser, so the inbox fills with or without one.
+ */
+
+/**
+ * The flapping detector looks at a whole day: it is looking for a pattern, and
+ * a pattern needs more than one hour of evidence. The per-junction and
+ * per-mode analysers look at the last quarter of an hour, because they are
+ * looking for something happening now.
+ */
+const FLAPPING_WINDOW_MINUTES = 24 * 60;
+const JUNCTION_WINDOW_MINUTES = 15;
+const MODE_WINDOW_MINUTES = 15;
+/** A pending suggestion goes stale after this long without the trigger holding. */
+const SUGGESTION_TTL_HOURS = 6;
+
+export interface AnalyserRunResult {
+  incidents: number;
+  suggestions: number;
+  briefed: boolean;
+}
+
+/** What an approval would do, checked against the configured limits. */
+export function safetyCheck(
+  action: Record<string, unknown>,
+  limits: Limits
+): { ok: boolean; text: string } {
+  const bounds = boundsFromLimits(limits);
+  const notes: string[] = [];
+
+  for (const key of ['thru', 'left', 'minGreen', 'maxGreen'] as const) {
+    const value = action[key];
+    if (value === undefined) continue;
+    const range = key === 'left' ? bounds.leftRange : bounds.thruRange;
+    if (typeof value !== 'number' || value < range[0] || value > range[1]) {
+      return { ok: false, text: `${key} ${String(value)} is outside ${range[0]}–${range[1]} s` };
+    }
+    notes.push(`${key} ${value} s`);
+  }
+
+  if (action.mode !== undefined) {
+    notes.push('mode change only — no timing values touched');
+  }
+  if (action.rule !== undefined) {
+    notes.push('alert-rule change only — no signal timing touched');
+  }
+  if (action.debounceS !== undefined) {
+    notes.push(`debounce ${String(action.debounceS)} s`);
+  }
+
+  return {
+    ok: true,
+    text:
+      notes.length > 0
+        ? `${notes.join(', ')}; inside the configured limits.`
+        : 'No parameters to check.',
+  };
+}
+
+async function fetchAlerts(from: Date, includeMuted: boolean): Promise<AlertSample[]> {
+  const result = await pool.query<Record<string, unknown>>(
+    `SELECT id, junction_id, rule, severity, opened_at, resolved_at
+       FROM alerts
+      WHERE opened_at >= $1 ${includeMuted ? '' : 'AND muted = FALSE'}`,
+    [from]
+  );
+  return result.rows.map((row) => ({
+    id: String(row.id),
+    junctionId: String(row.junction_id),
+    rule: String(row.rule),
+    severity: String(row.severity),
+    openedAt: row.opened_at as Date,
+    resolvedAt: (row.resolved_at as Date | null) ?? null,
+  }));
+}
+
+async function fetchCommands(from: Date): Promise<CommandSample[]> {
+  const result = await pool.query<Record<string, unknown>>(
+    `SELECT junction_id, action, created_at, actor_id
+       FROM audit_log
+      WHERE created_at >= $1 AND junction_id IS NOT NULL AND action LIKE 'command.%'`,
+    [from]
+  );
+  return result.rows.map((row) => ({
+    junctionId: String(row.junction_id),
+    action: String(row.action).replace('command.', ''),
+    at: row.created_at as Date,
+    actor: row.actor_id === null ? null : String(row.actor_id),
+  }));
+}
+
+/**
+ * One row per junction: its current mode, its windowed wait over the analysis
+ * window, and its own adaptive baseline. The baseline is what the junction
+ * managed while it was last in adaptive mode; a junction that has never been
+ * adaptive falls back to the network median for adaptive junctions.
+ */
+async function fetchJunctions(from: Date): Promise<JunctionSample[]> {
+  const result = await pool.query<Record<string, unknown>>(
+    `WITH recent AS (
+       SELECT junction_id,
+              (ARRAY_AGG(mode ORDER BY recorded_at DESC))[1] AS mode,
+              SUM(wait_interval * served_delta) / NULLIF(SUM(served_delta), 0) AS avg_wait,
+              COALESCE(SUM(served_delta), 0)::float / GREATEST(COUNT(*), 1) AS demand
+         FROM metrics_snapshots
+        WHERE recorded_at >= $1 AND served_delta IS NOT NULL
+        GROUP BY junction_id
+     ),
+     baseline AS (
+       SELECT junction_id,
+              SUM(wait_interval * served_delta) / NULLIF(SUM(served_delta), 0) AS adaptive_wait
+         FROM metrics_snapshots
+        WHERE recorded_at >= $2 AND served_delta IS NOT NULL AND mode = 'actuated'
+        GROUP BY junction_id
+     ),
+     network AS (
+       SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY adaptive_wait) AS median_wait
+         FROM baseline
+     )
+     SELECT j.id AS junction_id, j.code, j.name, r.mode, r.avg_wait, r.demand,
+            COALESCE(b.adaptive_wait, n.median_wait, 0) AS baseline_wait
+       FROM junction_def j
+       LEFT JOIN recent r ON r.junction_id = j.id
+       LEFT JOIN baseline b ON b.junction_id = j.id
+       CROSS JOIN network n
+      ORDER BY j.code`,
+    [from, new Date(from.getTime() - 24 * 3_600_000)]
+  );
+
+  return result.rows.map((row) => {
+    const junctionId = String(row.junction_id);
+    const stats = simServer.controllerStats(junctionId);
+    return {
+      junctionId,
+      code: String(row.code),
+      name: String(row.name),
+      mode: row.mode === null || row.mode === undefined ? 'actuated' : String(row.mode),
+      avgWait: Number(row.avg_wait ?? 0),
+      baselineWait: Number(row.baseline_wait ?? 0),
+      demand: Number(row.demand ?? 0),
+      cycles: stats?.cycles ?? 0,
+      maxOuts: stats?.maxOuts ?? 0,
+      watchdogTrips: stats?.watchdogTrips ?? 0,
+    };
+  });
+}
+
+/** Vehicles per minute per approach, estimated from the recent arrival rate. */
+function demandProfile(junction: JunctionSample, legs: number): number[] {
+  const perSecond = junction.demand / Math.max(1, legs);
+  return Array.from({ length: legs }, () =>
+    Math.max(1, Math.min(120, Math.round(perSecond * 150)))
+  );
+}
+
+export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunResult> {
+  const config = await AiModel.getPublicConfig();
+  if (!config || !config.capabilities.incidents) {
+    return { incidents: 0, suggestions: 0, briefed: false };
+  }
+
+  const flapFrom = new Date(now.getTime() - FLAPPING_WINDOW_MINUTES * 60_000);
+  const junctionFrom = new Date(now.getTime() - JUNCTION_WINDOW_MINUTES * 60_000);
+  const [alerts, commands, junctions] = await Promise.all([
+    fetchAlerts(flapFrom, true),
+    fetchCommands(junctionFrom),
+    fetchJunctions(junctionFrom),
+  ]);
+
+  let incidents = 0;
+  let suggestions = 0;
+  const expiresAt = new Date(now.getTime() + SUGGESTION_TTL_HOURS * 3_600_000);
+
+  // ---- flapping hardware rules ----
+  for (const finding of findFlappingRules({
+    now,
+    windowMinutes: FLAPPING_WINDOW_MINUTES,
+    junctionCount: junctions.length,
+    alerts,
+  })) {
+    const incident = await InboxModel.upsertIncident({
+      key: finding.key,
+      kind: 'flapping',
+      title: finding.title,
+      severity: finding.severity,
+      rules: [finding.rule],
+      junctionIds: finding.junctionIds,
+      analysis: finding.analysis,
+      confidence: finding.confidence,
+      steps: [
+        `Debounce ${finding.rule} by ${finding.debounceSeconds} s`,
+        'Re-check the alert rate after one hour',
+      ],
+    });
+    await InboxModel.linkAlerts(incident.id, finding.alertIds, true);
+    incidents++;
+
+    const action = { rule: finding.rule, debounceS: finding.debounceSeconds };
+    await InboxModel.upsertSuggestion({
+      key: `rule:${finding.rule}`,
+      kind: 'rule',
+      junctionIds: [],
+      title: `Debounce ${finding.rule.replace(/_/g, ' ')} to ${finding.debounceSeconds} s`,
+      why: [
+        `${finding.openCount} alerts in ${FLAPPING_WINDOW_MINUTES / 60} hours across ${finding.junctionIds.length} junctions`,
+        `median open time ${finding.medianOpenSeconds} s, p95 ${finding.p95OpenSeconds} s`,
+        `${finding.selfCleared} of them cleared themselves in under two minutes`,
+      ],
+      action,
+      test: null,
+      testReason: 'an alert-rule change has nothing to simulate',
+      safety: safetyCheck(action, config.limits),
+      confidence: finding.confidence,
+      risk: 'low',
+      source: 'analyser',
+      expiresAt,
+    });
+    suggestions++;
+  }
+
+  // ---- several alerts at one junction ----
+  // Read after the flapping pass, so alerts it has just muted are not counted
+  // again as separate incidents.
+  const liveAlerts = await fetchAlerts(junctionFrom, false);
+  for (const finding of findJunctionIncidents({
+    now,
+    windowMinutes: JUNCTION_WINDOW_MINUTES,
+    alerts: liveAlerts,
+    junctions: junctions.map((j) => ({ junctionId: j.junctionId, code: j.code, name: j.name })),
+    commands,
+  })) {
+    const incident = await InboxModel.upsertIncident({
+      key: finding.key,
+      kind: 'junction',
+      title: finding.title,
+      severity: finding.severity,
+      rules: finding.rules,
+      junctionIds: [finding.junctionId],
+      analysis: finding.analysis,
+      confidence: finding.confidence,
+      steps: ['Check the junction desk', 'Look at the history for the same window'],
+    });
+    await InboxModel.linkAlerts(incident.id, finding.alertIds, false);
+    incidents++;
+  }
+
+  // ---- a junction left in fixed or manual timing ----
+  for (const finding of findModeMismatches({
+    now,
+    windowMinutes: MODE_WINDOW_MINUTES,
+    junctions,
+  })) {
+    const junction = junctions.find((j) => j.junctionId === finding.junctionId);
+    if (!junction) continue;
+
+    const legs = await pool.query<{ legs: number }>('SELECT legs FROM junction_def WHERE id = $1', [
+      junction.junctionId,
+    ]);
+    const legCount = legs.rows[0]?.legs ?? 4;
+    const demand = demandProfile(junction, legCount);
+    const seed = seedFrom(`${junction.junctionId}:mode`);
+
+    const action = { mode: 'actuated' };
+    let test: unknown = null;
+    let testReason: string | null = null;
+    try {
+      const variant = await ExperimentRunner.runVariant({
+        junctionId: junction.junctionId,
+        name: `Mode check: ${junction.code}`,
+        seed,
+        durationS: 900,
+        demand,
+        current: { mode: finding.mode as 'fixed' },
+        proposed: { mode: 'actuated' },
+        createdBy: 1,
+      });
+      test = {
+        experimentId: variant.experimentId,
+        now: {
+          avgWait: variant.current.avgWait,
+          p95Queue: variant.current.p95Queue,
+          served: variant.current.served,
+        },
+        proposed: {
+          avgWait: variant.proposed.avgWait,
+          p95Queue: variant.proposed.p95Queue,
+          served: variant.proposed.served,
+        },
+        changePct:
+          variant.current.avgWait > 0
+            ? ((variant.proposed.avgWait - variant.current.avgWait) / variant.current.avgWait) * 100
+            : 0,
+      };
+    } catch (err) {
+      testReason =
+        err instanceof Error ? err.message : 'the simulator could not run this comparison';
+      logger.warn({ err, junction: junction.junctionId }, 'mode variant run failed');
+    }
+
+    await InboxModel.upsertSuggestion({
+      key: finding.key,
+      kind: 'mode',
+      junctionIds: [junction.junctionId],
+      title: finding.title,
+      why: [
+        `Average wait ${finding.avgWait} s since the switch, vs ${finding.baselineWait} s under adaptive`,
+        `${finding.ratio}× its own adaptive baseline`,
+      ],
+      action,
+      test,
+      testReason,
+      safety: safetyCheck(action, config.limits),
+      confidence: finding.confidence,
+      risk: 'low',
+      source: 'analyser',
+      expiresAt,
+    });
+    suggestions++;
+  }
+
+  // ---- a phase that keeps reaching its maximum green ----
+  for (const finding of findMaxOuts({
+    now,
+    windowMinutes: JUNCTION_WINDOW_MINUTES,
+    junctions,
+    currentMaxGreen: boundsFromLimits(config.limits).maxGreenCeiling,
+    maxCeil: config.limits.maxCeil,
+  })) {
+    const action = { maxGreen: finding.proposedMaxGreen };
+    await InboxModel.upsertSuggestion({
+      key: finding.key,
+      kind: 'timing',
+      junctionIds: [finding.junctionId],
+      title: finding.title,
+      why: [
+        `${Math.round(finding.maxOutShare * 100)}% of recent greens reached the maximum`,
+        `The cap is inside the configured ceiling of ${config.limits.maxCeil} s`,
+      ],
+      action,
+      test: null,
+      testReason: 'a controller cap cannot be compared in the single-junction simulator',
+      safety: safetyCheck(action, config.limits),
+      confidence: finding.confidence,
+      risk: 'medium',
+      source: 'analyser',
+      expiresAt,
+    });
+    suggestions++;
+  }
+
+  // ---- the briefing, three times a day ----
+  let briefed = false;
+  if (config.capabilities.brief) {
+    briefed = await maybeBrief(now);
+  }
+
+  return { incidents, suggestions, briefed };
+}
+
+const BRIEFING_HOURS = [6, 14, 22];
+
+/** Writes the briefing when the clock has passed one of the three hours. */
+async function maybeBrief(now: Date): Promise<boolean> {
+  const dhakaHour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Dhaka',
+      hour: '2-digit',
+      hour12: false,
+    }).format(now)
+  );
+  if (!BRIEFING_HOURS.includes(dhakaHour)) return false;
+
+  const latest = await InboxModel.listBriefings(1);
+  if (latest.length > 0 && Date.parse(latest[0].created_at) > now.getTime() - 3_600_000) {
+    return false;
+  }
+
+  const windowFrom = new Date(now.getTime() - 8 * 3_600_000);
+  const stats = await pool.query<Record<string, unknown>>(
+    `SELECT SUM(wait_interval * served_delta) / NULLIF(SUM(served_delta), 0) AS avg_wait,
+            COALESCE(SUM(served_delta), 0) AS served
+       FROM metrics_snapshots
+      WHERE recorded_at >= $1 AND served_delta IS NOT NULL`,
+    [windowFrom]
+  );
+  const busiest = await pool.query<Record<string, unknown>>(
+    `SELECT j.code, j.name,
+            percentile_cont(0.95) WITHIN GROUP (ORDER BY m.queue_max) AS p95
+       FROM metrics_snapshots m JOIN junction_def j ON j.id = m.junction_id
+      WHERE m.recorded_at >= $1
+      GROUP BY j.code, j.name
+      ORDER BY p95 DESC LIMIT 1`,
+    [windowFrom]
+  );
+  const alertCounts = await pool.query<Record<string, unknown>>(
+    `SELECT COUNT(*)::int AS opened, COUNT(*) FILTER (WHERE muted)::int AS muted
+       FROM alerts WHERE opened_at >= $1`,
+    [windowFrom]
+  );
+  const incidents = await InboxModel.listIncidents(null, 20);
+  const pending = await InboxModel.listSuggestions(null, 100, ['pending']);
+  const spend = await AiModel.spendToday();
+
+  const row = stats.rows[0] ?? {};
+  const alertRow = alertCounts.rows[0] ?? {};
+  const top = busiest.rows[0];
+
+  const body = buildBriefing({
+    windowFrom,
+    windowTo: now,
+    avgWait: Number(row.avg_wait ?? 0),
+    served: Number(row.served ?? 0),
+    busiest: top
+      ? { code: String(top.code), name: String(top.name), p95Queue: Math.round(Number(top.p95)) }
+      : null,
+    openIncidents: incidents
+      .filter((i) => i.status === 'open')
+      .map((i) => ({ title: i.title, severity: i.severity })),
+    pendingSuggestions: pending.length,
+    spendUsd: Number(spend.spent_usd),
+    alertsOpened: Number(alertRow.opened ?? 0),
+    mutedAlerts: Number(alertRow.muted ?? 0),
+  });
+
+  await InboxModel.createBriefing(windowFrom, now, body);
+  return true;
+}

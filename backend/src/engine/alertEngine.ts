@@ -129,36 +129,85 @@ export interface AlertRow {
   acknowledged_at: string | null;
   ack_note: string | null;
   resolved_at: string | null;
+  incident_id: string | null;
+  muted: boolean;
+}
+
+export interface RuleConfig {
+  rule: string;
+  debounce_s: number;
+  enabled: boolean;
 }
 
 export class AlertEngine {
+  /**
+   * When each rule's condition started holding, per junction. A rule with a
+   * debounce only opens once its condition has held for that long, so a
+   * hardware rule that clears itself in seconds stops opening alerts at all.
+   */
+  private readonly heldSince = new Map<string, number>();
+
+  async ruleConfig(): Promise<Map<string, RuleConfig>> {
+    const result = await pool.query<RuleConfig>(
+      'SELECT rule, debounce_s, enabled FROM alert_rule_config'
+    );
+    return new Map(result.rows.map((row) => [row.rule, row]));
+  }
+
+  async setDebounce(rule: string, debounceS: number): Promise<void> {
+    await pool.query(
+      `INSERT INTO alert_rule_config (rule, debounce_s) VALUES ($1, $2)
+       ON CONFLICT (rule) DO UPDATE SET debounce_s = EXCLUDED.debounce_s, updated_at = NOW()`,
+      [rule, debounceS]
+    );
+  }
+
   /**
    * Evaluates every rule for one junction and reconciles its alerts.
    * Returns the rules that fired, for logging and tests.
    */
   async evaluate(input: RuleInput): Promise<string[]> {
     const fired: string[] = [];
+    const config = await this.ruleConfig();
+    const now = Date.now();
 
     for (const rule of RULES) {
-      const active = rule.fires(input);
+      const cfg = config.get(rule.name);
+      const key = `${input.junctionId}:${rule.name}`;
 
-      if (active) {
-        fired.push(rule.name);
+      if (cfg && !cfg.enabled) {
+        this.heldSince.delete(key);
         await pool.query(
-          `INSERT INTO alerts (junction_id, rule, severity, title, detail)
-           VALUES ($1, $2, $3, $4, $5)
-           ON CONFLICT (junction_id, rule) WHERE state <> 'resolved'
-           DO UPDATE SET title = EXCLUDED.title, detail = EXCLUDED.detail`,
-          [input.junctionId, rule.name, rule.severity, rule.title(input), rule.detail(input)]
+          `UPDATE alerts SET state = 'resolved', resolved_at = NOW()
+            WHERE junction_id = $1 AND rule = $2 AND state <> 'resolved'`,
+          [input.junctionId, rule.name]
         );
-      } else {
+        continue;
+      }
+
+      if (!rule.fires(input)) {
+        this.heldSince.delete(key);
         // The condition cleared: resolve without operator action.
         await pool.query(
           `UPDATE alerts SET state = 'resolved', resolved_at = NOW()
             WHERE junction_id = $1 AND rule = $2 AND state <> 'resolved'`,
           [input.junctionId, rule.name]
         );
+        continue;
       }
+
+      if (!this.heldSince.has(key)) this.heldSince.set(key, now);
+      const heldS = (now - this.heldSince.get(key)!) / 1000;
+      if (heldS < (cfg?.debounce_s ?? 0)) continue;
+
+      fired.push(rule.name);
+      await pool.query(
+        `INSERT INTO alerts (junction_id, rule, severity, title, detail)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (junction_id, rule) WHERE state <> 'resolved'
+         DO UPDATE SET title = EXCLUDED.title, detail = EXCLUDED.detail`,
+        [input.junctionId, rule.name, rule.severity, rule.title(input), rule.detail(input)]
+      );
     }
 
     return fired;
@@ -179,7 +228,8 @@ export class AlertEngine {
 
     const result = await pool.query<AlertRow>(
       `SELECT id, junction_id, rule, severity, title, detail, state, opened_at,
-              acknowledged_by, acknowledged_at, ack_note, resolved_at
+              acknowledged_by, acknowledged_at, ack_note, resolved_at,
+              incident_id, muted
          FROM alerts
          ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
         ORDER BY opened_at DESC
@@ -192,7 +242,8 @@ export class AlertEngine {
   async findById(alertId: string): Promise<AlertRow | null> {
     const result = await pool.query<AlertRow>(
       `SELECT id, junction_id, rule, severity, title, detail, state, opened_at,
-              acknowledged_by, acknowledged_at, ack_note, resolved_at
+              acknowledged_by, acknowledged_at, ack_note, resolved_at,
+              incident_id, muted
          FROM alerts WHERE id = $1`,
       [alertId]
     );

@@ -12,6 +12,7 @@ import { step } from './sim/step';
 import { encodeSnapshot, type WireSnapshot } from './sim/serialize';
 import { adaptiveGreen, isAdaptive, planDur } from './sim/controller';
 import { modelUsable } from '../lib/ai/agentConfig';
+import { runAnalysers } from '../lib/ai/analysers/runner';
 import { SimulatedController } from './simulatedController';
 import { EventWriter } from './eventWriter';
 import { EventLogModel } from '../models/eventLog.model';
@@ -52,6 +53,7 @@ export class SimServer {
   private speed = 1;
   private reviewTimer: NodeJS.Timeout | null = null;
   private alertTimer: NodeJS.Timeout | null = null;
+  private analyserTimer: NodeJS.Timeout | null = null;
   private readonly phaseChangedAt = new Map<string, number>();
   private readonly lastAiFallbackAt = new Map<string, number>();
   private readonly lastReviewAt = new Map<string, number>();
@@ -136,6 +138,8 @@ export class SimServer {
     this.reviewTimer = null;
     if (this.alertTimer) clearInterval(this.alertTimer);
     this.alertTimer = null;
+    if (this.analyserTimer) clearInterval(this.analyserTimer);
+    this.analyserTimer = null;
     void this.events.stop();
   }
 
@@ -224,6 +228,24 @@ export class SimServer {
   /** Records an AI fallback so the alert rule can surface it. */
   noteAiFallback(junctionId: string): void {
     this.lastAiFallbackAt.set(junctionId, Date.now());
+  }
+
+  /**
+   * Runs the analysers that fill the Agent inbox. They read only; nothing they
+   * find reaches a junction without a person, or without the autonomy policy.
+   */
+  startAnalysers(): void {
+    if (this.analyserTimer) return;
+    this.analyserTimer = setInterval(() => void this.runAnalysersOnce(), 120_000);
+    this.analyserTimer.unref();
+  }
+
+  private async runAnalysersOnce(): Promise<void> {
+    try {
+      await runAnalysers();
+    } catch (err) {
+      logger.error({ err }, 'analyser sweep failed');
+    }
   }
 
   /** Sweeps for junctions due an AI review. Runs far below the tick rate. */
@@ -355,6 +377,27 @@ export class SimServer {
     }).catch((err) => {
       logger.error({ err, junctionId: id }, 'failed to record metrics');
     });
+  }
+
+  /** Sets one controller-wide parameter the AI layer may change. */
+  setControllerParam(
+    id: string,
+    param: 'minGreen' | 'maxGreen' | 'preferredPhase',
+    value: number | null
+  ): boolean {
+    const S = this.states.get(id);
+    if (!S) return false;
+    if (param === 'minGreen' && typeof value === 'number') S.G.minGreen = value;
+    if (param === 'maxGreen' && typeof value === 'number') S.G.maxGreen = value;
+    if (param === 'preferredPhase') S.G.preferredPhase = value;
+    return true;
+  }
+
+  /** How the controller has been behaving, for the analysers. */
+  controllerStats(id: string): { cycles: number; maxOuts: number; watchdogTrips: number } | null {
+    const S = this.states.get(id);
+    if (!S) return null;
+    return { cycles: S.ctl.cycles, maxOuts: S.ctl.maxOuts, watchdogTrips: S.ctl.watchdogTrips };
   }
 
   /** The controller-wide green bounds as they stand, for display and tests. */

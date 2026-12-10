@@ -28,6 +28,7 @@ async function start(): Promise<void> {
     await simServer.initialize();
     simServer.start();
     simServer.startReviews();
+    simServer.startAnalysers();
 
     await deviceSimulator.initialize();
     deviceSimulator.start();

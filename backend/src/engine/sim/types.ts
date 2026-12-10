@@ -136,6 +136,10 @@ export interface ControllerState {
   cycleLength: number;
   /** Times the starvation watchdog had to force a phase. Should stay zero. */
   watchdogTrips: number;
+  /** Greens served since the junction started. */
+  cycles: number;
+  /** Greens that ended because they reached the planned maximum. */
+  maxOuts: number;
 }
 
 export interface SimStats {

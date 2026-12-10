@@ -21,6 +21,57 @@ const forcePhaseSchema = z.object({ phase: z.number().int().min(0).max(15) }).st
 export { idParamSchema, setModeSchema, preemptSchema, pedCallSchema, forcePhaseSchema };
 
 /**
+ * Applies one command with the same checks and the same audit trail whoever
+ * asked for it — an operator over REST, the desk over the socket, or an
+ * approved suggestion from the Agent inbox. That shared path is what stops an
+ * AI proposal getting a shortcut a person's command would not get.
+ */
+export async function executeCommand(entry: {
+  actorId: number | null;
+  actorRole: string | null;
+  junctionId: string;
+  action: string;
+  command: ValidatedCommand;
+  /** Written to the audit entry so an approval is traceable to its suggestion. */
+  via?: string;
+}): Promise<{ ok: true; status: unknown } | { ok: false; reason: string; status: number }> {
+  const id = entry.junctionId;
+  if (!simServer.has(id)) return { ok: false, reason: 'junction not found', status: 404 };
+
+  // The lock is shared with the socket layer, so this cannot sidestep a
+  // control lock held by someone watching the desk.
+  const refusal =
+    entry.actorId === null ? null : lockRefusal(id, entry.actorId, entry.actorRole ?? '');
+  if (refusal) {
+    await AuditModel.append({
+      actorId: entry.actorId,
+      actorRole: entry.actorRole,
+      junctionId: id,
+      action: 'command.refused',
+      after: { reason: refusal, via: entry.via },
+    });
+    return { ok: false, reason: refusal, status: 409 };
+  }
+
+  const before = simServer.snapshot(id);
+  const result = simServer.apply(id, entry.command);
+
+  if (!result.ok) return { ok: false, reason: result.reason, status: 400 };
+
+  if (entry.actorId !== null) touchLock(id, entry.actorId);
+  await AuditModel.append({
+    actorId: entry.actorId,
+    actorRole: entry.actorRole,
+    junctionId: id,
+    action: `command.${entry.action}`,
+    before: before && { mode: before.mode, phase: before.phase, interval: before.interval },
+    after: { ...(result.status as object), via: entry.via },
+  });
+
+  return { ok: true, status: result.status };
+}
+
+/**
  * REST access to the same commands the desk sends over the socket. The socket
  * is the interactive path; this exists so a junction can be driven by a script
  * or an external system without speaking the socket protocol.
@@ -32,45 +83,18 @@ async function applyAndAudit(
   action: string,
   command: ValidatedCommand
 ): Promise<void> {
-  if (!simServer.has(id)) {
-    res.status(404).json({ ok: false, reason: 'junction not found' });
-    return;
-  }
-
-  // The lock is shared with the socket layer, so a REST call cannot sidestep a
-  // control lock held by someone watching the desk.
   const user = req.user!;
-  const refusal = lockRefusal(id, user.id, user.role);
-  if (refusal) {
-    await AuditModel.append({
-      actorId: user.id,
-      actorRole: user.role,
-      junctionId: id,
-      action: 'command.refused',
-      after: { reason: refusal },
-    });
-    res.status(409).json({ ok: false, reason: refusal });
-    return;
-  }
-
-  const before = simServer.snapshot(id);
-  const result = simServer.apply(id, command);
-
-  if (!result.ok) {
-    res.status(400).json({ ok: false, reason: result.reason });
-    return;
-  }
-
-  touchLock(id, user.id);
-  await AuditModel.append({
+  const result = await executeCommand({
     actorId: user.id,
     actorRole: user.role,
     junctionId: id,
-    action: `command.${action}`,
-    before: before && { mode: before.mode, phase: before.phase, interval: before.interval },
-    after: result.status,
+    action,
+    command,
   });
-
+  if (!result.ok) {
+    res.status(result.status).json({ ok: false, reason: result.reason });
+    return;
+  }
   res.json({ ok: true, status: result.status });
 }
 

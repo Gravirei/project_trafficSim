@@ -275,6 +275,14 @@ export const AiModel = {
     return result.rows[0].id;
   },
 
+  /** Fills in what a decision actually applied, once the executor has run. */
+  async setDecisionApplied(decisionId: string, applied: unknown): Promise<void> {
+    await pool.query('UPDATE ai_decision SET applied = $2::jsonb WHERE id = $1', [
+      decisionId,
+      JSON.stringify(applied),
+    ]);
+  },
+
   /** Records one parameter the AI layer changed, so it can be put back. */
   async recordApplied(entry: {
     junctionId: string;
@@ -283,10 +291,11 @@ export const AiModel = {
     after: unknown;
     target?: unknown;
     decisionId?: string | null;
+    suggestionId?: string | null;
   }): Promise<void> {
     await pool.query(
-      `INSERT INTO ai_applied (junction_id, param, before, after, target, decision_id)
-       VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6)`,
+      `INSERT INTO ai_applied (junction_id, param, before, after, target, decision_id, suggestion_id)
+       VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7)`,
       [
         entry.junctionId,
         entry.param,
@@ -294,8 +303,21 @@ export const AiModel = {
         JSON.stringify(entry.after),
         entry.target === undefined ? null : JSON.stringify(entry.target),
         entry.decisionId ?? null,
+        entry.suggestionId ?? null,
       ]
     );
+  },
+
+  /** What one suggestion applied and has not yet had undone. */
+  async appliedForSuggestion(suggestionId: string): Promise<AppliedRow[]> {
+    const result = await pool.query<AppliedRow>(
+      `SELECT id, junction_id, param, before, after, target, decision_id, applied_at
+         FROM ai_applied
+        WHERE suggestion_id = $1 AND undone_at IS NULL
+        ORDER BY applied_at DESC, id DESC`,
+      [suggestionId]
+    );
+    return result.rows;
   },
 
   /** Everything the AI has applied and not yet had undone. */

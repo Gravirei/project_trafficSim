@@ -31,6 +31,31 @@ export interface ExperimentRequest {
   seed: number;
 }
 
+/** The controller parameters one side of a variant run runs with. */
+export interface VariantParams {
+  thru?: number;
+  left?: number;
+  minGreen?: number;
+  maxGreen?: number;
+}
+
+export interface VariantRequest {
+  junctionId: string;
+  name: string;
+  seed: number;
+  durationS: number;
+  demand: number[];
+  current: { mode: Mode; params?: VariantParams };
+  proposed: { mode: Mode; params?: VariantParams };
+  createdBy: number;
+}
+
+export interface VariantResult {
+  experimentId: number;
+  current: ModeResult;
+  proposed: ModeResult;
+}
+
 export interface SeriesPoint {
   /** Simulated seconds since the run started. */
   t: number;
@@ -70,7 +95,8 @@ async function runMode(
   mode: Mode,
   durationS: number,
   demand: number[],
-  seed: number
+  seed: number,
+  params?: VariantParams
 ): Promise<ModeResult> {
   const row = await JunctionModel.getById(junctionId);
   if (!row) throw new Error(`junction not found: ${junctionId}`);
@@ -89,6 +115,11 @@ async function runMode(
   });
 
   S.ctl.mode = mode;
+  // A variant run differs from the live junction only in these parameters.
+  if (params?.thru !== undefined) S.G.thru = params.thru;
+  if (params?.left !== undefined) S.G.left = params.left;
+  if (params?.minGreen !== undefined) S.G.minGreen = params.minGreen;
+  if (params?.maxGreen !== undefined) S.G.maxGreen = params.maxGreen;
 
   const queueSamples: number[] = [];
   const series: SeriesPoint[] = [];
@@ -126,6 +157,79 @@ async function runMode(
 
 export const ExperimentRunner = {
   /** Creates the experiment row and returns its id. */
+  /**
+   * Runs the same junction, seed and demand twice: once as it is, once with
+   * the proposed change. Stored as a normal experiment marked `agent`, so the
+   * "open the experiment" link in the inbox works.
+   */
+  async runVariant(request: VariantRequest): Promise<VariantResult> {
+    const modes = [...new Set([request.current.mode, request.proposed.mode])];
+    const result = await pool.query<{ id: string }>(
+      `INSERT INTO experiments
+         (junction_id, created_by, name, seed, duration_s, demand_profile, modes, source)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, 'agent')
+       RETURNING id`,
+      [
+        request.junctionId,
+        request.createdBy,
+        request.name,
+        request.seed,
+        request.durationS,
+        JSON.stringify(request.demand),
+        modes,
+      ]
+    );
+    const experimentId = Number(result.rows[0].id);
+
+    const sides: Array<{ variant: string; side: VariantRequest['current'] }> = [
+      { variant: 'current', side: request.current },
+      { variant: 'proposed', side: request.proposed },
+    ];
+
+    const runs: ModeResult[] = [];
+    for (const { variant, side } of sides) {
+      const run = await runMode(
+        request.junctionId,
+        side.mode,
+        request.durationS,
+        request.demand,
+        request.seed,
+        side.params
+      );
+      runs.push(run);
+      await pool.query(
+        `INSERT INTO experiment_runs
+           (experiment_id, mode, variant, served, avg_wait, p95_queue, peak_queue, throughput,
+            max_wait, series)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+         ON CONFLICT (experiment_id, mode, variant) DO UPDATE SET
+           served = EXCLUDED.served, avg_wait = EXCLUDED.avg_wait,
+           p95_queue = EXCLUDED.p95_queue, peak_queue = EXCLUDED.peak_queue,
+           throughput = EXCLUDED.throughput, max_wait = EXCLUDED.max_wait,
+           series = EXCLUDED.series`,
+        [
+          experimentId,
+          run.mode,
+          variant,
+          run.served,
+          run.avgWait,
+          run.p95Queue,
+          run.peakQueue,
+          run.throughput,
+          run.maxWait,
+          JSON.stringify(run.series),
+        ]
+      );
+    }
+
+    await pool.query(
+      "UPDATE experiments SET status = 'complete', completed_at = NOW() WHERE id = $1",
+      [experimentId]
+    );
+
+    return { experimentId, current: runs[0], proposed: runs[1] };
+  },
+
   async create(request: ExperimentRequest, createdBy: number): Promise<number> {
     const result = await pool.query<{ id: string }>(
       `INSERT INTO experiments
@@ -179,10 +283,10 @@ export const ExperimentRunner = {
       for (const r of results) {
         await pool.query(
           `INSERT INTO experiment_runs
-             (experiment_id, mode, served, avg_wait, p95_queue, peak_queue, throughput,
+             (experiment_id, mode, variant, served, avg_wait, p95_queue, peak_queue, throughput,
               max_wait, series)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
-           ON CONFLICT (experiment_id, mode) DO UPDATE SET
+           VALUES ($1, $2, '', $3, $4, $5, $6, $7, $8, $9::jsonb)
+           ON CONFLICT (experiment_id, mode, variant) DO UPDATE SET
              served = EXCLUDED.served, avg_wait = EXCLUDED.avg_wait,
              p95_queue = EXCLUDED.p95_queue, peak_queue = EXCLUDED.peak_queue,
              throughput = EXCLUDED.throughput, max_wait = EXCLUDED.max_wait,
@@ -234,7 +338,7 @@ export const ExperimentRunner = {
     created_at: string;
     completed_at: string | null;
     created_by: string | null;
-    runs: (ModeResult & { id: string })[];
+    runs: (ModeResult & { id: string; variant: string })[];
   } | null> {
     const row = await pool.query(
       `SELECT e.id, e.junction_id, j.code, j.name AS junction_name, j.leg_names,
@@ -251,7 +355,7 @@ export const ExperimentRunner = {
     if (!experiment) return null;
 
     const runs = await pool.query(
-      `SELECT id, mode, served, avg_wait, p95_queue, peak_queue, throughput, max_wait, series
+      `SELECT id, mode, variant, served, avg_wait, p95_queue, peak_queue, throughput, max_wait, series
          FROM experiment_runs WHERE experiment_id = $1 ORDER BY avg_wait ASC`,
       [experimentId]
     );
@@ -262,6 +366,7 @@ export const ExperimentRunner = {
       runs: runs.rows.map((r) => ({
         id: r.id,
         mode: r.mode,
+        variant: r.variant as string,
         served: r.served,
         avgWait: Number(r.avg_wait),
         p95Queue: Number(r.p95_queue),
