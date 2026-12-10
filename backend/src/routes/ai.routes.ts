@@ -115,7 +115,9 @@ router.put(
       await AiModel.updateConfig(patch);
     } catch (err) {
       if (err instanceof SecretError) {
-        res.status(400).json({ error: err.message });
+        res.status(400).json({
+          error: 'Set AI_KEY_SECRET (32+ characters) in backend/.env and restart the backend',
+        });
         return;
       }
       throw err;
@@ -136,85 +138,162 @@ router.put(
   })
 );
 
+const testDraftSchema = z
+  .object({
+    provider: z.enum(PROVIDERS).optional(),
+    baseUrl: z.string().url().max(200).optional(),
+    model: z.string().min(1).max(120).optional(),
+    apiKey: z.string().min(1).max(400).optional(),
+  })
+  .strict();
+
+/** Whether a reply is a JSON object, with any code fence stripped. */
+function isJsonObject(content: string): boolean {
+  const fenced = content.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const text = (fenced ? fenced[1] : content).trim();
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === 'object' && parsed !== null;
+  } catch {
+    return false;
+  }
+}
+
+const NETWORK_SUMMARY_TOOL = {
+  type: 'function' as const,
+  function: {
+    name: 'get_network_summary',
+    description: 'Returns a summary of the junction network.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+  },
+};
+
 /**
- * Sends a tiny prompt and reports what came back: how long it took, whether the
- * reply was valid JSON, and whether the model can call tools at all. Small
- * local models often cannot, and the assistant falls back when they cannot.
+ * Tests a connection — the saved one, or a draft the operator has not saved
+ * yet, so "paste a key, test, then save" works.
+ *
+ * Three separate checks, each allowed to fail on its own: a model that cannot
+ * call tools is still a working connection, and a model that will not answer
+ * in JSON is still one the assistant can use.
+ *
+ * The stored key is only ever sent to the host it was saved for.
  */
 router.post(
   '/test',
   authorize('ADMIN'),
+  validate({ body: testDraftSchema.optional() }),
   asyncHandler(async (req: Request, res: Response) => {
     const user = req.user!;
+    const draft = (req.body ?? {}) as z.infer<typeof testDraftSchema>;
     const config = await AiModel.getConfig();
-    if (!config || !modelUsable(config)) {
-      res.status(400).json({ error: 'No API key is set' });
+
+    const provider = draft.provider ?? config?.provider ?? 'openai';
+    const baseUrl = draft.baseUrl ?? config?.baseUrl ?? '';
+    const model = draft.model ?? config?.model ?? '';
+    if (!baseUrl || !model) {
+      res.status(400).json({ error: 'A base URL and a model are needed to test a connection' });
       return;
     }
 
+    const storedKeyAllowed = Boolean(config?.apiKey) && sameHost(baseUrl, config!.baseUrl);
+    const apiKey = draft.apiKey ?? (storedKeyAllowed ? config!.apiKey : null);
+
     const result = {
-      ok: false,
+      connected: false,
       latencyMs: 0,
-      validJson: false,
-      toolCalls: false,
-      model: config.model,
+      model,
+      json: false,
+      tools: false,
+      toolsReason: null as string | null,
       error: null as string | null,
+      kind: null as string | null,
     };
 
+    // a) does it answer at all
     try {
       const response = await chat({
-        baseUrl: config.baseUrl,
-        apiKey: config.apiKey,
-        model: config.model,
-        system: 'Reply with a JSON object of the form {"ok": true}.',
-        user: 'ping',
-        jsonMode: true,
-        maxTokens: 32,
-        timeoutMs: 10_000,
+        baseUrl,
+        apiKey,
+        model,
+        system: 'You are a connectivity check. Answer with one word.',
+        user: 'Reply with the word OK',
+        maxTokens: 512,
+        timeoutMs: 30_000,
       });
       result.latencyMs = response.latencyMs;
-      try {
-        const parsed: unknown = JSON.parse(response.content);
-        result.validJson = typeof parsed === 'object' && parsed !== null;
-      } catch {
-        result.validJson = false;
+      result.connected = response.content.trim() !== '' || response.toolCalls.length > 0;
+      if (!result.connected) {
+        result.error = 'The model answered with nothing';
+        result.kind = 'malformed';
       }
-
-      const tools = await chat({
-        baseUrl: config.baseUrl,
-        apiKey: config.apiKey,
-        model: config.model,
-        system: 'Use the provided tool to answer.',
-        user: 'What is the network status?',
-        tools: [
-          {
-            type: 'function',
-            function: {
-              name: 'get_network_summary',
-              description: 'Returns a summary of the junction network.',
-              parameters: { type: 'object', properties: {}, additionalProperties: false },
-            },
-          },
-        ],
-        maxTokens: 64,
-        timeoutMs: 10_000,
-      });
-      result.toolCalls = tools.toolCalls.some((call) => call.name === 'get_network_summary');
-      result.ok = result.validJson;
     } catch (err) {
       result.error =
-        err instanceof ProviderError ? `${err.kind}: ${err.message}` : 'provider error';
+        err instanceof ProviderError ? err.message : 'The provider could not be reached';
+      result.kind = err instanceof ProviderError ? err.kind : 'timeout';
     }
 
-    // The assistant reads this to decide whether it can offer tools at all.
-    if (result.error === null) await AiModel.setToolSupport(result.toolCalls);
+    // b) does it answer in JSON
+    if (result.connected) {
+      try {
+        const ask = (jsonMode: boolean) =>
+          chat({
+            baseUrl,
+            apiKey,
+            model,
+            system: 'Reply with a JSON object of the form {"ok": true} and nothing else.',
+            user: 'ping',
+            jsonMode,
+            maxTokens: 512,
+            timeoutMs: 30_000,
+          });
+        let response;
+        try {
+          response = await ask(true);
+        } catch (err) {
+          // Some models refuse response_format outright; ask again without it.
+          if (!(err instanceof ProviderError) || err.kind !== 'request') throw err;
+          response = await ask(false);
+        }
+        result.json = isJsonObject(response.content);
+      } catch {
+        result.json = false;
+      }
+    }
+
+    // c) can it call a tool
+    if (result.connected) {
+      try {
+        const response = await chat({
+          baseUrl,
+          apiKey,
+          model,
+          system: 'Use the provided tool to answer.',
+          user: 'What is the network status?',
+          tools: [NETWORK_SUMMARY_TOOL],
+          maxTokens: 512,
+          timeoutMs: 30_000,
+        });
+        result.tools = response.toolCalls.some((call) => call.name === 'get_network_summary');
+        if (!result.tools) result.toolsReason = 'the model answered without calling a tool';
+      } catch (err) {
+        result.tools = false;
+        result.toolsReason =
+          err instanceof ProviderError ? err.message : 'tool calling is not available';
+      }
+    }
+
+    // The assistant reads this to decide whether it can offer tools at all, and
+    // only for the model that is actually saved.
+    if (result.connected && config && provider === config.provider && model === config.model) {
+      await AiModel.setToolSupport(result.tools);
+    }
 
     await AuditModel.append({
       actorId: user.id,
       actorRole: user.role,
       junctionId: null,
       action: 'ai.test',
-      after: result,
+      after: { ...result, provider, baseUrl },
     });
 
     res.json({ data: result });

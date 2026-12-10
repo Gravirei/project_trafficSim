@@ -4,7 +4,7 @@ import app from '../src/app';
 import { env } from '../src/config/env';
 import { AiModel } from '../src/models/ai.model';
 import { emergencyStop } from '../src/lib/ai/emergencyStop';
-import { chat } from '../src/lib/ai/provider';
+import { chat, ProviderError } from '../src/lib/ai/provider';
 
 /**
  * The AI control routes. The model is mocked so the suite runs without a
@@ -46,7 +46,14 @@ jest.mock('../src/lib/ai/emergencyStop', () => ({
 
 jest.mock('../src/lib/ai/provider', () => ({
   chat: jest.fn(),
-  ProviderError: class ProviderError extends Error {},
+  ProviderError: class ProviderError extends Error {
+    constructor(
+      message: string,
+      public readonly kind: string
+    ) {
+      super(message);
+    }
+  },
 }));
 
 jest.mock('../src/models/ai.model', () => ({
@@ -84,6 +91,7 @@ jest.mock('../src/models/ai.model', () => ({
     }),
     getConfig: jest.fn().mockResolvedValue({
       autonomy: 'suggest',
+      provider: 'openai',
       apiKey: 'sk-live-1234567890',
       baseUrl: 'https://api.openai.com/v1',
       model: 'gpt-4o-mini',
@@ -211,53 +219,149 @@ describe('PUT /api/ai/config', () => {
 });
 
 describe('POST /api/ai/test', () => {
-  it('reports latency, JSON validity and tool support', async () => {
+  const reply = (content: string, toolCalls: unknown[] = [], latencyMs = 120) => ({
+    content,
+    toolCalls,
+    latencyMs,
+    promptTokens: 1,
+    outputTokens: 1,
+    costUsd: 0,
+    costEstimated: false,
+    finishReason: 'stop',
+  });
+
+  it('runs three checks and reports each one', async () => {
     (chat as jest.Mock)
-      .mockResolvedValueOnce({ content: '{"ok":true}', toolCalls: [], latencyMs: 120 })
-      .mockResolvedValueOnce({
-        content: '',
-        toolCalls: [{ id: '1', name: 'get_network_summary', arguments: '{}' }],
-        latencyMs: 90,
-      });
+      .mockResolvedValueOnce(reply('OK', [], 120))
+      .mockResolvedValueOnce(reply('{"ok":true}'))
+      .mockResolvedValueOnce(
+        reply('', [{ id: '1', name: 'get_network_summary', arguments: '{}' }])
+      );
 
     const res = await request(app).post('/api/ai/test').set('Authorization', admin);
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ ok: true, validJson: true, toolCalls: true });
+    expect(res.body.data).toMatchObject({ connected: true, json: true, tools: true, error: null });
     expect(res.body.data.latencyMs).toBe(120);
     // The assistant reads this to decide whether it can offer tools at all.
     expect(AiModel.setToolSupport).toHaveBeenCalledWith(true);
   });
 
-  it('reports a model that cannot call tools', async () => {
+  it('still counts as connected when tool calling fails', async () => {
     (chat as jest.Mock)
-      .mockResolvedValueOnce({ content: '{"ok":true}', toolCalls: [], latencyMs: 120 })
-      .mockResolvedValueOnce({ content: 'I cannot do that.', toolCalls: [], latencyMs: 90 });
+      .mockResolvedValueOnce(reply('OK'))
+      .mockResolvedValueOnce(reply('{"ok":true}'))
+      .mockRejectedValueOnce(new ProviderError('No endpoints support tool use', 'model'));
 
     const res = await request(app).post('/api/ai/test').set('Authorization', admin);
-    expect(res.body.data.toolCalls).toBe(false);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ connected: true, json: true, tools: false });
+    expect(res.body.data.toolsReason).toContain('No endpoints support tool use');
     expect(AiModel.setToolSupport).toHaveBeenCalledWith(false);
   });
 
-  it('reports a reply that was not JSON', async () => {
+  it('reads a reply wrapped in a code fence as JSON', async () => {
     (chat as jest.Mock)
-      .mockResolvedValueOnce({ content: 'sure thing', toolCalls: [], latencyMs: 120 })
-      .mockResolvedValueOnce({ content: '', toolCalls: [], latencyMs: 90 });
+      .mockResolvedValueOnce(reply('OK'))
+      .mockResolvedValueOnce(reply('```json\n{"ok": true}\n```'))
+      .mockResolvedValueOnce(reply('I cannot do that.'));
 
     const res = await request(app).post('/api/ai/test').set('Authorization', admin);
-    expect(res.body.data.validJson).toBe(false);
-    expect(res.body.data.ok).toBe(false);
+    expect(res.body.data.json).toBe(true);
+    expect(res.body.data.tools).toBe(false);
+  });
+
+  it('reports a reply that was not JSON without failing the connection', async () => {
+    (chat as jest.Mock)
+      .mockResolvedValueOnce(reply('OK'))
+      .mockResolvedValueOnce(reply('sure thing'))
+      .mockResolvedValueOnce(reply('I cannot do that.'));
+
+    const res = await request(app).post('/api/ai/test').set('Authorization', admin);
+    expect(res.body.data).toMatchObject({ connected: true, json: false });
+  });
+
+  it('retries the JSON check without response_format when the model refuses it', async () => {
+    (chat as jest.Mock)
+      .mockResolvedValueOnce(reply('OK'))
+      .mockRejectedValueOnce(new ProviderError('response_format is not supported', 'request'))
+      .mockResolvedValueOnce(reply('{"ok": true}'))
+      .mockResolvedValueOnce(reply('I cannot do that.'));
+
+    const res = await request(app).post('/api/ai/test').set('Authorization', admin);
+    expect(res.body.data.json).toBe(true);
+    expect((chat as jest.Mock).mock.calls[2][0].jsonMode).toBe(false);
   });
 
   it('reports a provider failure instead of throwing', async () => {
-    (chat as jest.Mock).mockRejectedValue(new Error('provider unreachable'));
+    (chat as jest.Mock).mockRejectedValue(
+      new ProviderError('The provider rejected the API key: User not found.', 'auth')
+    );
     const res = await request(app).post('/api/ai/test').set('Authorization', admin);
     expect(res.status).toBe(200);
-    expect(res.body.data.ok).toBe(false);
-    expect(res.body.data.error).toContain('provider');
+    expect(res.body.data.connected).toBe(false);
+    expect(res.body.data.kind).toBe('auth');
+    expect(res.body.data.error).toContain('User not found.');
   });
 
-  it('needs a key', async () => {
-    (AiModel.getConfig as jest.Mock).mockResolvedValueOnce({ apiKey: null });
+  it('never sends the stored key to a different host', async () => {
+    (chat as jest.Mock).mockResolvedValue(reply('OK'));
+
+    await request(app)
+      .post('/api/ai/test')
+      .set('Authorization', admin)
+      .send({ provider: 'custom', baseUrl: 'https://elsewhere.example/v1', model: 'some-model' });
+
+    expect((chat as jest.Mock).mock.calls[0][0].apiKey).toBeNull();
+  });
+
+  it('sends the stored key to the host it was saved for', async () => {
+    (chat as jest.Mock).mockResolvedValue(reply('OK'));
+
+    await request(app)
+      .post('/api/ai/test')
+      .set('Authorization', admin)
+      .send({ provider: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' });
+
+    expect((chat as jest.Mock).mock.calls[0][0].apiKey).toBe('sk-live-1234567890');
+  });
+
+  it('does not record tool support for a model that is not the saved one', async () => {
+    (chat as jest.Mock).mockResolvedValue(reply('OK'));
+
+    await request(app)
+      .post('/api/ai/test')
+      .set('Authorization', admin)
+      .send({ provider: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1' });
+
+    expect(AiModel.setToolSupport).not.toHaveBeenCalled();
+  });
+
+  it('tests a draft before it is saved', async () => {
+    (chat as jest.Mock).mockResolvedValue(reply('OK'));
+
+    const res = await request(app).post('/api/ai/test').set('Authorization', admin).send({
+      provider: 'openrouter',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      model: 'openai/gpt-4o-mini',
+      apiKey: 'sk-or-draft-key',
+    });
+
+    expect(res.status).toBe(200);
+    const call = (chat as jest.Mock).mock.calls[0][0];
+    expect(call).toMatchObject({
+      baseUrl: 'https://openrouter.ai/api/v1',
+      model: 'openai/gpt-4o-mini',
+      apiKey: 'sk-or-draft-key',
+    });
+  });
+
+  it('needs a base URL and a model', async () => {
+    (AiModel.getConfig as jest.Mock).mockResolvedValueOnce({
+      provider: 'openai',
+      baseUrl: '',
+      model: '',
+      apiKey: null,
+    });
     const res = await request(app).post('/api/ai/test').set('Authorization', admin);
     expect(res.status).toBe(400);
   });
