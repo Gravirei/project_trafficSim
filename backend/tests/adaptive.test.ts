@@ -45,6 +45,9 @@ describe('queueForPhase', () => {
 describe('adaptiveGreen', () => {
   it('gives a loaded phase more green than an empty one', () => {
     const S = stateWithQueues([12, 0, 0, 0]);
+    // Compare plans while neither phase is on green: the active phase's plan is
+    // fixed when its green starts, so the countdown operators see is stable.
+    S.ctl.interval = 'R';
     const loaded = S.J.phases.findIndex((p) => p.moves.some((m) => m[0] === 0 && m[1] === 'T'));
     const empty = S.J.phases.findIndex((p) => !p.moves.some((m) => m[0] === 0));
 
@@ -78,7 +81,7 @@ describe('adaptiveGreen', () => {
 });
 
 describe('adaptive phase selection', () => {
-  it('serves the largest queue next rather than the next in sequence', () => {
+  it('serves a waiting approach within the ring', () => {
     const S = stateWithQueues([0, 0, 15, 0]);
     S.ctl.phase = 0;
     S.ctl.interval = 'G';

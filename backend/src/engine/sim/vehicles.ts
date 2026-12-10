@@ -63,13 +63,28 @@ function pickType(S: SimState): VehicleType {
   return 'car';
 }
 
-export function trySpawn(S: SimState, a: number): void {
+/** Puts one vehicle on approach `a` if its entry has room; returns whether it did. */
+export function trySpawn(S: SimState, a: number): boolean {
   const mv = pickMove(S, a);
   const p = S.mvMap[a][mv];
   for (const u of S.vehs) {
-    if (u.laneId === p.laneId && u.s < u.len + SPAWN_SPACING) return;
+    if (u.laneId === p.laneId && u.s < u.len + SPAWN_SPACING) return false;
   }
   S.vehs.push(makeVeh(S, a, p.legB, mv, pickType(S)));
+  return true;
+}
+
+/**
+ * Keep the box clear: a vehicle does not enter on green if the vehicle ahead
+ * on its path is standing still inside the box, because it would be stranded
+ * there when the signal changes and block the crossing traffic.
+ */
+function boxBlocked(S: SimState, v: Vehicle): boolean {
+  for (const u of S.vehs) {
+    if (u === v || u.path !== v.path) continue;
+    if (u.s > v.path.stopS && u.s < v.path.clearS + v.len && u.stall > 1) return true;
+  }
+  return false;
 }
 
 export function greenFor(S: SimState, leg: number, mv: Move): boolean {
@@ -139,7 +154,7 @@ export function updateVehicles(S: SimState, dt: number): void {
   for (const v of S.vehs) {
     let stopD = Infinity;
     const g = greenFor(S, v.path.legA, v.path.mv);
-    if (v.s < v.path.stopS - 2 && !g) stopD = v.path.stopS - 4 - v.s;
+    if (v.s < v.path.stopS - 2 && (!g || boxBlocked(S, v))) stopD = v.path.stopS - 4 - v.s;
     else if (v.path.yieldS != null && g && v.s < v.path.yieldS - 2 && circBlocked(S, v)) {
       stopD = v.path.yieldS - 4 - v.s;
     }

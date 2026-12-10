@@ -1,4 +1,5 @@
 import { SimulatedController } from '../src/engine/simulatedController';
+import { step } from '../src/engine/sim/step';
 import { makeState, JUNCS } from './fixtures/junctions';
 import type {
   ControllerAdapter,
@@ -50,9 +51,18 @@ describe('SimulatedController satisfies the contract', () => {
     expect(adapter.getState().mode).toBe('manual');
   });
 
-  it('forces a phase that exists', () => {
-    const adapter = new SimulatedController('cross', makeState('cross'));
+  it('forces a phase that exists, through yellow and all-red', () => {
+    const S = makeState('cross');
+    const adapter = new SimulatedController('cross', S);
     expect(adapter.forcePhase(2)).toEqual({ ok: true });
+    // Greens are never switched directly: the current green clears first.
+    expect(adapter.getState().interval).toBe('Y');
+    const seen = new Set<string>();
+    for (let i = 0; i < 30 * 10 && !(S.ctl.phase === 2 && S.ctl.interval === 'G'); i++) {
+      step(S, 1 / 30);
+      seen.add(S.ctl.interval);
+    }
+    expect(seen.has('R')).toBe(true);
     expect(adapter.getState().phase).toBe(2);
     expect(adapter.getState().interval).toBe('G');
   });

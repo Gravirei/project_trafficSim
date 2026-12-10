@@ -10,6 +10,8 @@ import { buildJunctionGeometry } from '@/lib/sim/junctionGeometry';
 import type { Mode } from '@/lib/sim/types';
 
 const MODES: Mode[] = ['fixed', 'actuated', 'manual', 'ai'];
+/** Starting demand per approach; matches the backend's live default (DEFAULT_DEMAND[0]). */
+const DEFAULT_APPROACH_DEMAND = 20;
 const FLEET: Array<{ key: 'car' | 'cng' | 'bus' | 'truck' | 'bike'; label: string }> = [
   { key: 'car', label: 'Cars' },
   { key: 'cng', label: 'CNG' },
@@ -72,7 +74,7 @@ export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDesk
   );
 
   useEffect(() => {
-    setDemand(def ? def.legs.map(() => 40) : []);
+    setDemand(def ? def.legs.map(() => DEFAULT_APPROACH_DEMAND) : []);
   }, [def]);
 
   if (!def || !geometry) {
@@ -355,10 +357,12 @@ export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDesk
                         type="range"
                         min={0}
                         max={120}
-                        value={demand[leg.i] ?? 40}
+                        value={demand[leg.i] ?? DEFAULT_APPROACH_DEMAND}
                         disabled={!canCommand}
                         onChange={(e) => {
-                          const next = geometry.legs.map((_, i) => demand[i] ?? 40);
+                          const next = geometry.legs.map(
+                            (_, i) => demand[i] ?? DEFAULT_APPROACH_DEMAND
+                          );
                           next[leg.i] = Number(e.target.value);
                           setDemand(next);
                           feed.command({ kind: 'setDemand', demand: next });

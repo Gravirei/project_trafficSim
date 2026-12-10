@@ -6,7 +6,8 @@ import { useSession } from '@/components/auth/SessionProvider';
 import type { ApiExperiment, ApiExperimentMode, ApiJunction } from '@/lib/api/types';
 
 const MODES: ApiExperimentMode[] = ['fixed', 'actuated', 'ai'];
-const DEFAULT_DEMAND = [40, 35, 45, 30];
+/** Matches backend DEFAULT_DEMAND; within single-lane junction capacity. */
+const DEFAULT_DEMAND = [20, 18, 22, 15];
 
 export function ExperimentView() {
   const t = useTranslations('analytics');
@@ -159,7 +160,7 @@ export function ExperimentView() {
                   type="number"
                   min={0}
                   max={120}
-                  value={demand[i] ?? 40}
+                  value={demand[i] ?? DEFAULT_DEMAND[0]}
                   onChange={(e) => {
                     const next = [...demand];
                     next[i] = Number(e.target.value);

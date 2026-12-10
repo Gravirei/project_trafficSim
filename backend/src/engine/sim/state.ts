@@ -40,6 +40,7 @@ export function createSimState(J: JunctionDef, options: SimOptions): SimState {
       demand: J.legs.map((_, i) => options.demand[i % options.demand.length] ?? DEFAULT_DEMAND[0]),
       minGreen: 5,
       maxGreen: 60,
+      preferredPhase: null,
     },
     ctl: {
       mode: 'actuated',
@@ -52,6 +53,12 @@ export function createSimState(J: JunctionDef, options: SimOptions): SimState {
       pedSide: 0,
       pedDur: 8,
       preempt: null,
+      plan: options.thru,
+      gap: 0,
+      request: null,
+      callSince: J.phases.map(() => null),
+      cycleLength: 0,
+      watchdogTrips: 0,
     },
     vehs: [],
     peds: [],
@@ -64,6 +71,8 @@ export function createSimState(J: JunctionDef, options: SimOptions): SimState {
     logs: [],
     paths,
     mvMap,
+    arrRate: J.legs.map(() => 0),
+    pending: J.legs.map(() => 0),
   };
 }
 

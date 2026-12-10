@@ -28,7 +28,8 @@ import {
   type OsmWay,
 } from '../lib/osm/types';
 import { bearingDeg, angularGap } from '../lib/osm/links';
-import { buildJunctionGeometry, compassName } from '../engine/sim/junctionGeometry';
+import { compassName } from '../engine/sim/junctionGeometry';
+import { buildPhases } from '../engine/sim/phasePlan';
 
 /** Rajshahi city centre: Greater Road, Natore Road, Station Road, Upashahar,
  *  Shaheb Bazar and the Dhaka–Rajshahi Highway. */
@@ -192,66 +193,6 @@ function findIntersections(source: Source): Candidate[] {
 }
 
 // --------------------------------------------------------------- phases
-
-/**
- * Builds a conflict-free phase plan: legs roughly opposite each other are
- * served together, through and right in one phase and left in another. Only
- * one approach group ever moves at a time, so no two movements can conflict.
- */
-function buildPhases(
-  legs: number[],
-  names: string[],
-  hw: number
-): { name: string; short: string; dur: 'thru' | 'left'; moves: [number, string][] }[] {
-  const geometry = buildJunctionGeometry(legs, hw);
-  const remaining = legs.map((_, i) => i);
-  const groups: number[][] = [];
-
-  while (remaining.length > 0) {
-    const first = remaining.shift()!;
-    const group = [first];
-
-    // Pair with the most nearly opposite leg rather than requiring a fixed
-    // window. A five-way junction rarely has an exact opposite, and refusing to
-    // pair leaves single-leg phases that starve their approach.
-    let best = -1;
-    let bestGap = 0;
-    for (const candidate of remaining) {
-      const gap = angularGap(legs[candidate], legs[first]);
-      if (gap > bestGap && gap >= 120) {
-        bestGap = gap;
-        best = candidate;
-      }
-    }
-    if (best >= 0) group.push(remaining.splice(remaining.indexOf(best), 1)[0]);
-    groups.push(group);
-  }
-
-  const phases: { name: string; short: string; dur: 'thru' | 'left'; moves: [number, string][] }[] =
-    [];
-  for (const group of groups) {
-    const label = group.map((i) => names[i]).join(' · ');
-    const movesOf = (kind: 'T' | 'L' | 'R'): [number, string][] =>
-      group.flatMap((i) =>
-        geometry.moves.some((m) => m.a === i && m.mv === kind)
-          ? [[i, kind] as [number, string]]
-          : []
-      );
-    // Left-hand traffic: the kerb-side turn runs with the through movement, and
-    // the right turn — which crosses oncoming traffic — is protected.
-    phases.push({
-      name: `${label} THROUGH + LEFT`,
-      short: `${label}·T+L`,
-      dur: 'thru',
-      moves: [...movesOf('T'), ...movesOf('L')],
-    });
-    const right = movesOf('R');
-    if (right.length > 0) {
-      phases.push({ name: `${label} RIGHT`, short: `${label}·R`, dur: 'left', moves: right });
-    }
-  }
-  return phases;
-}
 
 function geometryFor(legCount: number, lanes: number): Record<string, number | boolean> {
   // Only the road half-width is stored: lanes, the junction box, the stop lines

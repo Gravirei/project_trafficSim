@@ -61,14 +61,32 @@ describe('actuated mode', () => {
     // Reset Math.random; nothing to do
   });
 
-  it('gap-outs when no demand on the active phase', () => {
+  it('gap-outs once no vehicle has been detected for the passage time and another phase is waiting', () => {
     const S = fresh();
     S.ctl.mode = 'actuated';
-    S.G.thru = 30;
+    S.ctl.phase = 0; // N–S THROUGH
+    S.ctl.plan = 30;
     S.ctl.t = 10; // past min green
-    S.vehs = []; // no demand
-    stepController(S, 0.5);
+    // a call on E–W THROUGH, nothing on the active phase
+    const v = makeVeh(S, 1, 3, 'T', 'car');
+    v.s = v.path.stopS - 50;
+    S.vehs = [v];
+    stepController(S, 1);
+    expect(S.ctl.interval).toBe('G'); // gap timer still under the passage time
+    stepController(S, 1);
+    stepController(S, 1.1);
     expect(S.ctl.interval).toBe('Y');
+  });
+
+  it('rests in green when no other phase is waiting', () => {
+    const S = fresh();
+    S.ctl.mode = 'actuated';
+    S.ctl.plan = 20;
+    S.ctl.t = 30; // past the plan
+    S.vehs = []; // no demand anywhere
+    for (let i = 0; i < 20; i++) stepController(S, 0.5);
+    expect(S.ctl.interval).toBe('G');
+    expect(S.ctl.resting).toBe(true);
   });
 
   it('holds green when demand is present', () => {

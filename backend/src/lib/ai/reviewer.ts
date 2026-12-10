@@ -198,8 +198,9 @@ export async function reviewJunction(
     applied.maxGreen = proposal.maxGreen;
   }
   if (proposal.preferredPhase !== undefined) {
-    // Recorded as a preference only; the controller still picks the phase it
-    // can serve safely.
+    // A bounded weight on that phase's green (see CONTROL.preferWeight). The
+    // ring order is untouched, so a preference can never starve another phase.
+    S.G.preferredPhase = proposal.preferredPhase;
     applied.preferredPhase = proposal.preferredPhase;
   }
 

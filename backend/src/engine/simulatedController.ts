@@ -1,5 +1,5 @@
 import type { JunctionDef, Mode, SimState } from './sim/types';
-import { nextPhase, preemptFor, termGreen } from './sim/controller';
+import { preemptFor, requestPhase, termGreen } from './sim/controller';
 import type { ControllerAdapter, ControllerState, TimingPatch } from './controllerAdapter';
 
 /**
@@ -45,10 +45,8 @@ export class SimulatedController implements ControllerAdapter {
     if (!Number.isInteger(phase) || phase < 0 || phase >= this.state.J.phases.length) {
       return { ok: false, reason: 'phase out of range' };
     }
-    this.state.ctl.phase = phase;
-    this.state.ctl.interval = 'G';
-    this.state.ctl.t = 0;
-    this.state.ctl.resting = false;
+    // Served after the normal yellow and all-red; greens are never switched directly.
+    requestPhase(this.state, phase);
     return { ok: true };
   }
 
@@ -73,8 +71,9 @@ export class SimulatedController implements ControllerAdapter {
   }
 
   advancePhase(): { ok: true } | { ok: false; reason: string } {
+    // Ends the current green. A yellow, all-red or walk already running is
+    // never cut short: those are the clearance intervals.
     if (this.state.ctl.interval === 'G') termGreen(this.state);
-    else nextPhase(this.state);
     return { ok: true };
   }
 

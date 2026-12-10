@@ -124,6 +124,18 @@ export interface ControllerState {
   pedSide: number;
   pedDur: number;
   preempt: PreemptState | null;
+  /** Green planned for the active phase when it started (adaptive modes). */
+  plan: number;
+  /** Seconds since the active phase last had a vehicle in its detection zone. */
+  gap: number;
+  /** Phase an operator asked for; served after the normal yellow and all-red. */
+  request: number | null;
+  /** Sim time since which each phase has had an unserved call, or null. */
+  callSince: (number | null)[];
+  /** Cycle length the adaptive planner is currently working to, in seconds. */
+  cycleLength: number;
+  /** Times the starvation watchdog had to force a phase. Should stay zero. */
+  watchdogTrips: number;
 }
 
 export interface SimStats {
@@ -143,6 +155,8 @@ export interface SimGlobals {
   /** Bounds the adaptive controller and the AI layer may never breach. */
   minGreen: number;
   maxGreen: number;
+  /** Phase the AI layer asked to favour; weights its green, never reorders. */
+  preferredPhase: number | null;
 }
 
 /** Seeded random source. Injected so a run can be replayed exactly. */
@@ -170,6 +184,10 @@ export interface SimState {
   logs: LogEntry[];
   paths: Record<number, Record<number, PathPoint>>;
   mvMap: Record<number, Record<string, PathPoint>>;
+  /** Smoothed arrival rate per approach, vehicles per second, as a detector counts it. */
+  arrRate: number[];
+  /** Vehicles that arrived while the approach entry was blocked; they enter as space frees. */
+  pending: number[];
   // UI hooks (set by useDeskController)
   onToast?: (msg: string) => void;
 }

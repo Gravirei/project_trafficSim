@@ -40,8 +40,46 @@ export const DEFAULT_DURATIONS = {
   truck: 12,
 };
 
-/** Default per-approach demand in vehicles per minute. */
-export const DEFAULT_DEMAND = [40, 35, 45, 30];
+/**
+ * Default per-approach demand. The unit is historical: the arrival rate is
+ * demand / 150 vehicles per second (20 -> 0.13 veh/s, about 480 veh/h). The
+ * UI labels it "veh/min", which it is not; changing the unit needs a data
+ * migration of stored experiment profiles, so it is tracked separately.
+ *
+ * 20 is within what a single-lane Rajshahi junction can carry: a lane
+ * discharges about 0.8 veh/s, and only one approach moves at a time under
+ * split phasing. The old default of 40 (about 960 veh/h on every approach)
+ * exceeded that physical capacity, so queues grew under any controller.
+ * The live simulator uses the first entry for every approach.
+ */
+export const DEFAULT_DEMAND = [20, 18, 22, 15];
+
+/** Arrival rate in vehicles per second for a demand setting. */
+export const arrivalRate = (demand: number): number => demand / 150;
+
+/**
+ * Signal control parameters, following actuated (NEMA) and adaptive
+ * (SCATS / cyclic max-pressure) practice. See controller.ts for how each is used.
+ */
+export const CONTROL = {
+  /** Gap-out: seconds with no vehicle detected before a green may end early. */
+  passage: 3,
+  /** Discharge headway of a standing queue, seconds per vehicle per lane (measured in this sim: 1.21–1.27 s). */
+  satHeadway: 1.25,
+  /** Start-up lost time per green, seconds. */
+  startLoss: 2,
+  /** Bounds on the adaptive cycle length, seconds. */
+  cycleMin: 40,
+  cycleMax: 120,
+  /** Highest total flow ratio the cycle formula is allowed to see. */
+  maxFlowRatio: 0.9,
+  /** Smoothing window of the arrival-rate estimate, seconds. */
+  rateWindow: 120,
+  /** Length of the detection zone before the stop line, world units. */
+  detectZone: 230,
+  /** Weight the AI's preferred phase gets on its green. */
+  preferWeight: 1.2,
+} as const;
 
 /**
  * Vehicle mix. Sizes are the demo's, scaled from its 480-unit scene to the
