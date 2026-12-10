@@ -179,7 +179,7 @@ export const UserModel = {
       `UPDATE users
           SET status = $2,
               suspended_at = CASE WHEN $2 = 'suspended' THEN NOW() ELSE NULL END,
-              suspended_by = CASE WHEN $2 = 'suspended' THEN $3 ELSE NULL END
+              suspended_by = CASE WHEN $2 = 'suspended' THEN $3::integer ELSE NULL END
         WHERE id = $1`,
       [id, status, by]
     );

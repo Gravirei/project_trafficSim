@@ -31,6 +31,7 @@ import type {
   ApiAiMessage,
   ApiChatEvent,
   ApiChatRequest,
+  ApiInvite,
   ApiInboxCounts,
   ApiInboxFolder,
   ApiInboxItemDetail,
@@ -150,6 +151,8 @@ export interface ApiClient {
   getHistoryOverview(junctionId: string, hours?: number): Promise<ApiOverviewPoint[]>;
   getHistoryEvents(query?: ApiHistoryQuery): Promise<ApiHistoryEvent[]>;
   command(id: string, kind: string, body?: unknown): Promise<ApiCommandResult>;
+  getInvite(token: string): Promise<ApiInvite>;
+  acceptInvite(token: string, password: string): Promise<ApiLoginResponse>;
   getInboxCounts(): Promise<ApiInboxCounts>;
   getInbox(
     folder: ApiInboxFolder,
@@ -565,6 +568,20 @@ export function createApi(opts: ApiClientOptions): ApiClient {
     },
     command: (id, kind, body) =>
       call<ApiCommandResult>('POST', `/api/commands/${id}/${kind}`, body ?? {}),
+
+    getInvite: async (token) => {
+      const res = await call<{ data: ApiInvite }>(
+        'GET',
+        `/api/invite/${encodeURIComponent(token)}`
+      );
+      return res.data;
+    },
+
+    acceptInvite: async (token, password) => {
+      return call<ApiLoginResponse>('POST', `/api/invite/${encodeURIComponent(token)}`, {
+        password,
+      });
+    },
 
     getInboxCounts: async () => {
       const res = await call<{ data: ApiInboxCounts }>('GET', '/api/inbox/counts');

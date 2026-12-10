@@ -9,10 +9,14 @@ import { AuditModel } from '../models/audit.model';
 import { authenticate, authorize, requireUsableAccount } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../lib/errors';
+import maintainersRouter from './maintainers.routes';
 
 const router = Router();
 
 router.use(authenticate, requireUsableAccount, authorize('ADMIN'));
+
+// The maintainer pages: the roster, coverage, the schedule, leave and invites.
+router.use(maintainersRouter);
 
 const createUserSchema = z
   .object({

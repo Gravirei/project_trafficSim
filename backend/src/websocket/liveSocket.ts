@@ -322,7 +322,9 @@ export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string):
  */
 export async function disconnectUser(userId: number, reason: string): Promise<number> {
   let dropped = 0;
-  for (const socket of io.sockets.sockets.values()) {
+  // The API can run without the socket layer, in which case there is nobody to
+  // disconnect; the locks below are still released.
+  for (const socket of io ? io.sockets.sockets.values() : []) {
     const user = socket.data.user as SocketUser | undefined;
     if (user?.id !== userId) continue;
     socket.disconnect(true);

@@ -20,6 +20,7 @@ import devicesRoutes from './routes/devices.routes';
 import alertsRoutes from './routes/alerts.routes';
 import experimentsRoutes from './routes/experiments.routes';
 import inboxRoutes from './routes/inbox.routes';
+import inviteRoutes from './routes/invite.routes';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { logger } from './config/logger';
 import { setupOpenApi } from './config/openapi';
@@ -76,6 +77,8 @@ app.use('/api/devices', ...protectedMiddleware, devicesRoutes);
 app.use('/api/alerts', ...protectedMiddleware, alertsRoutes);
 app.use('/api/experiments', ...protectedMiddleware, experimentsRoutes);
 app.use('/api/inbox', ...protectedMiddleware, inboxRoutes);
+// Accepting an invite is the one endpoint that cannot require an account.
+app.use('/api/invite', inviteRoutes);
 
 // The API surface is not public: an unauthenticated visitor should not be able
 // to enumerate every endpoint. Mounted after the rate limiter and behind auth.

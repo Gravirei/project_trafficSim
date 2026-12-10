@@ -690,3 +690,11 @@ export interface ApiAiTestResult {
   error: string | null;
   kind: string | null;
 }
+
+/** Who an invite is for, as the public page shows it. */
+export interface ApiInvite {
+  fullName: string;
+  username: string;
+  email: string | null;
+  expiresAt: string;
+}
