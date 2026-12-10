@@ -24,7 +24,6 @@
     "history": "历史",
     "alerts": "告警",
     "maintainers": "维护人员",
-    "subsystems": "子系统",
     "aiControl": "AI 控制",
     "auditLog": "审计日志",
     "systemTree": "系统结构",
@@ -34,7 +33,8 @@
     "login": "操作员登录",
     "desk": "控制台",
     "experiments": "实验",
-    "agentInbox": "智能体收件箱"
+    "agentInbox": "智能体收件箱",
+    "zones": "区域"
   },
   "theme": {
     "dark": "深色",

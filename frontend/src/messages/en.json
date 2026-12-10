@@ -24,7 +24,6 @@
     "history": "History",
     "alerts": "Alerts",
     "maintainers": "Maintainers",
-    "subsystems": "Subsystems",
     "aiControl": "AI control",
     "auditLog": "Audit log",
     "systemTree": "System tree",
@@ -34,7 +33,8 @@
     "login": "Operator sign-in",
     "desk": "Control desk",
     "experiments": "Experiments",
-    "agentInbox": "Agent inbox"
+    "agentInbox": "Agent inbox",
+    "zones": "Zones"
   },
   "theme": {
     "dark": "Dark",

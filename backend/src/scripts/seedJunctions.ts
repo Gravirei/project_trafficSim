@@ -31,6 +31,42 @@ import { bearingDeg, angularGap } from '../lib/osm/links';
 import { compassName } from '../engine/sim/junctionGeometry';
 import { buildPhases } from '../engine/sim/phasePlan';
 
+/**
+ * Which zone each junction code belongs to. The same lists as
+ * `V025__maintainers.sql`, so a reseed places junctions where the migration
+ * would have.
+ */
+const ZONE_OF_CODE: Record<string, string> = {
+  T01: 'west',
+  T02: 'west',
+  T09: 'west',
+  T15: 'west',
+  T23: 'west',
+  T24: 'west',
+  T06: 'north',
+  T08: 'north',
+  T10: 'north',
+  T14: 'north',
+  T16: 'north',
+  T17: 'north',
+  T20: 'north',
+  T04: 'central',
+  T05: 'central',
+  T07: 'central',
+  T18: 'central',
+  T19: 'central',
+  T21: 'central',
+  T22: 'east',
+  T25: 'east',
+  T26: 'east',
+  T27: 'east',
+  T03: 'highway',
+  T11: 'highway',
+  T12: 'highway',
+  T13: 'highway',
+  T28: 'highway',
+};
+
 /** Rajshahi city centre: Greater Road, Natore Road, Station Road, Upashahar,
  *  Shaheb Bazar and the Dhaka–Rajshahi Highway. */
 const BBOX: Bbox = { south: 24.35, west: 88.57, north: 24.39, east: 88.64 };
@@ -319,10 +355,15 @@ async function main(): Promise<void> {
         [id]
       );
 
-      // Spread junctions across subsystems so an assignment actually scopes
-      // something; otherwise every junction lands in the first subsystem and a
-      // maintainer's assignment means nothing.
-      const subsystemId = subsystems.rows[index % subsystems.rows.length].id;
+      // The junction goes into the zone its code belongs to, from the same
+      // lists the migration uses. A zone that is missing is a broken database,
+      // not something to paper over with a round-robin.
+      const slug = ZONE_OF_CODE[code];
+      const zone = subsystems.rows.find((row) => row.slug === slug);
+      if (!zone) {
+        throw new Error(`zone "${slug}" is missing for ${code}; run the migrations first`);
+      }
+      const subsystemId = zone.id;
       // DO NOTHING, not DO UPDATE: an administrator can move a junction between
       // subsystems, and re-running the seed must not silently revert that.
       await client.query(

@@ -52,7 +52,7 @@ const OPERATIONS: NavEntry[] = [
 
 const ADMINISTRATION: NavEntry[] = [
   { href: '/app/admin/maintainers', labelKey: 'maintainers', icon: <Users className={ICON} /> },
-  { href: '/app/admin/subsystems', labelKey: 'subsystems', icon: <GitBranch className={ICON} /> },
+  { href: '/app/admin/subsystems', labelKey: 'zones', icon: <GitBranch className={ICON} /> },
   { href: '/app/admin/ai', labelKey: 'aiControl', icon: <Cpu className={ICON} /> },
   { href: '/app/admin/audit', labelKey: 'auditLog', icon: <FileText className={ICON} /> },
 ];

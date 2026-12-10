@@ -21,6 +21,8 @@ let maintainerToken = '';
 let maintainerId = 0;
 let t01 = '';
 let t02 = '';
+/** A junction in another zone: T01 and T02 are both in West. */
+let t03 = '';
 const noRead = new Set<string>();
 
 function token(id: number, username: string, role: string): string {
@@ -34,6 +36,7 @@ beforeAll(async () => {
   );
   t01 = junctions.rows.find((row) => row.code === 'T01')!.id;
   t02 = junctions.rows.find((row) => row.code === 'T02')!.id;
+  t03 = junctions.rows.find((row) => row.code === 'T03')!.id;
 
   const admin = await pool.query<{ id: number; username: string }>(
     "SELECT id, username FROM users WHERE role = 'ADMIN' LIMIT 1"
@@ -289,9 +292,13 @@ describe('the inbox routes', () => {
 
   it('refuses an item outside the caller’s scope', async () => {
     await seed();
+    // The maintainer holds T01's zone, which also holds T02; T03 is in another
+    // zone entirely, so it is out of their scope.
     const rows = await pool.query<{ id: string }>(
-      'SELECT id FROM alerts WHERE junction_id = $1 LIMIT 1',
-      [t02]
+      `INSERT INTO alerts (junction_id, rule, severity, title, detail, state)
+       VALUES ($1, 'long_wait', 'warning', 'Long wait at T03', 'detail', 'open')
+       RETURNING id`,
+      [t03]
     );
     const res = await request(app)
       .get(`/api/inbox/item/alert/${rows.rows[0].id}`)

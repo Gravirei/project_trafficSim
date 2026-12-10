@@ -24,7 +24,6 @@
     "history": "履歴",
     "alerts": "アラート",
     "maintainers": "保守担当",
-    "subsystems": "サブシステム",
     "aiControl": "AI 制御",
     "auditLog": "監査ログ",
     "systemTree": "システムツリー",
@@ -34,7 +33,8 @@
     "login": "オペレーターサインイン",
     "desk": "制御デスク",
     "experiments": "実験",
-    "agentInbox": "エージェント受信箱"
+    "agentInbox": "エージェント受信箱",
+    "zones": "ゾーン"
   },
   "theme": {
     "dark": "ダーク",
