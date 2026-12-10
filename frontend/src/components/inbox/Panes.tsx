@@ -7,6 +7,7 @@ import { ChartCanvas } from '@/components/charts/ChartCanvas';
 import { RULE_COLORS } from '@/components/charts/theme';
 import { renderMarkdown } from '@/components/agent/markdown';
 import { useAgent } from '@/components/agent/AgentContext';
+import { WaveDiagram } from './WaveDiagram';
 import { fmtHour } from '@/lib/format';
 import type { ApiInboxItemDetail } from '@/lib/api/types';
 
@@ -97,6 +98,19 @@ function Section({ label, children }: { label: string; children: React.ReactNode
 
 /* ---------------------------------------------------------------- suggestion */
 
+interface WavePlan {
+  road: string;
+  speedKmh: number;
+  cycleS: number;
+  junctions: Array<{
+    code: string;
+    phaseName: string;
+    offsetS: number;
+    greenS: number;
+    distanceM: number;
+  }>;
+}
+
 interface TestResult {
   experimentId?: number;
   now?: { avgWait?: number; p95Queue?: number; served?: number };
@@ -111,6 +125,7 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
   const safety = (data.safety as { ok?: boolean; text?: string }) ?? {};
   const status = String(data.status);
   const waiting = status === 'pending' || status === 'snoozed';
+  const wave = (data.action as { wave?: WavePlan } | null)?.wave ?? null;
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
 
@@ -132,6 +147,16 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
           ))}
         </ul>
       </Section>
+
+      {wave && (
+        <Section label={`Time-space diagram · ${wave.speedKmh} km/h · ${wave.cycleS} s cycle`}>
+          <WaveDiagram plan={wave} />
+          <p className="hint">
+            Green is the corridor phase at each junction; the band is a vehicle at the progression
+            speed. It should cross every row inside its green bar.
+          </p>
+        </Section>
+      )}
 
       {test && test.now && test.proposed ? (
         <Section label="Tested in the simulator · 15 min · same arrivals">
@@ -194,7 +219,12 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
           <button
             type="button"
             className="btn solid"
-            disabled={busy}
+            disabled={busy || wave !== null}
+            title={
+              wave
+                ? 'Applying a green wave needs coordinated control, which this build does not have'
+                : undefined
+            }
             onClick={() => void act(() => actions.approve(detail.id))}
           >
             Approve
@@ -239,7 +269,11 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
             Snooze 1 h
           </button>
           <AskAi question="What needs my attention?" itemId={detail.id} />
-          <span className="note">Undo from the audit log for 24 h.</span>
+          <span className="note">
+            {wave
+              ? 'Applying a green wave needs coordinated control, which this build does not have.'
+              : 'Undo from the audit log for 24 h.'}
+          </span>
           {error && <span className="err">{error}</span>}
         </div>
       ) : (

@@ -129,6 +129,17 @@ async function applyAction(
   const safety = safetyCheck(action, config.limits);
   if (!safety.ok) return { ok: false, reason: safety.text };
 
+  // A green wave is offsets for a corridor, and applying offsets needs
+  // coordinated control in the controller. This build has the analysis and not
+  // that, so an approval says so rather than pretending to have applied it.
+  if (action.wave !== undefined) {
+    return {
+      ok: false,
+      reason:
+        'Applying a green wave needs coordinated control in the controller, which this build does not have. The plan is here to review.',
+    };
+  }
+
   // An alert-rule change touches no junction at all.
   if (typeof action.rule === 'string' && typeof action.debounceS === 'number') {
     await alertEngine.setDebounce(action.rule, action.debounceS);

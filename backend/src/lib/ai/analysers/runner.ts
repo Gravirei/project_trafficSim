@@ -10,6 +10,7 @@ import { findJunctionIncidents } from './junctionIncident';
 import { findModeMismatches } from './modeMismatch';
 import { findMaxOuts } from './maxOut';
 import { buildBriefing } from './briefing';
+import { findCorridors, planWave, waveAction, type JunctionPhase } from './waves';
 import type { AlertSample, CommandSample, JunctionSample } from './types';
 
 /**
@@ -54,6 +55,13 @@ export function safetyCheck(
       return { ok: false, text: `${key} ${String(value)} is outside ${range[0]}–${range[1]} s` };
     }
     notes.push(`${key} ${value} s`);
+  }
+
+  if (action.wave !== undefined) {
+    return {
+      ok: true,
+      text: 'Corridor offsets only — no signal timing is touched, and nothing is applied until coordinated control exists.',
+    };
   }
 
   if (action.mode !== undefined) {
@@ -366,6 +374,11 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
     suggestions++;
   }
 
+  // ---- corridors that would carry a green wave ----
+  if (config.capabilities.wave) {
+    suggestions += await findWaveSuggestions(config.limits, expiresAt);
+  }
+
   // ---- the briefing, three times a day ----
   let briefed = false;
   if (config.capabilities.brief) {
@@ -373,6 +386,90 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
   }
 
   return { incidents, suggestions, briefed };
+}
+
+/**
+ * Corridors of three or more junctions on one road, with the offsets that
+ * would carry a vehicle through every light at the progression speed. The
+ * plan is a suggestion and nothing else: applying it needs coordinated
+ * control in the controller, which this build does not have.
+ */
+async function findWaveSuggestions(limits: Limits, expiresAt: Date): Promise<number> {
+  const links = await pool.query<{
+    a_id: string;
+    b_id: string | null;
+    a_leg: number;
+    b_leg: number | null;
+    road: string | null;
+    length_m: number | null;
+  }>('SELECT a_id, b_id, a_leg, b_leg, road, length_m FROM junction_link');
+
+  const corridors = findCorridors(
+    links.rows.map((row) => ({
+      aId: row.a_id,
+      bId: row.b_id ?? '',
+      aLeg: row.a_leg,
+      bLeg: row.b_leg ?? 0,
+      road: row.road ?? '',
+      lengthM: row.length_m ?? 0,
+    }))
+  );
+  if (corridors.length === 0) return 0;
+
+  let written = 0;
+  for (const corridor of corridors) {
+    const junctions = await pool.query<{
+      id: string;
+      code: string;
+      phases: JunctionPhase[];
+      thru: string;
+      left_phase: string;
+    }>(
+      `SELECT j.id, j.code, j.phases, d.thru, d.left_phase
+         FROM junction_def j
+         LEFT JOIN phase_durations d ON d.junction_id = j.id
+        WHERE j.id = ANY($1::text[])`,
+      [corridor.junctionIds]
+    );
+
+    const plan = planWave(
+      corridor,
+      junctions.rows.map((row) => ({
+        junctionId: row.id,
+        code: row.code,
+        phases: row.phases ?? [],
+        thru: Number(row.thru ?? 14),
+        left: Number(row.left_phase ?? 7),
+      }))
+    );
+    if (!plan) continue;
+
+    const action = waveAction(plan, corridor);
+    await InboxModel.upsertSuggestion({
+      key: `wave:${corridor.road}`,
+      kind: 'wave',
+      junctionIds: corridor.junctionIds,
+      title: `Green wave on ${corridor.road}`,
+      why: [
+        `${corridor.junctionIds.length} junctions on one road, ${corridor.lengths.join(' m and ')} m apart`,
+        `Offsets ${plan.junctions
+          .slice(1)
+          .map((junction) => `${junction.code} +${junction.offsetS} s`)
+          .join(', ')} for ${plan.speedKmh} km/h progression`,
+        `Cycle held at ${plan.cycleS} s`,
+      ],
+      action,
+      test: null,
+      testReason: 'needs a corridor simulation',
+      safety: safetyCheck(action, limits),
+      confidence: 0.6,
+      risk: 'medium',
+      source: 'analyser',
+      expiresAt,
+    });
+    written++;
+  }
+  return written;
 }
 
 const BRIEFING_HOURS = [6, 14, 22];
