@@ -574,7 +574,7 @@ export type ApiChatEvent =
   | { type: 'tool'; phase: 'end'; name: string; ok: boolean }
   | { type: 'text'; delta: string }
   | { type: 'proposal'; suggestionId: string; title: string }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; kind?: string | null }
   | { type: 'done'; conversationId: string; messageId: string; stop: string };
 
 export interface ApiAiStatus {
@@ -583,6 +583,8 @@ export interface ApiAiStatus {
   /** The bot is switched on in AI control. */
   orb: boolean;
   autonomy: ApiAutonomy;
+  /** The saved model is the fake one that ships with the backend. */
+  testModel: boolean;
 }
 
 export type ApiInboxFolder =

@@ -32,7 +32,7 @@ export type AssistantEvent =
   | { type: 'tool'; phase: 'end'; name: string; ok: boolean }
   | { type: 'text'; delta: string }
   | { type: 'proposal'; suggestionId: string; title: string }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string; kind: string | null };
 
 export type ModelCall = (request: ChatRequest) => Promise<ChatResponse>;
 
@@ -312,10 +312,11 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
       }
     }
   } catch (err) {
-    const reason =
-      err instanceof ProviderError
-        ? `${err.kind}: ${err.message}`
-        : 'the model could not be reached';
+    // What the provider said, in its own words, is what the operator needs.
+    const failure = err instanceof ProviderError ? err : null;
+    const reason = failure
+      ? `${failure.kind}: ${failure.message}`
+      : 'the model could not be reached';
     logger.warn({ err }, 'assistant turn failed');
     await AiModel.recordDecision({
       junctionId,
@@ -328,9 +329,10 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
       source: 'assistant',
     });
     result.stop = 'error';
-    result.answer =
-      'The model could not be reached, so I have no answer for that. Nothing was changed.';
-    emit({ type: 'error', message: reason });
+    result.answer = failure
+      ? failure.message
+      : 'The model could not be reached, so I have no answer for that. Nothing was changed.';
+    emit({ type: 'error', message: reason, kind: failure?.kind ?? null });
   }
 
   await stream(result.answer || 'I could not produce an answer to that. Nothing was changed.');

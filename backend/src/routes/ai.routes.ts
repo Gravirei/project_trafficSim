@@ -45,6 +45,9 @@ router.get(
         configured: Boolean(config && modelUsable(config)),
         orb: config?.capabilities.orb ?? false,
         autonomy: config?.autonomy ?? 'off',
+        // True when the saved base URL is the fake model used for demos, so
+        // the panel can say so and a fake answer is never taken for a real one.
+        testModel: Boolean(config && isTestModel(config.baseUrl)),
       },
     });
   })
@@ -83,6 +86,15 @@ router.get(
     res.json({ data: catalogue });
   })
 );
+
+/** The fake model server that ships with the backend. */
+function isTestModel(baseUrl: string): boolean {
+  try {
+    return new URL(baseUrl).host === 'localhost:4599';
+  } catch {
+    return false;
+  }
+}
 
 /** The key is never returned, only whether one is set and its last four characters. */
 async function publicConfig() {
@@ -503,7 +515,7 @@ router.post(
         } else if (event.type === 'proposal') {
           write('proposal', { suggestionId: event.suggestionId, title: event.title });
         } else {
-          write('error', { message: event.message });
+          write('error', { message: event.message, kind: event.kind });
         }
       },
     });

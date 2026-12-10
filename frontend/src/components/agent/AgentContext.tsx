@@ -43,6 +43,8 @@ export interface UiMessage {
   tools: UiTool[];
   proposals: UiProposal[];
   failed?: boolean;
+  /** What kind of provider failure this answer is, when it is one. */
+  errorKind?: string | null;
 }
 
 export type ModelState = 'loading' | 'ready' | 'no-model';
@@ -67,6 +69,8 @@ interface AgentValue {
   /** Autonomy is off, so the bot sleeps and the assistant only reads. */
   asleep: boolean;
   isAdmin: boolean;
+  /** The saved model is the fake one, so the panel says so. */
+  testModel: boolean;
   pageTitle: string;
   chips: string[];
   /** Opens the panel and asks. `itemId` is the inbox item the question is about. */
@@ -160,6 +164,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
   const [nudge, setNudge] = useState<Nudge | null>(null);
   const [autonomy, setAutonomy] = useState<string>('suggest');
   const [orbEnabled, setOrbEnabled] = useState(true);
+  const [testModel, setTestModel] = useState(false);
   const [modelState, setModelState] = useState<ModelState>('loading');
   const [announcement, setAnnouncement] = useState('');
   const [junctionParam, setJunctionParam] = useState<string | null>(null);
@@ -186,6 +191,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         setOrbEnabled(status.orb);
         setAutonomy(status.autonomy);
+        setTestModel(status.testModel);
         setModelState(status.configured && status.orb ? 'ready' : 'no-model');
       })
       .catch(() => {
@@ -349,7 +355,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
             proposals: [...message.proposals, { id: event.suggestionId, title: event.title }],
           }));
         } else if (event.type === 'error') {
-          patch((message) => ({ ...message, failed: true }));
+          patch((message) => ({ ...message, failed: true, errorKind: event.kind ?? null }));
         }
       };
 
@@ -398,6 +404,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       modelState,
       asleep: autonomy === 'off' || modelState !== 'ready' || !orbEnabled,
       isAdmin: Boolean(isAdmin),
+      testModel,
       pageTitle: page.title,
       chips: CHIPS[page.key] ?? CHIPS.dashboard,
       ask,
@@ -421,6 +428,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       orbEnabled,
       page,
       setOpen,
+      testModel,
     ]
   );
 

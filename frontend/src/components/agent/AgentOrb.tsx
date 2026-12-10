@@ -25,7 +25,10 @@ interface SpeechRecognitionLike {
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
-function Answer({ message }: { message: UiMessage }) {
+/** Failures the operator can fix in AI control. */
+const FIXABLE = new Set(['auth', 'credits', 'model']);
+
+function Answer({ message, onNavigate }: { message: UiMessage; onNavigate: () => void }) {
   return (
     <div className={cn('om ai', message.failed && 'failed')}>
       {message.tools.length > 0 && (
@@ -48,6 +51,13 @@ function Answer({ message }: { message: UiMessage }) {
           <span />
           <span />
           <span />
+        </div>
+      )}
+      {message.failed && FIXABLE.has(message.errorKind ?? '') && (
+        <div className="acts">
+          <Link href="/app/admin/ai?tab=model" onClick={onNavigate}>
+            Open AI control
+          </Link>
         </div>
       )}
       {message.proposals.length > 0 && (
@@ -77,6 +87,7 @@ export function AgentOrb() {
     modelState,
     asleep,
     isAdmin,
+    testModel,
     pageTitle,
     chips,
     ask,
@@ -241,6 +252,14 @@ export function AgentOrb() {
         <div className="orb-head">
           <BotFace size={26} expression={expression} />
           <span className="t">Greenwave AI</span>
+          {testModel && (
+            <span
+              className="ctx testmodel"
+              title="The saved model is the fake one that ships with the backend"
+            >
+              Test model
+            </span>
+          )}
           <span className="ctx">on: {pageTitle}</span>
           <span className="sp" />
           <button
@@ -335,7 +354,7 @@ export function AgentOrb() {
                 {message.text}
               </div>
             ) : (
-              <Answer key={message.id} message={message} />
+              <Answer key={message.id} message={message} onNavigate={() => setOpen(false)} />
             )
           )}
         </div>

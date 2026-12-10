@@ -350,6 +350,14 @@
   padding: 2px 6px;
   border: 1.5px dashed var(--rule);
 }
+.orb-head .ctx.testmodel {
+  border-style: solid;
+  border-color: var(--pink-2);
+  color: var(--hot-ink);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
 .orb-head .sp {
   flex: 1;
 }

@@ -697,14 +697,22 @@ export function createApi(opts: ApiClientOptions): ApiClient {
         while (split !== -1) {
           const frame = buffer.slice(0, split);
           buffer = buffer.slice(split + 2);
-          const data = frame
-            .split('\n')
+          const lines = frame.split('\n');
+          const data = lines
             .find((line) => line.startsWith('data:'))
             ?.slice(5)
             .trim();
+          // The event's name travels in the `event:` line, not in the payload,
+          // so it is merged in here — the payload alone says nothing about
+          // what kind of event it is.
+          const name = lines
+            .find((line) => line.startsWith('event:'))
+            ?.slice(6)
+            .trim();
           if (data) {
             try {
-              onEvent(JSON.parse(data) as ApiChatEvent);
+              const payload = JSON.parse(data) as Record<string, unknown>;
+              onEvent({ type: name ?? 'message', ...payload } as ApiChatEvent);
             } catch {
               // A frame that is not JSON is not an event; the next one is.
             }
