@@ -7,6 +7,7 @@ import { ChartCanvas } from '@/components/charts/ChartCanvas';
 import { RULE_COLORS } from '@/components/charts/theme';
 import { renderMarkdown } from '@/components/agent/markdown';
 import { useAgent } from '@/components/agent/AgentContext';
+import { useSession } from '@/components/auth/SessionProvider';
 import { WaveDiagram } from './WaveDiagram';
 import { fmtHour } from '@/lib/format';
 import type { ApiInboxItemDetail } from '@/lib/api/types';
@@ -119,6 +120,8 @@ interface TestResult {
 }
 
 export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps) {
+  const { session } = useSession();
+  const mayDecide = session?.user.role === 'ADMIN';
   const data = detail.data;
   const why = (data.why as string[]) ?? [];
   const test = data.test as TestResult | null;
@@ -214,7 +217,12 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
         </div>
       </Section>
 
-      {waiting ? (
+      {waiting && !mayDecide ? (
+        <div className="acts">
+          <span className="note">Only an administrator can decide on a suggestion.</span>
+          <AskAi question="What needs my attention?" itemId={detail.id} />
+        </div>
+      ) : waiting ? (
         <div className="acts">
           <button
             type="button"
@@ -326,6 +334,8 @@ interface Series {
 }
 
 export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
+  const { session } = useSession();
+  const mayDecide = session?.user.role === 'ADMIN';
   const data = detail.data;
   const steps = (data.steps as string[]) ?? [];
   const series = data.series as Series;
@@ -424,7 +434,7 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
             <button
               type="button"
               className="btn solid"
-              disabled={busy || draft.trim().length < 10}
+              disabled={busy || !mayDecide || draft.trim().length < 10}
               onClick={() => void act(() => actions.workOrder(detail.id, team, draft))}
             >
               Create work order
@@ -433,7 +443,7 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
             <button
               type="button"
               className="btn ghost"
-              disabled={busy}
+              disabled={busy || !mayDecide}
               onClick={() => void act(() => actions.close(detail.id))}
             >
               Close incident
