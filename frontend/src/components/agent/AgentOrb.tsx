@@ -348,7 +348,7 @@ export function AgentOrb() {
               </button>
             ))}
           </div>
-          <form className="orb-in" onSubmit={submit}>
+          <form className="orb-in gw-round" onSubmit={submit}>
             <input
               ref={inputRef}
               value={input}

@@ -544,43 +544,74 @@
   opacity: 0.5;
   cursor: default;
 }
+/* One rounded field with the mic and send buttons inside it. */
 .orb-in {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 14px;
+  border: 2px solid var(--rule);
+  border-radius: 16px;
+  background: var(--surface-2);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
-.orb-in input {
+.orb-in:focus-within {
+  border-color: var(--mint-2);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mint-2) 22%, transparent);
+}
+/* Written against the console's own input rule, which is more specific than a
+   plain `.orb-in input` and would otherwise draw a line inside the field. */
+.gw-console .orb-in input:not([type='checkbox']):not([type='range']) {
   flex: 1;
   min-width: 0;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
   font:
-    13px var(--font-display),
+    13.5px var(--font-display),
     system-ui,
     sans-serif;
-  padding: 8px 10px;
-  border: 2px solid var(--rule);
-  background: var(--surface);
-  color: var(--ink);
 }
-.orb-in input:focus-visible {
-  outline: 2px solid var(--mint-2);
-  outline-offset: 1px;
+.gw-console .orb-in input:not([type='checkbox']):not([type='range']):focus {
+  border-bottom: 0;
+  outline: 0;
+}
+.gw-console .orb-in input:not([type='checkbox']):not([type='range'])::placeholder {
+  color: var(--ink-3);
 }
 .orb-in button {
   flex: none;
-  width: 38px;
-  border: 2px solid var(--rule);
-  background: var(--surface);
-  color: var(--ink);
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-2);
   cursor: pointer;
   display: grid;
   place-items: center;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.orb-in button:hover {
+  background: var(--surface);
+  color: var(--ink);
 }
 .orb-in button.send {
   background: var(--mint);
-  border-color: var(--mint-2);
   color: #0d1030;
 }
+.orb-in button.send:hover {
+  background: var(--mint-2);
+}
 .orb-in button.rec {
-  border-color: var(--pink-2);
+  background: color-mix(in srgb, var(--pink-2) 18%, transparent);
   color: var(--pink-2);
 }
 .orb-in button:disabled {

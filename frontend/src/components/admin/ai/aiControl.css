@@ -11,8 +11,16 @@
   min-height: 46px;
   display: flex;
   gap: 2px;
-  border-bottom: 2px solid var(--rule);
+  /* The bar's line and the active underline are inset shadows, which take no
+     space: nothing overhangs the bar, so it cannot scroll vertically. It still
+     scrolls sideways on a narrow screen, without a scrollbar. */
+  box-shadow: inset 0 -2px 0 var(--rule);
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.gw-console .subtabs::-webkit-scrollbar {
+  display: none;
 }
 .gw-console .subtabs button {
   font:
@@ -21,21 +29,20 @@
     sans-serif;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  padding: 14px 16px 12px;
+  padding: 14px 16px 15px;
   background: none;
   border: 0;
   color: var(--ink-3);
   cursor: pointer;
-  border-bottom: 3px solid transparent;
-  margin-bottom: -2px;
   white-space: nowrap;
+  flex: none;
 }
 .gw-console .subtabs button:hover {
   color: var(--ink);
 }
 .gw-console .subtabs button[aria-selected='true'] {
   color: var(--ink);
-  border-bottom-color: var(--mint-2);
+  box-shadow: inset 0 -3px 0 var(--mint-2);
 }
 .gw-console .aipane {
   max-width: 860px;
