@@ -116,6 +116,34 @@ describe('the analyser sweep', () => {
     expect(incidents.filter((i) => i.kind === 'junction')).toEqual([]);
   });
 
+  it('does not count alerts that already belong to an incident', async () => {
+    // Linked to an incident but not muted: the hardware pattern is network
+    // wide, so these say nothing about this junction.
+    const incident = await InboxModel.upsertIncident({
+      key: 'test:linked',
+      kind: 'flapping',
+      title: 'Hardware alerts flapping',
+      severity: 'warning',
+      rules: ['detector_fault'],
+      junctionIds,
+      analysis: 'noise, not a fault',
+      confidence: 0.9,
+    });
+
+    const now = Date.now();
+    for (let i = 0; i < 4; i++) {
+      await pool.query(
+        `INSERT INTO alerts (junction_id, rule, severity, title, detail, state, opened_at, resolved_at, muted, incident_id)
+         VALUES ($1, 'detector_fault', 'critical', 'linked test', 'detail', 'resolved', $2, $2, FALSE, $3)`,
+        [junctionIds[0], new Date(now - (i + 1) * 60_000), incident.id]
+      );
+    }
+
+    await runAnalysers();
+    const incidents = await InboxModel.listIncidents(null, 100);
+    expect(incidents.filter((i) => i.kind === 'junction')).toEqual([]);
+  });
+
   it('closes an incident and stops muting its alerts', async () => {
     await seedFlapping('detector_fault', 6, 20);
     await runAnalysers();

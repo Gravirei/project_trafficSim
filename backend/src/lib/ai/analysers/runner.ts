@@ -100,6 +100,29 @@ async function fetchAlerts(from: Date, includeMuted: boolean): Promise<AlertSamp
   }));
 }
 
+/**
+ * Alerts that say something about one junction: not muted, and not already
+ * part of an incident. A hardware alert the flapping pass has folded into a
+ * network-wide pattern is noise at any single junction, so it is not evidence
+ * of a fault there.
+ */
+async function fetchUnlinkedAlerts(from: Date): Promise<AlertSample[]> {
+  const result = await pool.query<Record<string, unknown>>(
+    `SELECT id, junction_id, rule, severity, opened_at, resolved_at
+       FROM alerts
+      WHERE opened_at >= $1 AND muted = FALSE AND incident_id IS NULL`,
+    [from]
+  );
+  return result.rows.map((row) => ({
+    id: String(row.id),
+    junctionId: String(row.junction_id),
+    rule: String(row.rule),
+    severity: String(row.severity),
+    openedAt: row.opened_at as Date,
+    resolvedAt: (row.resolved_at as Date | null) ?? null,
+  }));
+}
+
 async function fetchCommands(from: Date): Promise<CommandSample[]> {
   const result = await pool.query<Record<string, unknown>>(
     `SELECT junction_id, action, created_at, actor_id
@@ -245,9 +268,10 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
   }
 
   // ---- several alerts at one junction ----
-  // Read after the flapping pass, so alerts it has just muted are not counted
-  // again as separate incidents.
-  const liveAlerts = await fetchAlerts(junctionFrom, false);
+  // Read after the flapping pass, and only alerts that belong to no incident:
+  // a muted alert, or one already folded into a network-wide pattern, says
+  // nothing about this junction.
+  const liveAlerts = await fetchUnlinkedAlerts(junctionFrom);
   for (const finding of findJunctionIncidents({
     now,
     windowMinutes: JUNCTION_WINDOW_MINUTES,

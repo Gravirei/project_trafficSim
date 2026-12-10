@@ -274,7 +274,7 @@ const analytics: ToolDefinition = {
 const alerts: ToolDefinition = {
   name: 'list_alerts',
   description:
-    'Alerts, newest first, optionally for one junction or one state. Muted alerts are those the agent has folded into an incident and are left out unless asked for.',
+    'Alerts, newest first, optionally for one junction or one state. Muted alerts are those the agent has folded into an incident and are left out unless asked for. Every alert carries a noise flag: true means the agent has already grouped it into an incident, so it is not evidence of a fault at that junction.',
   schema: z
     .object({
       junctionCode: z.string().min(1).max(16).optional(),
@@ -304,6 +304,8 @@ const alerts: ToolDefinition = {
 
     return {
       total: kept.length,
+      /** How many alerts the agent has muted as part of a wider pattern. */
+      mutedCount: rows.filter((row) => row.muted).length,
       alerts: kept.slice(0, args.limit).map((row) => ({
         id: row.id,
         junctionId: row.junction_id,
@@ -312,6 +314,13 @@ const alerts: ToolDefinition = {
         title: row.title,
         state: row.state,
         muted: row.muted,
+        /**
+         * True when the agent has already grouped this alert into an incident.
+         * A noisy alert is not evidence of a fault at its junction, and the
+         * answer should say so rather than treating it as a cause.
+         */
+        noise: row.muted || row.incident_id !== null,
+        incidentId: row.incident_id,
         openedAt: row.opened_at,
       })),
     };
@@ -321,7 +330,7 @@ const alerts: ToolDefinition = {
 const incidents: ToolDefinition = {
   name: 'list_incidents',
   description:
-    'Incidents the agent has grouped: what it thinks is happening, which junctions and rules are involved, and how confident it is.',
+    'Incidents the agent has grouped: what it thinks is happening, which junctions and rules are involved, and how confident it is. A noise incident is the network-wide flapping pattern, whose alerts say nothing about any one junction.',
   schema: z
     .object({
       status: z.enum(['open', 'resolved', 'closed']).optional(),
@@ -348,6 +357,11 @@ const incidents: ToolDefinition = {
         analysis: row.analysis,
         confidence: round(row.confidence, 2),
         status: row.status,
+        /**
+         * True for the network-wide flapping pattern: the alerts behind it are
+         * hardware noise, not a fault at any one junction.
+         */
+        noise: row.kind === 'flapping',
         openedAt: row.opened_at,
       })),
     };
