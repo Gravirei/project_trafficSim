@@ -42,3 +42,26 @@ export const DEFAULT_DURATIONS = {
 
 /** Default per-approach demand in vehicles per minute. */
 export const DEFAULT_DEMAND = [40, 35, 45, 30];
+
+/**
+ * Vehicle mix. Sizes are the demo's, scaled from its 480-unit scene to the
+ * 900-unit world. `share` is the probability a spawned vehicle is of this type;
+ * the emergency vehicle is never spawned at random, only by preemption.
+ */
+export const VEHICLE_SPECS = {
+  car: { len: 30, w: 14, share: 0.46, accel: 55, des: 55, colors: PALETTE },
+  cng: { len: 21, w: 13, share: 0.3, accel: 45, des: 48, colors: ['#3fbf6a'] },
+  bus: { len: 68, w: 17, share: 0.1, accel: 32, des: 42, colors: ['#e9b949'] },
+  truck: { len: 47, w: 16, share: 0.08, accel: 36, des: 44, colors: TRUCKC },
+  bike: { len: 14, w: 6, share: 0.06, accel: 70, des: 62, colors: PALETTE },
+  EV: { len: 34, w: 15, share: 0, accel: 75, des: 88, colors: ['#f2efe8'] },
+} as const;
+
+/** Order the spawn shares are drawn in. */
+export const SPAWN_ORDER = ['car', 'cng', 'bus', 'truck', 'bike'] as const;
+
+/** Bumper-to-bumper distance a follower keeps from the vehicle ahead. */
+export const FOLLOW_GAP = 5 * (900 / 480);
+
+/** Minimum clear distance behind the last vehicle in a lane before one may enter. */
+export const SPAWN_SPACING = 7 * (900 / 480);

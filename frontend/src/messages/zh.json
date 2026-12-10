@@ -464,7 +464,7 @@
   },
   "desk": {
     "connecting": "正在连接路口…",
-    "canvasLabel": "{code} {name} 的实时仿真",
+    "canvasLabel": "{code} {name} 的俯视图与实时车辆。滚动或双指缩放，拖动平移，+ 和 − 缩放，0 重置。",
     "approaches": "个进口",
     "live": "实时",
     "offline": "离线",
@@ -492,7 +492,40 @@
     "viewers": "当前查看",
     "noViewers": "无其他人",
     "eventLog": "事件日志",
-    "preemptApproach": "优先进口"
+    "preemptApproach": "优先进口",
+    "junctionView": "路口视图",
+    "overlays": "叠加层",
+    "overlayQueues": "排队",
+    "overlayDetectors": "检测器",
+    "overlayPaths": "行驶路径",
+    "zoom": "缩放",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "resetView": "重置视图",
+    "zoomHint": "滚动缩放 · 拖动平移 · 双击放大",
+    "signal": "信号",
+    "phaseOf": "相位 {phase} / {total}",
+    "interval": {
+      "green": "绿灯",
+      "yellow": "黄灯",
+      "allRed": "全红",
+      "walk": "行人"
+    },
+    "heldByOperator": "由操作员保持",
+    "fixedPlan": "定时方案",
+    "adaptivePlan": "按排队比例分配绿灯，5–60 秒",
+    "approachesTitle": "进口",
+    "queueDetector": "排队",
+    "bearings": "方位",
+    "onTheRoad": "在途车辆",
+    "fleet": {
+      "car": "小汽车",
+      "cng": "CNG",
+      "bus": "公交",
+      "truck": "货车",
+      "bike": "摩托"
+    },
+    "noLog": "暂无事件"
   },
   "map": {
     "city": "拉杰沙希",
@@ -546,7 +579,8 @@
     "legendJam": "拥堵 · 13+",
     "legendNoData": "无数据",
     "criticalAlert": "严重告警",
-    "offlineNoData": "离线 · 无数据"
+    "offlineNoData": "离线 · 无数据",
+    "backToMap": "返回地图"
   },
   "ai": {
     "title": "管理",
@@ -707,6 +741,7 @@
     "colFirmware": "固件",
     "green": "绿灯",
     "yellow": "黄灯",
-    "allRed": "全红"
+    "allRed": "全红",
+    "backToDashboard": "返回仪表板"
   }
 }

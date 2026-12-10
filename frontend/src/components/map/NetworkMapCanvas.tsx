@@ -57,6 +57,12 @@ interface NetworkMapCanvasProps {
   filter?: (junction: LiveJunction) => boolean;
   /** Fly to a junction when it is selected from outside the map. */
   flyToSelected?: boolean;
+  /**
+   * False while the desk covers the map. The map stays mounted so returning is
+   * instant and the view is unchanged; MapLibre is told to re-measure when it
+   * becomes visible again.
+   */
+  visible?: boolean;
 }
 
 /**
@@ -73,6 +79,7 @@ export function NetworkMapCanvas({
   padding = 70,
   filter,
   flyToSelected = false,
+  visible = true,
 }: NetworkMapCanvasProps) {
   const { mode } = useAppearance();
   const container = useRef<HTMLDivElement | null>(null);
@@ -255,6 +262,12 @@ export function NetworkMapCanvas({
       marker.node.setAttribute('aria-label', label);
     }
   }, [junctions, links, selected, filter]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || !visible) return;
+    instance.resize();
+  }, [visible]);
 
   // Selecting from a list flies the map to the junction.
   useEffect(() => {

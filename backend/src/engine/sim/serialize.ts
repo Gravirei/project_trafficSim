@@ -1,3 +1,4 @@
+import { adaptiveGreen, isAdaptive, planDur } from './controller';
 import type { Ped, SimState, Vehicle } from './types';
 
 /**
@@ -49,6 +50,8 @@ export interface WireSnapshot {
   phase: number;
   interval: string;
   phaseT: number;
+  /** The controller's green limit for every phase, in seconds. */
+  plans: number[];
   resting: boolean;
   pedPending: boolean;
   pedActive: boolean;
@@ -74,6 +77,9 @@ export function encodeSnapshot(id: string, S: SimState): WireSnapshot {
     phase: S.ctl.phase,
     interval: S.ctl.interval,
     phaseT: Math.round(S.ctl.t * 100) / 100,
+    plans: S.J.phases.map(
+      (_, i) => Math.round((isAdaptive(S) ? adaptiveGreen(S, i) : planDur(S, i)) * 10) / 10
+    ),
     resting: S.ctl.resting,
     pedPending: S.ctl.pedPending,
     pedActive: S.ctl.pedActive,

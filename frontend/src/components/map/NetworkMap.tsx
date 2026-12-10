@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { JunctionDeskView } from '@/components/desk/JunctionDeskView';
 import { NetworkMapCanvas } from './NetworkMapCanvas';
 import { useNetworkData } from './useNetworkData';
 import {
@@ -32,7 +34,11 @@ function QueueBar({ queue, blocks = 10 }: { queue: number; blocks?: number }) {
 export function NetworkMap() {
   const t = useTranslations('map');
   const td = useTranslations('dashboard');
+  const router = useRouter();
+  const params = useSearchParams();
   const { junctions, links, alerts, loading } = useNetworkData();
+  const deskId = params.get('junction');
+  const pushed = useRef(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterKey>('all');
   const [text, setText] = useState('');
@@ -85,18 +91,46 @@ export function NetworkMap() {
     openerRef.current?.focus();
   }, []);
 
-  // `/` focuses the filter, Esc closes the drawer and returns focus.
+  // The desk is URL-driven, so a reload, a shared link and browser Back all
+  // land in the same place. `pushed` records that we navigated here from the
+  // map, so the back control pops history rather than leaving the app.
+  const openDesk = useCallback(
+    (id: string) => {
+      pushed.current = true;
+      router.push(`/app/map?junction=${encodeURIComponent(id)}`);
+    },
+    [router]
+  );
+
+  const goBack = useCallback(() => {
+    if (pushed.current) {
+      pushed.current = false;
+      router.back();
+      return;
+    }
+    router.push('/app/map');
+  }, [router]);
+
+  // `/` focuses the filter. Esc closes the drawer, or leaves the desk when the
+  // desk is open — unless the operator is typing in a field.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === '/' && document.activeElement !== searchRef.current) {
+      const el = document.activeElement;
+      const typing =
+        el instanceof HTMLInputElement ||
+        el instanceof HTMLSelectElement ||
+        el instanceof HTMLTextAreaElement;
+      if (event.key === '/' && !typing && el !== searchRef.current) {
         event.preventDefault();
         searchRef.current?.focus();
       }
-      if (event.key === 'Escape') closeDrawer();
+      if (event.key !== 'Escape' || typing) return;
+      if (deskId) goBack();
+      else closeDrawer();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [closeDrawer]);
+  }, [closeDrawer, deskId, goBack]);
 
   const serving = chosen ? chosen.phases[chosen.phase] : null;
   const offline = chosen ? isOffline(chosen) : false;
@@ -116,332 +150,347 @@ export function NetworkMap() {
     : '';
 
   return (
-    <div className="fullmap">
-      <div className="map">
-        {loading ? (
-          <p className="absolute inset-0 grid place-items-center text-[13px] text-faint">
-            {t('loading')}
-          </p>
-        ) : (
-          <NetworkMapCanvas
-            junctions={junctions}
-            links={links}
-            embedded={false}
-            selected={selected}
-            onSelect={setSelected}
-            padding={{ top: 90, bottom: 40, left: 340, right: 60 }}
-            filter={matches}
-            flyToSelected
-          />
-        )}
-      </div>
+    <div className="relative h-full">
+      <div className={deskId ? 'fullmap desk-hidden' : 'fullmap'} aria-hidden={Boolean(deskId)}>
+        <div className="map">
+          {loading ? (
+            <p className="absolute inset-0 grid place-items-center text-[13px] text-faint">
+              {t('loading')}
+            </p>
+          ) : (
+            <NetworkMapCanvas
+              junctions={junctions}
+              links={links}
+              embedded={false}
+              selected={selected}
+              onSelect={setSelected}
+              padding={{ top: 90, bottom: 40, left: 340, right: 60 }}
+              filter={matches}
+              flyToSelected
+              visible={!deskId}
+            />
+          )}
+        </div>
 
-      {/* left: junction list */}
-      <section
-        className={`overlay panel-list ${listOpen ? '' : 'is-collapsed'}`}
-        aria-label={t('junctions')}
-      >
-        <button
-          type="button"
-          className="panel-h"
-          aria-expanded={listOpen}
-          aria-controls="junction-list-body"
-          onClick={() => setListOpen((open) => !open)}
+        {/* left: junction list */}
+        <section
+          className={`overlay panel-list ${listOpen ? '' : 'is-collapsed'}`}
+          aria-label={t('junctions')}
         >
-          <span className="t">{t('junctions')}</span>
-          <span className="r">{t('ofCount', { shown: rows.length, total: junctions.length })}</span>
-          <span className="chev" aria-hidden="true">
-            {listOpen ? '▾' : '▸'}
-          </span>
-        </button>
-        <div className="panel-body" id="junction-list-body">
-          <input
-            ref={searchRef}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={t('filterPlaceholder')}
-            aria-label={t('filterLabel')}
-            className="mx-2.5 my-2 h-[30px] border-2 border-rule bg-surface-2 px-2 text-[12px] text-ink outline-none"
-          />
-          <div
-            className="flex flex-wrap gap-1.5 border-b-2 border-rule-2 px-2.5 pb-2"
-            role="group"
-            aria-label={t('showLabel')}
+          <button
+            type="button"
+            className="panel-h"
+            aria-expanded={listOpen}
+            aria-controls="junction-list-body"
+            onClick={() => setListOpen((open) => !open)}
           >
-            {FILTERS.map((key) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={filter === key}
-                onClick={() => setFilter(key)}
-                className={`h-6 border-[1.5px] px-2 text-[9.5px] font-bold tracking-[0.1em] uppercase ${
-                  filter === key
-                    ? 'border-mint-2 bg-mint text-navy-1'
-                    : 'border-rule bg-transparent'
-                }`}
-              >
-                {t(`filter.${key}`)}
-              </button>
-            ))}
-          </div>
-          <div className="rows flex-1 overflow-auto px-2.5">
-            {rows.map((j) => {
-              const off = isOffline(j);
-              const worst = off ? 0 : Math.max(...j.queues);
-              return (
-                <div
-                  key={j.id}
-                  tabIndex={0}
-                  role="button"
-                  aria-pressed={j.id === selected}
-                  className={`r-item clickable ${j.id === selected ? 'bg-surface-2 shadow-[inset_3px_0_0_var(--mint-2)]' : ''}`}
-                  style={{ gridTemplateColumns: '44px 1fr 34px' }}
-                  onClick={(event) => {
-                    openerRef.current = event.currentTarget;
-                    setSelected(j.id);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' && event.key !== ' ') return;
-                    event.preventDefault();
-                    openerRef.current = event.currentTarget;
-                    setSelected(j.id);
-                  }}
+            <span className="t">{t('junctions')}</span>
+            <span className="r">
+              {t('ofCount', { shown: rows.length, total: junctions.length })}
+            </span>
+            <span className="chev" aria-hidden="true">
+              {listOpen ? '▾' : '▸'}
+            </span>
+          </button>
+          <div className="panel-body" id="junction-list-body">
+            <input
+              ref={searchRef}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={t('filterPlaceholder')}
+              aria-label={t('filterLabel')}
+              className="mx-2.5 my-2 h-[30px] border-2 border-rule bg-surface-2 px-2 text-[12px] text-ink outline-none"
+            />
+            <div
+              className="flex flex-wrap gap-1.5 border-b-2 border-rule-2 px-2.5 pb-2"
+              role="group"
+              aria-label={t('showLabel')}
+            >
+              {FILTERS.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={filter === key}
+                  onClick={() => setFilter(key)}
+                  className={`h-6 border-[1.5px] px-2 text-[9.5px] font-bold tracking-[0.1em] uppercase ${
+                    filter === key
+                      ? 'border-mint-2 bg-mint text-navy-1'
+                      : 'border-rule bg-transparent'
+                  }`}
                 >
-                  <span className="code">{j.code}</span>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate">{j.name}</span>
-                      {j.alerts.some((a) => a.severity === 'critical') && (
-                        <span className="sev critical" title={t('criticalAlert')} />
+                  {t(`filter.${key}`)}
+                </button>
+              ))}
+            </div>
+            <div className="rows flex-1 overflow-auto px-2.5">
+              {rows.map((j) => {
+                const off = isOffline(j);
+                const worst = off ? 0 : Math.max(...j.queues);
+                return (
+                  <div
+                    key={j.id}
+                    tabIndex={0}
+                    role="button"
+                    aria-pressed={j.id === selected}
+                    className={`r-item clickable ${j.id === selected ? 'bg-surface-2 shadow-[inset_3px_0_0_var(--mint-2)]' : ''}`}
+                    style={{ gridTemplateColumns: '44px 1fr 34px' }}
+                    onClick={(event) => {
+                      openerRef.current = event.currentTarget;
+                      setSelected(j.id);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' && event.key !== ' ') return;
+                      event.preventDefault();
+                      openerRef.current = event.currentTarget;
+                      setSelected(j.id);
+                    }}
+                  >
+                    <span className="code">{j.code}</span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate">{j.name}</span>
+                        {j.alerts.some((a) => a.severity === 'critical') && (
+                          <span className="sev critical" title={t('criticalAlert')} />
+                        )}
+                      </div>
+                      {off ? (
+                        <span className="hot text-[11px]">{t('offlineNoData')}</span>
+                      ) : (
+                        <QueueBar queue={worst} blocks={12} />
                       )}
                     </div>
-                    {off ? (
-                      <span className="hot text-[11px]">{t('offlineNoData')}</span>
-                    ) : (
-                      <QueueBar queue={worst} blocks={12} />
-                    )}
-                  </div>
-                  <span
-                    className="px text-right text-[18px]"
-                    style={{ color: off ? 'var(--off)' : queueColour(worst) }}
-                  >
-                    {off ? '—' : totalQueue(j)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* top right: KPIs */}
-      <div className="overlay flex gap-2.5" style={{ top: 14, right: 14 }}>
-        <div className="float min-w-24 border-2 border-rule bg-surface px-3 py-1.5 shadow-[5px_5px_0_var(--shadow)]">
-          <div className="lbl">{t('queued')}</div>
-          <div className="px text-[24px] leading-tight">{queued}</div>
-        </div>
-        <div className="float min-w-24 border-2 border-rule bg-surface px-3 py-1.5 shadow-[5px_5px_0_var(--shadow)]">
-          <div className="lbl">{t('onGreen')}</div>
-          <div className="px good text-[24px] leading-tight">{onGreen}</div>
-        </div>
-        <div className="float min-w-24 border-2 border-rule bg-surface px-3 py-1.5 shadow-[5px_5px_0_var(--shadow)]">
-          <div className="lbl">{t('congested')}</div>
-          <div className="px hot text-[24px] leading-tight">{congested}</div>
-        </div>
-        <div className="float min-w-24 border-2 border-rule bg-surface px-3 py-1.5 shadow-[5px_5px_0_var(--shadow)]">
-          <div className="lbl">{t('alerts')}</div>
-          <div className="px warn text-[24px] leading-tight">{alerts.length}</div>
-        </div>
-      </div>
-
-      {/* right: detail drawer */}
-      {chosen && (
-        <section
-          className="overlay flex w-[330px] flex-col border-2 border-frame bg-surface shadow-[5px_5px_0_var(--shadow)]"
-          style={{ top: 80, right: 14, bottom: 14 }}
-          aria-label={t('junctionDetail')}
-        >
-          <div className="flex items-center gap-2.5 bg-frame px-3 py-2 text-white">
-            <span className="px text-[20px]">{chosen.code}</span>
-            <span className="truncate font-semibold">{chosen.name}</span>
-            <button
-              type="button"
-              aria-label={t('close')}
-              onClick={closeDrawer}
-              className="ml-auto text-[18px] leading-none"
-            >
-              ×
-            </button>
-          </div>
-          <div className="grid flex-1 content-start gap-3.5 overflow-auto p-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className={`chip ${chosen.mode}`}>{chosen.mode}</span>
-              <span className="faint">
-                {chosen.shape} · {td('approaches', { count: chosen.legs })} ·{' '}
-                {chosen.lat.toFixed(4)}, {chosen.lng.toFixed(4)}
-              </span>
-            </div>
-
-            {offline ? (
-              <div className="grid grid-cols-[auto_1fr] items-center gap-3 border-2 border-rule-2 p-2.5">
-                <div className="grid gap-1 border-2 border-[#3c4a96] bg-[#0d1338] p-1">
-                  <i className="block h-3.5 w-3.5 bg-[#232a5e]" />
-                  <i className="block h-3.5 w-3.5 bg-[#232a5e]" />
-                  <i className="block h-3.5 w-3.5 bg-[#232a5e]" />
-                </div>
-                <div>
-                  <div className="hot font-bold">{t('cabinetOffline')}</div>
-                  <div className="faint">{t('cabinetOfflineBody')}</div>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-[auto_1fr] items-center gap-3 border-2 border-rule-2 p-2.5">
-                <div className="grid gap-1 border-2 border-[#3c4a96] bg-[#0d1338] p-1">
-                  <i
-                    className="block h-3.5 w-3.5"
-                    style={{
-                      background: chosen.interval === 'R' ? 'var(--jam)' : '#232a5e',
-                    }}
-                  />
-                  <i
-                    className="block h-3.5 w-3.5"
-                    style={{
-                      background: chosen.interval === 'Y' ? 'var(--busy)' : '#232a5e',
-                    }}
-                  />
-                  <i
-                    className="block h-3.5 w-3.5"
-                    style={{
-                      background: chosen.interval === 'G' ? 'var(--free)' : '#232a5e',
-                    }}
-                  />
-                </div>
-                <div>
-                  <div className="lbl">
-                    {t('phaseOf', { phase: chosen.phase + 1, total: chosen.phases.length })}
-                  </div>
-                  <div className="px text-[22px]">
-                    {t(
-                      `interval.${chosen.interval === 'G' ? 'green' : chosen.interval === 'Y' ? 'yellow' : 'allRed'}`
-                    )}{' '}
-                    <span className="mono text-[14px]">
-                      {Math.min(chosen.t, limit).toFixed(0)}/{Math.round(limit)}s
+                    <span
+                      className="px text-right text-[18px]"
+                      style={{ color: off ? 'var(--off)' : queueColour(worst) }}
+                    >
+                      {off ? '—' : totalQueue(j)}
                     </span>
                   </div>
-                  <div className="faint text-[11.5px]">{explanation}</div>
-                </div>
-              </div>
-            )}
-
-            {!offline && (
-              <div>
-                <div className="lbl mb-1">{t('approachesTitle')}</div>
-                {chosen.queues.map((q, leg) => {
-                  const isServing =
-                    serving?.moves.some((m) => m[0] === leg) && chosen.interval === 'G';
-                  return (
-                    <div
-                      key={leg}
-                      className="grid items-center gap-2 border-b border-rule-2 py-1"
-                      style={{ gridTemplateColumns: '52px 1fr 26px' }}
-                    >
-                      <span className={`mono ${isServing ? 'good' : ''}`}>
-                        {chosen.legNames[leg] ?? `L${leg + 1}`}
-                        {isServing ? ' ▶' : ''}
-                      </span>
-                      <QueueBar queue={q} blocks={14} />
-                      <span className="mono text-right" style={{ color: queueColour(q) }}>
-                        {q}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <div>
-              <div className="lbl mb-1">{t('alertsTitle')}</div>
-              {chosen.alerts.length === 0 ? (
-                <div className="faint">{t('noOpenAlerts')}</div>
-              ) : (
-                chosen.alerts.map((alert) => (
-                  <div key={alert.id} className="flex gap-2 py-1">
-                    <span className={`sev ${alert.severity}`} style={{ marginTop: 4 }} />
-                    <div>
-                      <div>{alert.title}</div>
-                      <div className="faint text-[11.5px]">
-                        {alert.detail ?? ''} · {ago(alert.opened_at)} {t('ago')}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <div>
-              <div className="lbl mb-1">{t('cabinet')}</div>
-              {chosen.device ? (
-                <div className="mono">
-                  <span className={`dot ${chosen.device.comms_state}`} />
-                  {chosen.device.cabinet_id} · {chosen.device.comms_state} ·{' '}
-                  {chosen.device.power_state} · {chosen.device.firmware}
-                </div>
-              ) : (
-                <div className="faint">—</div>
-              )}
-            </div>
-
-            <div className="flex gap-2">
-              <Link className="btn solid flex-1" href={`/app/desk/${chosen.id}`}>
-                {t('openDesk')}
-              </Link>
-              <Link className="btn" href={`/app/history?junction_id=${chosen.id}`}>
-                {t('history')}
-              </Link>
+                );
+              })}
             </div>
           </div>
         </section>
-      )}
 
-      {/* legend */}
-      <div className={`overlay legend legend-slide ${listOpen ? '' : 'is-shifted'}`}>
-        <div className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1">
-          <div className="lbl">{t('legendQueue')}</div>
-          <div className="lbl">{t('legendSignal')}</div>
-          <div className="row">
-            <i className="line" style={{ background: 'var(--free)' }} />
-            {t('legendFree')}
+        {/* top right: KPIs */}
+        <div className="overlay flex gap-2.5" style={{ top: 14, right: 14 }}>
+          <div className="float min-w-24 border-2 border-rule bg-surface px-3 py-1.5 shadow-[5px_5px_0_var(--shadow)]">
+            <div className="lbl">{t('queued')}</div>
+            <div className="px text-[24px] leading-tight">{queued}</div>
           </div>
-          <div className="row">
-            <i className="sq" style={{ background: 'var(--free)' }} />
-            {t('interval.green')}
+          <div className="float min-w-24 border-2 border-rule bg-surface px-3 py-1.5 shadow-[5px_5px_0_var(--shadow)]">
+            <div className="lbl">{t('onGreen')}</div>
+            <div className="px good text-[24px] leading-tight">{onGreen}</div>
           </div>
-          <div className="row">
-            <i className="line" style={{ background: 'var(--busy)' }} />
-            {t('legendBusy')}
+          <div className="float min-w-24 border-2 border-rule bg-surface px-3 py-1.5 shadow-[5px_5px_0_var(--shadow)]">
+            <div className="lbl">{t('congested')}</div>
+            <div className="px hot text-[24px] leading-tight">{congested}</div>
           </div>
-          <div className="row">
-            <i className="sq" style={{ background: 'var(--busy)' }} />
-            {t('interval.yellow')}
+          <div className="float min-w-24 border-2 border-rule bg-surface px-3 py-1.5 shadow-[5px_5px_0_var(--shadow)]">
+            <div className="lbl">{t('alerts')}</div>
+            <div className="px warn text-[24px] leading-tight">{alerts.length}</div>
           </div>
-          <div className="row">
-            <i className="line" style={{ background: 'var(--jam)' }} />
-            {t('legendJam')}
-          </div>
-          <div className="row">
-            <i className="sq" style={{ background: 'var(--jam)' }} />
-            {t('interval.allRed')}
-          </div>
-          <div className="row">
-            <i className="line" style={{ background: 'var(--off)' }} />
-            {t('legendNoData')}
-          </div>
-          <div className="row">
-            <i className="sq" style={{ border: '2px solid var(--jam)' }} />
-            {t('criticalAlert')}
+        </div>
+
+        {/* right: detail drawer */}
+        {chosen && (
+          <section
+            className="overlay flex w-[330px] flex-col border-2 border-frame bg-surface shadow-[5px_5px_0_var(--shadow)]"
+            style={{ top: 80, right: 14, bottom: 14 }}
+            aria-label={t('junctionDetail')}
+          >
+            <div className="flex items-center gap-2.5 bg-frame px-3 py-2 text-white">
+              <span className="px text-[20px]">{chosen.code}</span>
+              <span className="truncate font-semibold">{chosen.name}</span>
+              <button
+                type="button"
+                aria-label={t('close')}
+                onClick={closeDrawer}
+                className="ml-auto text-[18px] leading-none"
+              >
+                ×
+              </button>
+            </div>
+            <div className="grid flex-1 content-start gap-3.5 overflow-auto p-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={`chip ${chosen.mode}`}>{chosen.mode}</span>
+                <span className="faint">
+                  {chosen.shape} · {td('approaches', { count: chosen.legs })} ·{' '}
+                  {chosen.lat.toFixed(4)}, {chosen.lng.toFixed(4)}
+                </span>
+              </div>
+
+              {offline ? (
+                <div className="grid grid-cols-[auto_1fr] items-center gap-3 border-2 border-rule-2 p-2.5">
+                  <div className="grid gap-1 border-2 border-[#3c4a96] bg-[#0d1338] p-1">
+                    <i className="block h-3.5 w-3.5 bg-[#232a5e]" />
+                    <i className="block h-3.5 w-3.5 bg-[#232a5e]" />
+                    <i className="block h-3.5 w-3.5 bg-[#232a5e]" />
+                  </div>
+                  <div>
+                    <div className="hot font-bold">{t('cabinetOffline')}</div>
+                    <div className="faint">{t('cabinetOfflineBody')}</div>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-[auto_1fr] items-center gap-3 border-2 border-rule-2 p-2.5">
+                  <div className="grid gap-1 border-2 border-[#3c4a96] bg-[#0d1338] p-1">
+                    <i
+                      className="block h-3.5 w-3.5"
+                      style={{
+                        background: chosen.interval === 'R' ? 'var(--jam)' : '#232a5e',
+                      }}
+                    />
+                    <i
+                      className="block h-3.5 w-3.5"
+                      style={{
+                        background: chosen.interval === 'Y' ? 'var(--busy)' : '#232a5e',
+                      }}
+                    />
+                    <i
+                      className="block h-3.5 w-3.5"
+                      style={{
+                        background: chosen.interval === 'G' ? 'var(--free)' : '#232a5e',
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <div className="lbl">
+                      {t('phaseOf', { phase: chosen.phase + 1, total: chosen.phases.length })}
+                    </div>
+                    <div className="px text-[22px]">
+                      {t(
+                        `interval.${chosen.interval === 'G' ? 'green' : chosen.interval === 'Y' ? 'yellow' : 'allRed'}`
+                      )}{' '}
+                      <span className="mono text-[14px]">
+                        {Math.min(chosen.t, limit).toFixed(0)}/{Math.round(limit)}s
+                      </span>
+                    </div>
+                    <div className="faint text-[11.5px]">{explanation}</div>
+                  </div>
+                </div>
+              )}
+
+              {!offline && (
+                <div>
+                  <div className="lbl mb-1">{t('approachesTitle')}</div>
+                  {chosen.queues.map((q, leg) => {
+                    const isServing =
+                      serving?.moves.some((m) => m[0] === leg) && chosen.interval === 'G';
+                    return (
+                      <div
+                        key={leg}
+                        className="grid items-center gap-2 border-b border-rule-2 py-1"
+                        style={{ gridTemplateColumns: '52px 1fr 26px' }}
+                      >
+                        <span className={`mono ${isServing ? 'good' : ''}`}>
+                          {chosen.legNames[leg] ?? `L${leg + 1}`}
+                          {isServing ? ' ▶' : ''}
+                        </span>
+                        <QueueBar queue={q} blocks={14} />
+                        <span className="mono text-right" style={{ color: queueColour(q) }}>
+                          {q}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div>
+                <div className="lbl mb-1">{t('alertsTitle')}</div>
+                {chosen.alerts.length === 0 ? (
+                  <div className="faint">{t('noOpenAlerts')}</div>
+                ) : (
+                  chosen.alerts.map((alert) => (
+                    <div key={alert.id} className="flex gap-2 py-1">
+                      <span className={`sev ${alert.severity}`} style={{ marginTop: 4 }} />
+                      <div>
+                        <div>{alert.title}</div>
+                        <div className="faint text-[11.5px]">
+                          {alert.detail ?? ''} · {ago(alert.opened_at)} {t('ago')}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div>
+                <div className="lbl mb-1">{t('cabinet')}</div>
+                {chosen.device ? (
+                  <div className="mono">
+                    <span className={`dot ${chosen.device.comms_state}`} />
+                    {chosen.device.cabinet_id} · {chosen.device.comms_state} ·{' '}
+                    {chosen.device.power_state} · {chosen.device.firmware}
+                  </div>
+                ) : (
+                  <div className="faint">—</div>
+                )}
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="btn solid flex-1"
+                  onClick={() => openDesk(chosen.id)}
+                >
+                  {t('openDesk')}
+                </button>
+                <Link className="btn" href={`/app/history?junction_id=${chosen.id}`}>
+                  {t('history')}
+                </Link>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* legend */}
+        <div className={`overlay legend legend-slide ${listOpen ? '' : 'is-shifted'}`}>
+          <div className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1">
+            <div className="lbl">{t('legendQueue')}</div>
+            <div className="lbl">{t('legendSignal')}</div>
+            <div className="row">
+              <i className="line" style={{ background: 'var(--free)' }} />
+              {t('legendFree')}
+            </div>
+            <div className="row">
+              <i className="sq" style={{ background: 'var(--free)' }} />
+              {t('interval.green')}
+            </div>
+            <div className="row">
+              <i className="line" style={{ background: 'var(--busy)' }} />
+              {t('legendBusy')}
+            </div>
+            <div className="row">
+              <i className="sq" style={{ background: 'var(--busy)' }} />
+              {t('interval.yellow')}
+            </div>
+            <div className="row">
+              <i className="line" style={{ background: 'var(--jam)' }} />
+              {t('legendJam')}
+            </div>
+            <div className="row">
+              <i className="sq" style={{ background: 'var(--jam)' }} />
+              {t('interval.allRed')}
+            </div>
+            <div className="row">
+              <i className="line" style={{ background: 'var(--off)' }} />
+              {t('legendNoData')}
+            </div>
+            <div className="row">
+              <i className="sq" style={{ border: '2px solid var(--jam)' }} />
+              {t('criticalAlert')}
+            </div>
           </div>
         </div>
       </div>
+
+      {deskId && (
+        <div className="desk-overlay">
+          <JunctionDeskView junctionId={deskId} onBack={goBack} backLabel={t('backToMap')} />
+        </div>
+      )}
     </div>
   );
 }

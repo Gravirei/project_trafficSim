@@ -28,6 +28,7 @@ import {
   type OsmWay,
 } from '../lib/osm/types';
 import { bearingDeg, angularGap } from '../lib/osm/links';
+import { buildJunctionGeometry, compassName } from '../engine/sim/junctionGeometry';
 
 /** Rajshahi city centre: Greater Road, Natore Road, Station Road, Upashahar,
  *  Shaheb Bazar and the Dhaka–Rajshahi Highway. */
@@ -37,16 +38,15 @@ const LEG_MERGE_DEGREES = 18;
 const MIN_LEGS = 3;
 const MAX_LEGS = 5;
 
-const COMPASS8 = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'] as const;
 const COMPASS_FULL: Record<string, string> = {
+  N: 'NORTH',
+  NE: 'NORTHEAST',
   E: 'EAST',
   SE: 'SOUTHEAST',
   S: 'SOUTH',
   SW: 'SOUTHWEST',
   W: 'WEST',
   NW: 'NORTHWEST',
-  N: 'NORTH',
-  NE: 'NORTHEAST',
 };
 
 interface Source extends OsmData {
@@ -126,10 +126,6 @@ async function fetchOsmApi(): Promise<Source> {
 
 // ------------------------------------------------------------- geometry
 
-function compass8(angle: number): string {
-  return COMPASS8[Math.round(angle / 45) % 8];
-}
-
 interface Candidate {
   node: OsmNode;
   legs: number[];
@@ -204,8 +200,10 @@ function findIntersections(source: Source): Candidate[] {
  */
 function buildPhases(
   legs: number[],
-  names: string[]
+  names: string[],
+  hw: number
 ): { name: string; short: string; dur: 'thru' | 'left'; moves: [number, string][] }[] {
+  const geometry = buildJunctionGeometry(legs, hw);
   const remaining = legs.map((_, i) => i);
   const groups: number[][] = [];
 
@@ -233,37 +231,32 @@ function buildPhases(
     [];
   for (const group of groups) {
     const label = group.map((i) => names[i]).join(' · ');
+    const movesOf = (kind: 'T' | 'L' | 'R'): [number, string][] =>
+      group.flatMap((i) =>
+        geometry.moves.some((m) => m.a === i && m.mv === kind)
+          ? [[i, kind] as [number, string]]
+          : []
+      );
+    // Left-hand traffic: the kerb-side turn runs with the through movement, and
+    // the right turn — which crosses oncoming traffic — is protected.
     phases.push({
-      name: `${label} THROUGH`,
-      short: `${label}·T`,
+      name: `${label} THROUGH + LEFT`,
+      short: `${label}·T+L`,
       dur: 'thru',
-      moves: group.flatMap((i): [number, string][] => [
-        [i, 'T'],
-        [i, 'R'],
-      ]),
+      moves: [...movesOf('T'), ...movesOf('L')],
     });
-    phases.push({
-      name: `${label} LEFT`,
-      short: `${label}·L`,
-      dur: 'left',
-      moves: group.map((i): [number, string] => [i, 'L']),
-    });
+    const right = movesOf('R');
+    if (right.length > 0) {
+      phases.push({ name: `${label} RIGHT`, short: `${label}·R`, dur: 'left', moves: right });
+    }
   }
   return phases;
 }
 
 function geometryFor(legCount: number, lanes: number): Record<string, number | boolean> {
-  const hw = lanes >= 4 ? 68 : lanes === 3 ? 51 : 34;
-  return {
-    hw,
-    rL: 100,
-    rR: 38,
-    boxR: hw + 2,
-    off0: 17,
-    off1: 51,
-    stopD: 96,
-    clearR: 104,
-  };
+  // Only the road half-width is stored: lanes, the junction box, the stop lines
+  // and the clearances are all derived from it by junctionGeometry.ts.
+  return { hw: lanes >= 4 ? 68 : lanes === 3 ? 51 : 34 };
 }
 
 // ----------------------------------------------------------------- write
@@ -339,14 +332,18 @@ async function main(): Promise<void> {
       // Two legs can round to the same compass point on an irregular junction;
       // an operator cannot tell two phases called "E THROUGH" apart, so the
       // later one is suffixed.
-      const legNames = c.legs.map(compass8);
+      const legNames = c.legs.map(compassName);
       const seen = new Map<string, number>();
       const uniqueNames = legNames.map((name) => {
         const count = seen.get(name) ?? 0;
         seen.set(name, count + 1);
         return count === 0 ? name : `${name}${count + 1}`;
       });
-      const phases = buildPhases(c.legs, uniqueNames);
+      const phases = buildPhases(
+        c.legs,
+        uniqueNames,
+        geometryFor(c.legs.length, c.lanes).hw as number
+      );
 
       await client.query(
         `INSERT INTO junction_def

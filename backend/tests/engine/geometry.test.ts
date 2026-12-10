@@ -24,14 +24,13 @@ describe('buildPaths', () => {
     });
   }
 
-  it('cross junction produces lane=0 for lefts, lane=1 for non-lefts', () => {
+  it('left-hand traffic: the right turn uses the inner lane, everything else the kerb lane', () => {
     const { paths } = buildPaths(JUNCS.cross);
     for (let a = 0; a < 4; a++) {
       for (let b = 0; b < 4; b++) {
         if (a === b) continue;
         const p = paths[a][b];
-        if (p.mv === 'L') expect(p.lane).toBe(0);
-        else expect(p.lane).toBe(1);
+        expect(p.lane).toBe(p.mv === 'R' ? 0 : 1);
       }
     }
   });

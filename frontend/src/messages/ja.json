@@ -464,7 +464,7 @@
   },
   "desk": {
     "connecting": "交差点に接続中…",
-    "canvasLabel": "{code} {name} のリアルタイムシミュレーション",
+    "canvasLabel": "{code} {name} の俯瞰図とライブ車両。スクロールまたはピンチで拡大、ドラッグで移動、+ と − で拡大縮小、0 でリセット。",
     "approaches": "流入",
     "live": "ライブ",
     "offline": "オフライン",
@@ -492,7 +492,40 @@
     "viewers": "閲覧中",
     "noViewers": "他の閲覧者なし",
     "eventLog": "イベントログ",
-    "preemptApproach": "優先流入"
+    "preemptApproach": "優先流入",
+    "junctionView": "交差点ビュー",
+    "overlays": "オーバーレイ",
+    "overlayQueues": "待ち行列",
+    "overlayDetectors": "感知器",
+    "overlayPaths": "走行経路",
+    "zoom": "ズーム",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "resetView": "表示をリセット",
+    "zoomHint": "スクロールで拡大 · ドラッグで移動 · ダブルクリックで拡大",
+    "signal": "信号",
+    "phaseOf": "現示 {phase} / {total}",
+    "interval": {
+      "green": "青",
+      "yellow": "黄",
+      "allRed": "全赤",
+      "walk": "歩行者"
+    },
+    "heldByOperator": "オペレーターが保持中",
+    "fixedPlan": "定周期プラン",
+    "adaptivePlan": "待ち行列の比率で青時間を配分、5〜60 秒",
+    "approachesTitle": "流入",
+    "queueDetector": "待ち行列",
+    "bearings": "方位",
+    "onTheRoad": "路上の車両",
+    "fleet": {
+      "car": "乗用車",
+      "cng": "CNG",
+      "bus": "バス",
+      "truck": "トラック",
+      "bike": "二輪"
+    },
+    "noLog": "イベントはまだありません"
   },
   "map": {
     "city": "ラジシャヒ",
@@ -546,7 +579,8 @@
     "legendJam": "渋滞 · 13+",
     "legendNoData": "データなし",
     "criticalAlert": "重大警報",
-    "offlineNoData": "オフライン · データなし"
+    "offlineNoData": "オフライン · データなし",
+    "backToMap": "地図に戻る"
   },
   "ai": {
     "title": "管理",
@@ -707,6 +741,7 @@
     "colFirmware": "ファームウェア",
     "green": "青",
     "yellow": "黄",
-    "allRed": "全赤"
+    "allRed": "全赤",
+    "backToDashboard": "ダッシュボードに戻る"
   }
 }

@@ -1,6 +1,11 @@
-import { DeskView } from '@/components/desk/DeskView';
+import { redirect } from 'next/navigation';
 
-export default async function DeskPage({ params }: { params: Promise<{ id: string }> }) {
+/**
+ * The desk now lives inside the console sections, URL-driven. This route only
+ * exists so links handed out before that change still land on the right
+ * junction.
+ */
+export default async function DeskRedirect({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <DeskView junctionId={id} />;
+  redirect(`/app/map?junction=${encodeURIComponent(id)}`);
 }

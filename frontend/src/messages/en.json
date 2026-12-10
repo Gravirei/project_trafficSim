@@ -464,7 +464,7 @@
   },
   "desk": {
     "connecting": "Connecting to the junction…",
-    "canvasLabel": "Live simulation of {code} {name}",
+    "canvasLabel": "Top-down view of {code} {name} with live vehicles. Scroll or pinch to zoom, drag to pan, + and − to zoom, 0 to reset.",
     "approaches": "approaches",
     "live": "Live",
     "offline": "Offline",
@@ -492,7 +492,40 @@
     "viewers": "Viewing now",
     "noViewers": "No one else",
     "eventLog": "Event log",
-    "preemptApproach": "Preempt approach"
+    "preemptApproach": "Preempt approach",
+    "junctionView": "Junction view",
+    "overlays": "Overlays",
+    "overlayQueues": "Queues",
+    "overlayDetectors": "Detectors",
+    "overlayPaths": "Lane paths",
+    "zoom": "Zoom",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetView": "Reset view",
+    "zoomHint": "Scroll to zoom · drag to pan · double-click to zoom in",
+    "signal": "Signal",
+    "phaseOf": "Phase {phase} of {total}",
+    "interval": {
+      "green": "Green",
+      "yellow": "Yellow",
+      "allRed": "All-red",
+      "walk": "Walk"
+    },
+    "heldByOperator": "Held by operator",
+    "fixedPlan": "Fixed plan",
+    "adaptivePlan": "Green sized by queue share, 5–60 s",
+    "approachesTitle": "Approaches",
+    "queueDetector": "queue",
+    "bearings": "Bearings",
+    "onTheRoad": "On the road",
+    "fleet": {
+      "car": "Cars",
+      "cng": "CNG",
+      "bus": "Bus",
+      "truck": "Truck",
+      "bike": "Bike"
+    },
+    "noLog": "No events yet"
   },
   "map": {
     "city": "Rajshahi",
@@ -546,7 +579,8 @@
     "legendJam": "Congested · 13+",
     "legendNoData": "No data",
     "criticalAlert": "Critical alert",
-    "offlineNoData": "offline · no data"
+    "offlineNoData": "offline · no data",
+    "backToMap": "Back to map"
   },
   "ai": {
     "title": "Administration",
@@ -707,6 +741,7 @@
     "colFirmware": "Firmware",
     "green": "green",
     "yellow": "yellow",
-    "allRed": "all-red"
+    "allRed": "all-red",
+    "backToDashboard": "Back to dashboard"
   }
 }

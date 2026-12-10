@@ -740,3 +740,317 @@
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* ---------- junction desk ----------
+ * A window frame fills the left column; the panel stack sits in a 340px
+ * column on the right. Below 1180px they stack vertically.
+ */
+
+.gw-console .desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  height: 100%;
+  padding: 20px 22px;
+}
+/* The canvas and the panel row share the height below the status bar, so the
+   desk fits without scrolling. Neither the column nor the window is allowed to
+   shrink below its content: when the canvas would drop under its 420px minimum
+   the desk grows and the content area scrolls instead of squashing it. */
+.gw-console .desk-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.gw-console .viewwin {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.gw-console .desk-canvaswrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 420px;
+  overflow: hidden;
+}
+/* Approaches | On the road | Event log, spanning the canvas window's width. */
+.gw-console .desk-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  height: 220px;
+  flex: none;
+  min-width: 0;
+}
+.gw-console .desk-row .panel {
+  min-height: 0;
+}
+.gw-console .desk-row .panel-b {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.gw-console .desk-canvaswrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.gw-console .desk-canvaswrap canvas.dragging {
+  cursor: grabbing;
+}
+.gw-console .desk-canvaswrap canvas:focus-visible {
+  outline: 2px solid var(--mint-2);
+  outline-offset: -2px;
+}
+.gw-console .zoomctl {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  display: grid;
+  background: var(--surface);
+  border: 2px solid var(--rule);
+  box-shadow: 4px 4px 0 var(--shadow);
+}
+.gw-console .zoomctl button {
+  width: 32px;
+  height: 30px;
+  border: 0;
+  border-bottom: 1.5px solid var(--rule-2);
+  background: transparent;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 15px;
+}
+.gw-console .zoomctl button:last-child {
+  border-bottom: 0;
+  font-size: 12px;
+}
+.gw-console .zoomctl button:hover {
+  background: var(--surface-2);
+}
+.gw-console .zoomlvl {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  background: var(--surface);
+  border: 2px solid var(--rule);
+  padding: 2px 7px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 10.5px;
+  color: var(--ink-2);
+}
+.gw-console .zoomhint {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  background: var(--surface);
+  border: 1.5px solid var(--rule);
+  padding: 3px 8px;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+/* overlay toggles sit on the blue title bar */
+.gw-console .win-bar .toggle {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.55);
+  height: 24px;
+}
+.gw-console .win-bar .toggle[aria-pressed='true'] {
+  background: var(--mint);
+  border-color: var(--mint-2);
+  color: var(--navy-1);
+}
+.gw-console .toggle {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1.5px solid var(--rule);
+  background: transparent;
+}
+.gw-console .toggle[aria-pressed='true'],
+.gw-console .toggle.on {
+  background: var(--mint);
+  border-color: var(--mint-2);
+  color: var(--navy-1);
+}
+.gw-console .toggle:disabled {
+  opacity: 0.35;
+}
+
+.gw-console .hud {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+}
+.gw-console .sigbig {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  align-items: center;
+}
+.gw-console .lamps {
+  display: grid;
+  gap: 4px;
+  background: #0d1338;
+  padding: 5px;
+  border: 2px solid #3c4a96;
+}
+.gw-console .lamps i {
+  width: 16px;
+  height: 16px;
+  display: block;
+  background: #232a5e;
+}
+.gw-console .lamps i.R.on {
+  background: var(--jam);
+}
+.gw-console .lamps i.Y.on {
+  background: var(--busy);
+}
+.gw-console .lamps i.G.on {
+  background: var(--free);
+}
+.gw-console .ph {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule-2);
+  font-size: 12px;
+}
+.gw-console .ph .n {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 11px;
+  text-align: center;
+  border: 1.5px solid var(--rule);
+  padding: 1px 0;
+}
+.gw-console .ph.on .n {
+  background: var(--mint);
+  border-color: var(--mint-2);
+  color: var(--navy-1);
+}
+.gw-console .ph .bar {
+  grid-column: 2 / 4;
+  height: 4px;
+  background: var(--surface-2);
+}
+.gw-console .ph .bar i {
+  display: block;
+  height: 100%;
+}
+.gw-console .appr {
+  display: grid;
+  grid-template-columns: 36px 1fr 28px;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--rule-2);
+}
+.gw-console .fleet {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  text-align: center;
+}
+.gw-console .fleet div {
+  border: 1.5px solid var(--rule-2);
+  padding: 5px 2px;
+}
+.gw-console .fleet .v {
+  font-family: var(--font-pixel), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 18px;
+}
+.gw-console .log {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  min-height: 100px;
+}
+.gw-console .log b {
+  color: var(--good-ink);
+  font-weight: 600;
+}
+
+@media (max-width: 1180px) {
+  /* Canvas full width, then the right-hand panels, then the three panels
+     stacked one per row. `display: contents` lets the canvas and the row
+     reorder around the control column. */
+  .gw-console .desk {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .gw-console .desk-main {
+    display: contents;
+  }
+  .gw-console .viewwin {
+    order: 1;
+  }
+  .gw-console .hud {
+    order: 2;
+    overflow: visible;
+  }
+  .gw-console .desk-row {
+    order: 3;
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .gw-console .desk-row .panel {
+    height: 220px;
+  }
+  .gw-console .desk-canvaswrap {
+    height: 520px;
+    min-height: 420px;
+  }
+}
+
+/* ---------- desk hosted inside a console section ----------
+ * The section stays mounted and laid out under the desk, so going back is
+ * instant and its scroll position, map view and filters are unchanged. It is
+ * hidden rather than unmounted.
+ */
+
+/* Hidden in place: no repositioning, because moving the scroll container to
+   `position: absolute` resets its scroll offset. The overlay covers it instead. */
+.gw-console .desk-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+.gw-console .desk-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: auto;
+  background: var(--bg);
+}
+.gw-console .desk-overlay .desk {
+  min-height: 100%;
+}
+.gw-console .win-bar .backbtn {
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: transparent;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  flex: none;
+}
+.gw-console .win-bar .backbtn:hover {
+  background: var(--mint);
+  border-color: var(--mint-2);
+  color: var(--navy-1);
+}

@@ -5,24 +5,20 @@
  */
 
 import { clamp } from './helpers';
-import { PALETTE, TRUCKC } from './constants';
+import { FOLLOW_GAP, SPAWN_ORDER, SPAWN_SPACING, VEHICLE_SPECS } from './constants';
 import { posAt, project } from './geometry';
 import type { Move, SimState, Vehicle, VehicleType } from './types';
 
 export function makeVeh(S: SimState, a: number, b: number, mv: Move, type: VehicleType): Vehicle {
   const path = S.paths[a][b];
-  const spec =
-    type === 'truck'
-      ? { len: 40, w: 9.5, des: 44, color: TRUCKC[(S.rng() * TRUCKC.length) | 0] }
-      : type === 'EV'
-        ? { len: 26, w: 11, des: 88, color: '#f2efe8' }
-        : { len: 22, w: 10, des: 55, color: PALETTE[(S.rng() * PALETTE.length) | 0] };
+  const spec = VEHICLE_SPECS[type];
+  const color = spec.colors[(S.rng() * spec.colors.length) | 0];
   return {
     id: S.vid++,
     path,
     mv,
     type,
-    color: spec.color,
+    color,
     len: spec.len,
     w: spec.w,
     desired: spec.des,
@@ -57,14 +53,23 @@ export function pickMove(S: SimState, a: number): Move {
   return avail[avail.length - 1];
 }
 
+/** Draw a vehicle type from the spawn shares. */
+function pickType(S: SimState): VehicleType {
+  let r = S.rng();
+  for (const type of SPAWN_ORDER) {
+    r -= VEHICLE_SPECS[type].share;
+    if (r <= 0) return type;
+  }
+  return 'car';
+}
+
 export function trySpawn(S: SimState, a: number): void {
   const mv = pickMove(S, a);
   const p = S.mvMap[a][mv];
   for (const u of S.vehs) {
-    if (u.laneId === p.laneId && u.s < 70) return;
+    if (u.laneId === p.laneId && u.s < u.len + SPAWN_SPACING) return;
   }
-  const isTruck = S.rng() < S.G.truck / 100;
-  S.vehs.push(makeVeh(S, a, p.legB, mv, isTruck ? 'truck' : 'car'));
+  S.vehs.push(makeVeh(S, a, p.legB, mv, pickType(S)));
 }
 
 export function greenFor(S: SimState, leg: number, mv: Move): boolean {
@@ -108,7 +113,7 @@ export function obstacleDist(S: SimState, v: Vehicle): number {
     if (u === v) continue;
     if (u.path === v.path) {
       if (u.s > v.s) {
-        const g = u.s - v.s - (u.len + v.len) / 2 - 5;
+        const g = u.s - v.s - (u.len + v.len) / 2 - FOLLOW_GAP;
         if (g < best) best = g;
       }
       continue;
@@ -123,7 +128,7 @@ export function obstacleDist(S: SimState, v: Vehicle): number {
       const mp = project(u.path, v.x, v.y);
       if (mp && mp.s > u.s + 1 && mp.lat < 15) continue;
     }
-    const g = pr.s - v.s - (u.len + v.len) / 2 - 5;
+    const g = pr.s - v.s - (u.len + v.len) / 2 - FOLLOW_GAP;
     if (g < best) best = g;
   }
   return best;
@@ -147,7 +152,7 @@ export function updateVehicles(S: SimState, dt: number): void {
   }
   // Second pass: integrate
   for (const v of S.vehs) {
-    const a = v.type === 'truck' ? 36 : v.type === 'EV' ? 75 : 55;
+    const a = VEHICLE_SPECS[v.type].accel;
     const dv = v.target - v.v;
     v.brk = dv < -6;
     v.v += clamp(dv, -230 * dt, a * dt);

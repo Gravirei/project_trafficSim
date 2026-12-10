@@ -29,17 +29,9 @@ export interface JunctionDef {
   legLabel: string[];
   // cross / y / t
   hw?: number;
-  off0?: number;
-  off1?: number;
-  rL?: number;
-  rR?: number;
-  stopD?: number;
-  boxR?: number;
-  clearR?: number;
   // round-only
   R?: number;
   offA?: number;
-  singleLane?: boolean;
   De?: number;
   Dx?: number;
   kM?: number;
@@ -69,13 +61,13 @@ export interface PathPoint {
   mv: Move;
   legA: number;
   legB: number;
-  lane: 0 | 1;
+  lane: number;
   laneId: number;
   stopS: number;
   clearS: number;
 }
 
-export type VehicleType = 'car' | 'truck' | 'EV';
+export type VehicleType = 'car' | 'cng' | 'bus' | 'truck' | 'bike' | 'EV';
 
 export interface Vehicle {
   id: number;
