@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI assistant, expanded — GREENWAVE console (demo)</title>
+    <script>
+      (function () {
+        var r = document.documentElement,
+          mode = 'dark';
+        try {
+          var s = JSON.parse(localStorage.getItem('greenwave-appearance') || '{}');
+          if (s.mode === 'light' || s.mode === 'dark') mode = s.mode;
+        } catch (e) {}
+        var q = new URLSearchParams(location.search).get('theme');
+        if (q === 'light' || q === 'dark') mode = q;
+        r.dataset.theme = mode;
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;600;700&family=Pixelify+Sans:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link href="console.css" rel="stylesheet" />
+    <link href="analytics.css" rel="stylesheet" />
+    <!-- the bot face and the rounded composer come from orb.css; this page has its own expanded panel,
+     so the old orb script is not loaded (the placeholder id stops console.js from injecting it) -->
+    <link href="orb.css" rel="stylesheet" id="orb-css" />
+    <script id="orb-js" type="text/plain"></script>
+    <link href="ai-assistant.css" rel="stylesheet" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="side" id="side"></aside>
+      <div class="main">
+        <header class="statusbar" id="statusbar"></header>
+        <main class="content ax-content">
+          <section class="ax-intro">
+            <h2>The assistant can now work across the whole console</h2>
+            <p>
+              It reads anything, opens any page, summarises any period, and makes changes — but only
+              after you approve them, as you, and every change is in the audit log. Try the requests
+              below; they play in the panel on the right.
+            </p>
+          </section>
+
+          <section class="ax-tiers" aria-label="What the assistant may do">
+            <div class="tier t0">
+              <div class="th"><span class="dot"></span>Straight away</div>
+              <p>Read and explain. No approval needed.</p>
+              <ul>
+                <li>Status of anything: junctions, alerts, maintainers, schedule, AI</li>
+                <li>Open any page with the right filters</li>
+                <li>Summaries for today, 7 days, a day or a month</li>
+              </ul>
+            </div>
+            <div class="tier t1">
+              <div class="th"><span class="dot"></span>One click</div>
+              <p>Shows what will change. Your click applies it.</p>
+              <ul>
+                <li>Shift schedule and zone assignments</li>
+                <li>Invite a maintainer</li>
+                <li>Timing within the safety limits · alerts · work orders</li>
+              </ul>
+            </div>
+            <div class="tier t2">
+              <div class="th"><span class="dot"></span>Type to confirm</div>
+              <p>Hard to undo, or affects traffic directly.</p>
+              <ul>
+                <li>Switch a junction's control mode</li>
+                <li>Suspend or delete a maintainer</li>
+                <li>Emergency stop</li>
+              </ul>
+            </div>
+            <div class="tier t3">
+              <div class="th"><span class="dot"></span>Never</div>
+              <p>Even if asked. You do these yourself.</p>
+              <ul>
+                <li>Change its own autonomy, limits or permissions</li>
+                <li>See or set passwords and API keys</li>
+                <li>Edit or delete the audit log</li>
+              </ul>
+            </div>
+          </section>
+
+          <section class="ax-try" aria-label="Try a request">
+            <div class="lbl">Try a request</div>
+            <div class="ax-reqs" id="reqs"></div>
+          </section>
+
+          <section class="ax-log" aria-label="Changes made through the assistant">
+            <div class="lbl">
+              Changes made through the assistant
+              <span class="hint">· shown in the audit log as “admin, via AI”</span>
+            </div>
+            <div class="ax-logrows" id="log">
+              <div class="hint" style="padding: 14px 16px">
+                Nothing yet. Approve a change in the panel and it appears here.
+              </div>
+            </div>
+          </section>
+
+          <p class="datanote">
+            Design demo. Answers are scripted. Junctions, the T14 story and the data start date (9
+            Dec) match the real system; people and shifts are the illustrative ones from the
+            Maintainers demo.
+          </p>
+        </main>
+      </div>
+    </div>
+
+    <!-- the expanded assistant panel, docked -->
+    <aside class="ax-panel" id="panel" aria-label="Greenwave AI">
+      <div class="ax-head">
+        <span class="gwbot" style="--sz: 28px"></span><span class="t">Greenwave AI</span
+        ><span class="ctx" id="ctx">on: Dashboard</span><span class="sp"></span>
+        <span class="ax-who" title="Changes are made with your permissions"
+          >acting as <b>admin</b></span
+        >
+        <button type="button" id="newChat" title="New conversation" aria-label="New conversation">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+          >
+            <path d="M8 3v10M3 8h10" />
+          </svg>
+        </button>
+      </div>
+      <div class="ax-msgs" id="msgs" aria-live="polite"></div>
+      <div class="ax-foot">
+        <form class="orb-in" id="form">
+          <input
+            id="q"
+            placeholder="Ask, or tell me what to change…"
+            autocomplete="off"
+            aria-label="Message"
+          />
+          <button type="button" title="Speak" aria-label="Speak">
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+            >
+              <rect x="5.5" y="1.5" width="5" height="8" rx="2.5" />
+              <path d="M3 8a5 5 0 0010 0M8 13v2" />
+            </svg>
+          </button>
+          <button class="send" title="Send" aria-label="Send">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M2 2l12 6-12 6 2-6z" />
+            </svg>
+          </button>
+        </form>
+        <div class="orb-hint">
+          <span>Changes need your approval · nothing is applied by the AI alone</span
+          ><span><kbd>Ctrl</kbd> <kbd>J</kbd></span>
+        </div>
+      </div>
+    </aside>
+
+    <script src="network-data.js"></script>
+    <script src="console.js"></script>
+    <script src="maintainers-data.js"></script>
+    <script src="ai-assistant.js"></script>
+  </body>
+</html>

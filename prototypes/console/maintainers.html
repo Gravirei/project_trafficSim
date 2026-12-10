@@ -1,0 +1,2038 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Maintainers — GREENWAVE console (demo)</title>
+    <script>
+      (function () {
+        var r = document.documentElement,
+          mode = 'dark';
+        try {
+          var s = JSON.parse(localStorage.getItem('greenwave-appearance') || '{}');
+          if (s.mode === 'light' || s.mode === 'dark') mode = s.mode;
+        } catch (e) {}
+        var q = new URLSearchParams(location.search).get('theme');
+        if (q === 'light' || q === 'dark') mode = q;
+        r.dataset.theme = mode;
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;600;700&family=Pixelify+Sans:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link href="console.css" rel="stylesheet" />
+    <link href="analytics.css" rel="stylesheet" />
+    <style>
+      .num {
+        font-family: var(--mono);
+        font-weight: 600;
+      }
+      main input[type='search'],
+      main select,
+      .drawer select,
+      .modal input,
+      .modal select {
+        font: 13px var(--sans);
+        color: var(--ink);
+        background: var(--surface);
+        border: 2px solid var(--rule);
+        padding: 8px 10px;
+        border-radius: 0;
+        outline: none;
+        height: auto;
+        line-height: 1.4;
+      }
+      main input[type='search']:focus,
+      main select:focus,
+      .drawer select:focus,
+      .modal input:focus,
+      .modal select:focus {
+        border-color: var(--mint-2);
+      }
+      main input::placeholder,
+      .modal input::placeholder {
+        color: var(--ink-3);
+      }
+      :root[data-theme='dark'] select {
+        color-scheme: dark;
+      }
+      .hint {
+        font-size: 12.5px;
+        color: var(--ink-3);
+        line-height: 1.55;
+      }
+      /* header row */
+      .head {
+        display: flex;
+        align-items: flex-end;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .head p {
+        margin: 4px 0 0;
+        color: var(--ink-2);
+        font-size: 14px;
+        max-width: 620px;
+        line-height: 1.55;
+      }
+      .head .sp {
+        flex: 1;
+      }
+      /* stats */
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .stat {
+        border: 2px solid var(--rule);
+        background: var(--surface);
+        padding: 14px 16px;
+        display: grid;
+        gap: 4px;
+      }
+      .stat .v {
+        font: 600 26px var(--mono);
+      }
+      .stat .s {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .stat.warn {
+        border-color: #f2c14b;
+      }
+      .stat.warn .s b {
+        color: var(--ink);
+      }
+      /* sub-tabs (inset shadows: no vertical scroll) */
+      .subtabs {
+        flex: none;
+        min-height: 46px;
+        display: flex;
+        gap: 2px;
+        box-shadow: inset 0 -2px 0 var(--rule);
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+      }
+      .subtabs::-webkit-scrollbar {
+        display: none;
+      }
+      .subtabs button {
+        flex: none;
+        font: 700 11px var(--sans);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        padding: 14px 16px 15px;
+        background: none;
+        border: 0;
+        color: var(--ink-3);
+        cursor: pointer;
+        white-space: nowrap;
+        display: flex;
+        gap: 7px;
+        align-items: center;
+      }
+      .subtabs button:hover {
+        color: var(--ink);
+      }
+      .subtabs button[aria-selected='true'] {
+        color: var(--ink);
+        box-shadow: inset 0 -3px 0 var(--mint-2);
+      }
+      .subtabs .cnt {
+        font: 700 10px var(--mono);
+        padding: 1px 5px;
+        background: #f2c14b;
+        color: #0d1030;
+      }
+      .pane[hidden] {
+        display: none !important;
+      }
+      .pane {
+        display: grid;
+        gap: 16px;
+        align-content: start;
+      }
+      /* toolbar */
+      .toolbar {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .toolbar input[type='search'] {
+        width: 260px;
+      }
+      .toolbar .sp {
+        flex: 1;
+      }
+      .chips {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .chip {
+        font: 600 12px var(--sans);
+        padding: 6px 10px;
+        border: 1.5px solid var(--rule);
+        background: var(--surface);
+        color: var(--ink-2);
+        cursor: pointer;
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .chip[aria-pressed='true'] {
+        border-color: var(--mint-2);
+        color: var(--ink);
+        background: color-mix(in srgb, var(--mint) 14%, transparent);
+      }
+      .chip .n {
+        font: 700 10.5px var(--mono);
+        color: var(--ink-3);
+      }
+      /* status */
+      .st {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font: 700 10.5px var(--sans);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-2);
+        white-space: nowrap;
+      }
+      .st i {
+        width: 8px;
+        height: 8px;
+      }
+      .st.on i {
+        background: var(--mint-2);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--mint-2) 25%, transparent);
+      }
+      .st.off i {
+        background: var(--ink-3);
+      }
+      .st.leave i {
+        background: #f2c14b;
+      }
+      .st.invited i {
+        background: #7d8cff;
+      }
+      .st.suspended i {
+        background: var(--pink-2);
+      }
+      .st.suspended {
+        color: var(--hot-ink);
+      }
+      /* avatar */
+      .av {
+        width: 44px;
+        height: 44px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        font: 700 15px var(--sans);
+        color: #0d1030;
+        box-shadow: 3px 3px 0 var(--frame-2);
+      }
+      .av.lg {
+        width: 64px;
+        height: 64px;
+        font-size: 22px;
+      }
+      .av.sm {
+        width: 26px;
+        height: 26px;
+        font-size: 10.5px;
+        box-shadow: 2px 2px 0 var(--frame-2);
+      }
+      .av.muted {
+        filter: grayscale(1);
+        opacity: 0.6;
+      }
+      /* zone chips */
+      .zc {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font: 600 11.5px var(--sans);
+        padding: 2px 7px;
+        border: 1.5px solid var(--rule);
+        white-space: nowrap;
+      }
+      .zc i {
+        width: 8px;
+        height: 8px;
+      }
+      .zc.backup {
+        border-style: dashed;
+        color: var(--ink-2);
+      }
+      /* team cards */
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+        gap: 14px;
+      }
+      .card {
+        border: 2px solid var(--rule);
+        background: var(--surface);
+        padding: 16px;
+        display: grid;
+        gap: 14px;
+        cursor: pointer;
+        text-align: left;
+        color: var(--ink);
+        font: inherit;
+        transition:
+          border-color 0.12s,
+          transform 0.12s;
+      }
+      .card:hover {
+        border-color: var(--mint-2);
+        transform: translate(-1px, -1px);
+        box-shadow: 3px 3px 0 var(--mint-2);
+      }
+      .card.dim {
+        opacity: 0.72;
+      }
+      .card .top {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .card .nm {
+        font-weight: 700;
+        font-size: 15px;
+      }
+      .card .sub {
+        font-size: 12px;
+        color: var(--ink-3);
+        margin-top: 2px;
+      }
+      .card .top .sp {
+        flex: 1;
+      }
+      .card .zones {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        min-height: 22px;
+      }
+      .card .figs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        border-top: 1.5px dashed var(--rule);
+        padding-top: 12px;
+      }
+      .card .figs div {
+        display: grid;
+        gap: 2px;
+      }
+      .card .figs b {
+        font: 600 17px var(--mono);
+      }
+      .card .figs span {
+        font-size: 11px;
+        color: var(--ink-3);
+      }
+      .card .last {
+        font-size: 12px;
+        color: var(--ink-2);
+        display: flex;
+        gap: 6px;
+        align-items: baseline;
+      }
+      .card .last::before {
+        content: '●';
+        font-size: 8px;
+        color: var(--ink-3);
+      }
+      .load {
+        height: 6px;
+        background: var(--surface-2);
+      }
+      .load i {
+        display: block;
+        height: 100%;
+      }
+      /* table */
+      .tbl2 {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+        border: 2px solid var(--rule);
+        background: var(--surface);
+      }
+      .tbl2 th {
+        font: 700 10px var(--sans);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 2px solid var(--rule);
+      }
+      .tbl2 td {
+        padding: 11px 12px;
+        border-bottom: 1.5px solid var(--rule);
+        vertical-align: middle;
+      }
+      .tbl2 tbody tr {
+        cursor: pointer;
+      }
+      .tbl2 tbody tr:hover {
+        background: var(--surface-2);
+      }
+      .who {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .who b {
+        display: block;
+      }
+      .who span {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      /* coverage */
+      .cov {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
+        gap: 16px;
+        align-items: start;
+      }
+      .mapbox {
+        border: 2px solid var(--rule);
+        background: var(--surface);
+        position: relative;
+      }
+      .mapbox svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .mapbox .legend {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        display: grid;
+        gap: 4px;
+        padding: 8px 10px;
+        background: color-mix(in srgb, var(--surface) 88%, transparent);
+        border: 1.5px solid var(--rule);
+        font-size: 11.5px;
+      }
+      .mapbox .legend span {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+      }
+      .mapbox .legend i {
+        width: 10px;
+        height: 10px;
+      }
+      .tip {
+        position: absolute;
+        pointer-events: none;
+        padding: 8px 10px;
+        background: var(--surface);
+        border: 2px solid var(--rule);
+        box-shadow: 3px 3px 0 var(--frame-2);
+        font-size: 12px;
+        min-width: 200px;
+        display: none;
+        z-index: 3;
+      }
+      .tip b {
+        display: block;
+        margin-bottom: 3px;
+      }
+      .zones-list {
+        display: grid;
+        gap: 10px;
+      }
+      .zone {
+        border: 2px solid var(--rule);
+        background: var(--surface);
+        padding: 12px 14px;
+        display: grid;
+        gap: 10px;
+      }
+      .zone.hl {
+        border-color: var(--mint-2);
+      }
+      .zone .zh {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .zone .zh i {
+        width: 12px;
+        height: 12px;
+      }
+      .zone .zh b {
+        font-size: 14px;
+      }
+      .zone .zh .sp {
+        flex: 1;
+      }
+      .zone .people {
+        display: grid;
+        gap: 6px;
+      }
+      .zone .pr {
+        display: grid;
+        grid-template-columns: 26px 1fr auto;
+        gap: 9px;
+        align-items: center;
+        font-size: 13px;
+      }
+      .zone .role {
+        font: 700 9.5px var(--sans);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+      }
+      .warnline {
+        font-size: 12.5px;
+        padding: 7px 10px;
+        border-left: 3px solid #f2c14b;
+        background: color-mix(in srgb, #f2c14b 9%, transparent);
+      }
+      .warnline.bad {
+        border-left-color: var(--pink-2);
+        background: color-mix(in srgb, var(--pink) 9%, transparent);
+      }
+      .okline {
+        font-size: 12.5px;
+        padding: 7px 10px;
+        border-left: 3px solid var(--mint-2);
+        background: color-mix(in srgb, var(--mint) 8%, transparent);
+      }
+      /* schedule */
+      .sched {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 4px;
+        font-size: 13px;
+      }
+      .sched th {
+        font: 700 10px var(--sans);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+        padding: 6px 4px;
+        text-align: center;
+      }
+      .sched th.today {
+        color: var(--ink);
+      }
+      .sched th .d {
+        display: block;
+        font: 600 13px var(--mono);
+        letter-spacing: 0;
+        color: inherit;
+        margin-top: 2px;
+      }
+      .sched td.p {
+        padding: 4px 8px 4px 0;
+        white-space: nowrap;
+      }
+      .cell {
+        width: 100%;
+        height: 38px;
+        border: 1.5px solid var(--rule);
+        background: var(--surface);
+        color: var(--ink-3);
+        font: 700 11px var(--sans);
+        letter-spacing: 0.06em;
+        cursor: pointer;
+      }
+      .cell.M {
+        background: color-mix(in srgb, #f2c14b 30%, var(--surface));
+        color: var(--ink);
+        border-color: #f2c14b;
+      }
+      .cell.E {
+        background: color-mix(in srgb, #7d8cff 30%, var(--surface));
+        color: var(--ink);
+        border-color: #7d8cff;
+      }
+      .cell.N {
+        background: color-mix(in srgb, #3c50b6 55%, var(--surface));
+        color: #fff;
+        border-color: #3c50b6;
+      }
+      .cell.L {
+        background: repeating-linear-gradient(
+          135deg,
+          transparent 0 6px,
+          color-mix(in srgb, var(--ink-3) 25%, transparent) 6px 8px
+        );
+        color: var(--ink-2);
+        cursor: default;
+      }
+      .cell:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+      }
+      td.today .cell {
+        outline: 2px solid var(--mint-2);
+        outline-offset: 1px;
+      }
+      .covrow td.p {
+        font: 700 10px var(--sans);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+      }
+      .covn {
+        height: 28px;
+        display: grid;
+        place-items: center;
+        font: 700 12px var(--mono);
+        border: 1.5px solid var(--rule);
+      }
+      .covn.zero {
+        background: color-mix(in srgb, var(--pink) 22%, transparent);
+        border-color: var(--pink-2);
+        color: var(--hot-ink);
+      }
+      .covn.one {
+        background: color-mix(in srgb, #f2c14b 16%, transparent);
+        border-color: #f2c14b;
+      }
+      .keys {
+        display: flex;
+        gap: 14px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--ink-2);
+        align-items: center;
+      }
+      .keys span {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .keys i {
+        width: 14px;
+        height: 14px;
+        border: 1.5px solid;
+      }
+      /* activity */
+      .feed {
+        border: 2px solid var(--rule);
+        background: var(--surface);
+      }
+      .feed .day {
+        padding: 10px 16px;
+        font: 700 10px var(--sans);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+        border-bottom: 1.5px solid var(--rule);
+        background: var(--surface-2);
+      }
+      .ev {
+        display: grid;
+        grid-template-columns: 54px 26px 1fr auto;
+        gap: 12px;
+        align-items: center;
+        padding: 12px 16px;
+        border-bottom: 1.5px solid var(--rule);
+        font-size: 13.5px;
+      }
+      .ev:last-child {
+        border-bottom: 0;
+      }
+      .ev .t {
+        font: 12px var(--mono);
+        color: var(--ink-3);
+      }
+      .ev .k {
+        font: 700 9.5px var(--sans);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        padding: 2px 6px;
+        border: 1.5px solid var(--rule);
+        color: var(--ink-2);
+      }
+      .ev.flag {
+        background: color-mix(in srgb, #f2c14b 7%, transparent);
+      }
+      .ev .note {
+        font-size: 12px;
+        color: var(--ink-2);
+        margin-top: 3px;
+      }
+      .ev .note a {
+        color: var(--good-ink);
+      }
+      /* drawer */
+      .scrim {
+        position: fixed;
+        inset: 0;
+        background: rgba(5, 8, 30, 0.5);
+        z-index: 70;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s;
+      }
+      .scrim.open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .drawer {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(560px, 100vw);
+        z-index: 71;
+        background: var(--bg);
+        border-left: 2px solid var(--rule);
+        box-shadow: -8px 0 0 var(--frame-2);
+        transform: translateX(105%);
+        transition: transform 0.25s cubic-bezier(0.3, 0.9, 0.4, 1);
+        display: grid;
+        grid-template-rows: auto auto 1fr auto;
+      }
+      .drawer.open {
+        transform: none;
+      }
+      .dh {
+        padding: 20px 22px 16px;
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        border-bottom: 2px solid var(--rule);
+      }
+      .dh h2 {
+        margin: 0;
+        font: 700 21px var(--pixel);
+      }
+      .dh .sub {
+        font-size: 12.5px;
+        color: var(--ink-3);
+        margin-top: 3px;
+      }
+      .dh .sp {
+        flex: 1;
+      }
+      .xbtn {
+        border: 0;
+        background: none;
+        color: var(--ink-2);
+        cursor: pointer;
+        width: 32px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        align-self: flex-start;
+      }
+      .xbtn:hover {
+        background: var(--surface-2);
+        color: var(--ink);
+      }
+      .dtabs {
+        padding: 0 22px;
+      }
+      .dbody {
+        overflow-y: auto;
+        padding: 20px 22px 30px;
+        display: grid;
+        gap: 22px;
+        align-content: start;
+      }
+      .sec {
+        display: grid;
+        gap: 10px;
+      }
+      .kv {
+        display: grid;
+        grid-template-columns: 130px 1fr;
+        gap: 8px 12px;
+        font-size: 13.5px;
+      }
+      .kv span {
+        color: var(--ink-3);
+      }
+      .zpick {
+        display: grid;
+        gap: 8px;
+      }
+      .zrow {
+        display: grid;
+        grid-template-columns: 14px 1fr auto;
+        gap: 10px;
+        align-items: center;
+        padding: 9px 12px;
+        border: 1.5px solid var(--rule);
+        background: var(--surface);
+      }
+      .zrow i {
+        width: 12px;
+        height: 12px;
+      }
+      .zrow .zd {
+        font-size: 11.5px;
+        color: var(--ink-3);
+      }
+      .mini-seg {
+        display: inline-flex;
+        border: 2px solid var(--rule);
+      }
+      .mini-seg button {
+        font: 700 10px var(--sans);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        padding: 5px 9px;
+        border: 0;
+        background: none;
+        color: var(--ink-3);
+        cursor: pointer;
+      }
+      .mini-seg button + button {
+        border-left: 2px solid var(--rule);
+      }
+      .mini-seg button[aria-pressed='true'] {
+        background: var(--mint);
+        color: #0d1030;
+      }
+      .tg {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 12px;
+        align-items: center;
+        padding: 11px 0;
+        border-bottom: 1.5px dashed var(--rule);
+      }
+      .tg:last-child {
+        border-bottom: 0;
+      }
+      .tg .n {
+        font-size: 13.5px;
+      }
+      .tg .d {
+        font-size: 12px;
+        color: var(--ink-3);
+        margin-top: 2px;
+      }
+      .lock {
+        font: 700 9px var(--sans);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+        border: 1.5px solid var(--rule);
+        padding: 1px 5px;
+        margin-left: 6px;
+      }
+      .sw {
+        position: relative;
+        width: 42px;
+        height: 24px;
+        border: 2px solid var(--rule);
+        background: var(--surface-2);
+        cursor: pointer;
+        padding: 0;
+      }
+      .sw::after {
+        content: '';
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 14px;
+        height: 14px;
+        background: var(--ink-3);
+        transition: left 0.15s;
+      }
+      .sw[aria-checked='true'] {
+        background: color-mix(in srgb, var(--mint) 35%, transparent);
+        border-color: var(--mint-2);
+      }
+      .sw[aria-checked='true']::after {
+        left: 21px;
+        background: var(--mint-2);
+      }
+      .sw:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .perfs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+      }
+      .perf {
+        border: 2px solid var(--rule);
+        background: var(--surface);
+        padding: 10px 12px;
+      }
+      .perf b {
+        display: block;
+        font: 600 20px var(--mono);
+      }
+      .perf span {
+        font-size: 11.5px;
+        color: var(--ink-3);
+      }
+      .bars {
+        display: flex;
+        gap: 6px;
+        align-items: flex-end;
+        height: 60px;
+        padding-top: 4px;
+      }
+      .bars div {
+        flex: 1;
+        display: grid;
+        gap: 3px;
+        justify-items: center;
+        font: 10px var(--mono);
+        color: var(--ink-3);
+      }
+      .bars i {
+        display: block;
+        width: 100%;
+        background: var(--mint-2);
+        min-height: 2px;
+      }
+      .tl {
+        display: grid;
+      }
+      .tl div {
+        display: grid;
+        grid-template-columns: 50px 1fr;
+        gap: 10px;
+        padding: 8px 0;
+        border-bottom: 1.5px dashed var(--rule);
+        font-size: 13px;
+      }
+      .tl .t {
+        font: 12px var(--mono);
+        color: var(--ink-3);
+      }
+      .danger-zone {
+        border: 2px solid var(--pink-2);
+        padding: 14px;
+        display: grid;
+        gap: 10px;
+      }
+      .danger-zone .row2 {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 12px;
+        align-items: center;
+        font-size: 13px;
+      }
+      .danger-zone .row2 span {
+        color: var(--ink-3);
+        font-size: 12px;
+        display: block;
+        margin-top: 2px;
+      }
+      .btn.danger {
+        background: var(--pink-2);
+        color: #fff;
+        border-color: var(--pink-2);
+      }
+      .btn.danger-ghost {
+        border-color: var(--pink-2);
+        color: var(--hot-ink);
+        background: none;
+      }
+      .dfoot {
+        padding: 12px 22px;
+        border-top: 2px solid var(--rule);
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        background: var(--surface);
+      }
+      .dfoot .sp {
+        flex: 1;
+      }
+      .dfoot[hidden] {
+        display: none;
+      }
+      /* modal */
+      .modal {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -48%) scale(0.98);
+        width: min(620px, calc(100vw - 40px));
+        max-height: calc(100vh - 60px);
+        overflow-y: auto;
+        z-index: 72;
+        background: var(--bg);
+        border: 2px solid var(--rule);
+        box-shadow: 8px 8px 0 var(--frame-2);
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity 0.18s,
+          transform 0.18s;
+      }
+      .modal.open {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translate(-50%, -50%);
+      }
+      .modal .mh {
+        padding: 18px 22px;
+        border-bottom: 2px solid var(--rule);
+        display: flex;
+        align-items: center;
+      }
+      .modal .mh h2 {
+        margin: 0;
+        font: 700 20px var(--pixel);
+        flex: 1;
+      }
+      .modal .mb {
+        padding: 20px 22px;
+        display: grid;
+        gap: 16px;
+      }
+      .modal .mf {
+        padding: 14px 22px;
+        border-top: 2px solid var(--rule);
+        display: flex;
+        gap: 10px;
+        justify-content: flex-end;
+      }
+      .fld {
+        display: grid;
+        gap: 6px;
+      }
+      .fld input,
+      .fld select {
+        width: 100%;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .method {
+        display: grid;
+        gap: 8px;
+      }
+      .method label {
+        display: grid;
+        grid-template-columns: 18px 1fr;
+        gap: 10px;
+        padding: 11px 12px;
+        border: 2px solid var(--rule);
+        cursor: pointer;
+        background: var(--surface);
+      }
+      .method label:has(input:checked) {
+        border-color: var(--mint-2);
+      }
+      .method b {
+        font-size: 13.5px;
+      }
+      .method span:not(.lock) {
+        font-size: 12px;
+        color: var(--ink-3);
+        display: block;
+        margin-top: 2px;
+      }
+      .method .lock {
+        display: inline-block;
+        vertical-align: 2px;
+      }
+      .secret {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 10px 12px;
+        border: 2px dashed var(--mint-2);
+        font: 600 14px var(--mono);
+      }
+      .secret span {
+        flex: 1;
+        word-break: break-all;
+      }
+      .toast {
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: 22px;
+        z-index: 80;
+        background: var(--frame-2);
+        color: #fff;
+        padding: 10px 16px;
+        font-size: 13px;
+        box-shadow: 4px 4px 0 var(--mint-2);
+      }
+      @media (max-width: 1280px) {
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .cov {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="side" id="side"></aside>
+      <div class="main">
+        <header class="statusbar" id="statusbar"></header>
+        <main class="content">
+          <div class="head">
+            <div>
+              <p>
+                Who looks after which junctions, who is on shift, and what they've done. Maintainers
+                can only see and act on the junctions in their zones.
+              </p>
+            </div>
+            <span class="sp"></span>
+            <button class="btn solid" id="inviteBtn">+ Invite maintainer</button>
+          </div>
+
+          <div class="stats" id="stats"></div>
+
+          <nav class="subtabs" role="tablist" id="tabs">
+            <button role="tab" data-t="team">Team</button>
+            <button role="tab" data-t="coverage">
+              Coverage <span class="cnt" id="covCnt"></span>
+            </button>
+            <button role="tab" data-t="schedule">
+              Schedule <span class="cnt" id="schCnt"></span>
+            </button>
+            <button role="tab" data-t="activity">Activity</button>
+          </nav>
+
+          <!-- TEAM -->
+          <section class="pane" data-p="team">
+            <div class="toolbar">
+              <input
+                type="search"
+                id="q"
+                placeholder="Search name, username, junction…"
+                aria-label="Search maintainers"
+              />
+              <select id="zoneF" aria-label="Zone">
+                <option value="">All zones</option>
+              </select>
+              <div class="chips" id="statusF"></div>
+              <span class="sp"></span>
+              <div class="seg" id="viewSeg">
+                <button aria-pressed="true" data-v="cards">Cards</button
+                ><button aria-pressed="false" data-v="table">Table</button>
+              </div>
+            </div>
+            <div id="team"></div>
+          </section>
+
+          <!-- COVERAGE -->
+          <section class="pane" data-p="coverage" hidden>
+            <div class="cov">
+              <div class="mapbox" id="mapbox">
+                <svg
+                  id="map"
+                  viewBox="0 0 800 560"
+                  role="img"
+                  aria-label="Rajshahi junctions coloured by zone"
+                ></svg>
+                <div class="tip" id="tip"></div>
+                <div class="legend" id="legend"></div>
+              </div>
+              <div class="zones-list" id="zones"></div>
+            </div>
+          </section>
+
+          <!-- SCHEDULE -->
+          <section class="pane" data-p="schedule" hidden>
+            <div class="toolbar">
+              <b style="font-size: 15px">Week of 7 – 13 Dec 2026</b
+              ><span class="hint"
+                >Click a shift to change it. Morning 06–14 · Evening 14–22 · Night 22–06.</span
+              ><span class="sp"></span><button class="btn ghost">← Previous</button
+              ><button class="btn ghost">Next →</button>
+            </div>
+            <div style="overflow-x: auto"><table class="sched" id="sched"></table></div>
+            <div class="keys">
+              <span
+                ><i
+                  style="
+                    background: color-mix(in srgb, #f2c14b 30%, transparent);
+                    border-color: #f2c14b;
+                  "
+                ></i
+                >Morning</span
+              ><span
+                ><i
+                  style="
+                    background: color-mix(in srgb, #7d8cff 30%, transparent);
+                    border-color: #7d8cff;
+                  "
+                ></i
+                >Evening</span
+              ><span><i style="background: #3c50b6; border-color: #3c50b6"></i>Night</span
+              ><span><i style="border-color: var(--rule)"></i>Off</span
+              ><span
+                ><i
+                  style="
+                    background: repeating-linear-gradient(
+                      135deg,
+                      transparent 0 3px,
+                      var(--ink-3) 3px 4px
+                    );
+                    border-color: var(--rule);
+                  "
+                ></i
+                >Leave</span
+              ><span class="hint">Coverage rows turn red when nobody is on duty.</span>
+            </div>
+          </section>
+
+          <!-- ACTIVITY -->
+          <section class="pane" data-p="activity" hidden>
+            <div class="toolbar">
+              <div class="chips" id="actF"></div>
+              <select id="actWho" aria-label="Person">
+                <option value="">Everyone</option></select
+              ><span class="sp"></span><button class="btn ghost">Export CSV</button>
+            </div>
+            <div class="feed" id="feed"></div>
+          </section>
+
+          <p class="datanote">
+            Design demo. Junction positions and road links are real (local database). Zones, people,
+            shifts and activity are illustrative: the maintainer accounts in the database are test
+            leftovers and subsystems are still placeholders.
+          </p>
+        </main>
+      </div>
+    </div>
+
+    <!-- drawer -->
+    <div class="scrim" id="scrim"></div>
+    <aside class="drawer" id="drawer" aria-label="Maintainer details" aria-hidden="true">
+      <div class="dh" id="dh"></div>
+      <nav class="subtabs dtabs" role="tablist" id="dtabs">
+        <button role="tab" data-d="profile">Profile</button
+        ><button role="tab" data-d="access">Zones &amp; access</button
+        ><button role="tab" data-d="activity">Activity</button
+        ><button role="tab" data-d="security">Security</button>
+      </nav>
+      <div class="dbody" id="dbody"></div>
+      <div class="dfoot" id="dfoot" hidden>
+        <b>Unsaved changes</b><span class="sp"></span
+        ><button class="btn ghost" id="dDiscard">Discard</button
+        ><button class="btn solid" id="dSave">Save</button>
+      </div>
+    </aside>
+
+    <!-- invite modal -->
+    <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+      <div class="mh">
+        <h2 id="mTitle">Invite a maintainer</h2>
+        <button class="xbtn" id="mClose" aria-label="Close">✕</button>
+      </div>
+      <div id="mContent"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="network-data.js"></script>
+    <script src="console.js"></script>
+    <script src="maintainers-data.js"></script>
+    <script>
+      GW.shell({
+        active: 'maint',
+        title: 'Maintainers',
+        crumb: 'Administration · Rajshahi network',
+      });
+      const $ = (id) => document.getElementById(id),
+        M = window.GW_MAINT;
+      const Z = Object.fromEntries(M.zones.map((z) => [z.id, z]));
+      const JN = Object.fromEntries(M.net.junctions.map((j) => [j.code, j]));
+      const P = M.people;
+      const DAYS = [
+          ['Mon', 7],
+          ['Tue', 8],
+          ['Wed', 9],
+          ['Thu', 10],
+          ['Fri', 11],
+          ['Sat', 12],
+          ['Sun', 13],
+        ],
+        TODAY = 3;
+      const AVC = ['#a6f0e6', '#f2c14b', '#c3c9ff', '#e88ac6', '#ffb38a', '#9fd6ff', '#d0d0d0'];
+      const STATUS = {
+        on: 'On shift',
+        off: 'Off shift',
+        leave: 'On leave',
+        invited: 'Invited',
+        suspended: 'Suspended',
+      };
+      const PERMS = [
+        ['ack', 'Acknowledge alerts', 'See and acknowledge alerts at their junctions.', 'always'],
+        [
+          'control',
+          'Take control of a junction',
+          'Lock the desk so nobody else can send commands.',
+        ],
+        ['mode', 'Switch control mode', 'Adaptive, fixed or AI. Logged in the audit log.'],
+        ['manual', 'Manual control', 'Hold phases by hand. Nothing changes until they advance.'],
+        ['preempt', 'Emergency pre-empt', 'Give green to an approach for an emergency vehicle.'],
+        ['timing', 'Edit fixed timing plans', 'Admins only for now.', 'admin'],
+        [
+          'approve',
+          'Approve AI suggestions',
+          'Admins only. Maintainers can see suggestions for their junctions.',
+          'admin',
+        ],
+      ];
+      const TEMPLATES = {
+        trainee: ['ack'],
+        tech: ['ack', 'control', 'mode', 'preempt'],
+        senior: ['ack', 'control', 'mode', 'manual', 'preempt'],
+      };
+      const initials = (n) =>
+        n
+          .split(' ')
+          .map((w) => w[0])
+          .slice(0, 2)
+          .join('');
+      const avatar = (p, cls = '') =>
+        `<span class="av ${cls} ${p.status === 'suspended' || p.status === 'invited' ? 'muted' : ''}" style="background:${AVC[(p.id - 1) % AVC.length]}" aria-hidden="true">${initials(p.name)}</span>`;
+      const status = (p) => `<span class="st ${p.status}"><i></i>${STATUS[p.status]}</span>`;
+      const zchip = (zid, role) =>
+        `<span class="zc ${role === 'backup' ? 'backup' : ''}" title="${role}"><i style="background:${Z[zid].color}"></i>${Z[zid].name}${role === 'backup' ? ' · backup' : ''}</span>`;
+      const juncs = (p) => [...new Set(Object.keys(p.zones).flatMap((z) => Z[z].junctions))];
+      const mmss = (s) =>
+        s == null ? '—' : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+      const toast = (m) => {
+        const t = document.createElement('div');
+        t.className = 'toast';
+        t.textContent = m;
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), 2600);
+      };
+      const available = (p) => p.status === 'on' || p.status === 'off';
+
+      // ---------- coverage model ----------
+      function zoneState(z) {
+        const prim = P.filter((p) => p.zones[z.id] === 'primary'),
+          back = P.filter((p) => p.zones[z.id] === 'backup');
+        const onNow = [...prim, ...back].filter((p) => p.status === 'on');
+        const warns = [];
+        if (!onNow.length) warns.push(['bad', 'Nobody on shift for this zone right now.']);
+        else if (!prim.some((p) => p.status === 'on'))
+          warns.push([
+            '',
+            `Covered by the backup only: ${prim.map((p) => p.name.split(' ')[0] + ' is ' + STATUS[p.status].toLowerCase()).join(', ')}.`,
+          ]);
+        if (!back.length) warns.push(['', 'No backup assigned.']);
+        else if (!back.some(available))
+          warns.push([
+            '',
+            `Backup unavailable (${back.map((p) => p.name.split(' ')[0] + ' ' + STATUS[p.status].toLowerCase()).join(', ')}).`,
+          ]);
+        return { prim, back, onNow, warns };
+      }
+      function nightGaps() {
+        return DAYS.map((_, d) =>
+          ['M', 'E', 'N'].map(
+            (s) => P.filter((p) => M.roster[p.id] && M.roster[p.id][d] === s).length
+          )
+        );
+      }
+
+      // ---------- header stats ----------
+      function renderStats() {
+        const active = P.filter(available),
+          on = P.filter((p) => p.status === 'on');
+        const zs = M.zones.map(zoneState),
+          weak = zs.filter((s) => s.warns.length).length;
+        const meds = active
+            .map((p) => p.ackMedian)
+            .filter((x) => x != null)
+            .sort((a, b) => a - b),
+          med = meds[Math.floor(meds.length / 2)];
+        const gaps = nightGaps()
+          .flat()
+          .filter((n) => n === 0).length;
+        GW.html(
+          $('stats'),
+          `
+    <div class="stat"><span class="lbl">Team</span><span class="v">${P.length}</span><span class="s">${active.length} active · ${P.filter((p) => p.status === 'leave').length} on leave · ${P.filter((p) => p.status === 'invited').length} invited · ${P.filter((p) => p.status === 'suspended').length} suspended</span></div>
+    <div class="stat"><span class="lbl">On shift now</span><span class="v">${on.length}</span><span class="s">${on.map((p) => p.name.split(' ')[0]).join(', ')}</span></div>
+    <div class="stat ${weak ? 'warn' : ''}"><span class="lbl">Zone coverage</span><span class="v">${zs.filter((s) => s.onNow.length).length}/${M.zones.length}</span><span class="s">zones staffed now · <b>${weak} need attention</b></span></div>
+    <div class="stat"><span class="lbl">Median acknowledge time</span><span class="v">${mmss(med)}</span><span class="s">last 7 days · ${active.reduce((a, p) => a + p.acks7, 0)} alerts acknowledged</span></div>`
+        );
+        $('covCnt').textContent = weak || '';
+        $('covCnt').hidden = !weak;
+        $('schCnt').textContent = gaps || '';
+        $('schCnt').hidden = !gaps;
+      }
+
+      // ---------- tabs ----------
+      function go(t) {
+        document
+          .querySelectorAll('#tabs button')
+          .forEach((b) => b.setAttribute('aria-selected', b.dataset.t === t));
+        document.querySelectorAll('.pane').forEach((p) => (p.hidden = p.dataset.p !== t));
+        history.replaceState(null, '', '#' + t);
+      }
+      document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => go(b.dataset.t)));
+
+      // ---------- team ----------
+      let fStatus = 'all',
+        fZone = '',
+        fQ = '',
+        view = 'cards';
+      $('zoneF').innerHTML += M.zones
+        .map((z) => `<option value="${z.id}">${z.name}</option>`)
+        .join('');
+      function renderStatusChips() {
+        const opts = [['all', 'All'], ...Object.entries(STATUS)];
+        GW.html(
+          $('statusF'),
+          opts
+            .map(
+              ([k, l]) =>
+                `<button class="chip" data-s="${k}" aria-pressed="${fStatus === k}">${l}<span class="n">${k === 'all' ? P.length : P.filter((p) => p.status === k).length}</span></button>`
+            )
+            .join('')
+        );
+        $('statusF')
+          .querySelectorAll('button')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                fStatus = b.dataset.s;
+                renderTeam();
+              })
+          );
+      }
+      function filtered() {
+        const q = fQ.toLowerCase();
+        return P.filter(
+          (p) =>
+            (fStatus === 'all' || p.status === fStatus) &&
+            (!fZone || p.zones[fZone]) &&
+            (!q || (p.name + ' ' + p.user + ' ' + juncs(p).join(' ')).toLowerCase().includes(q))
+        );
+      }
+      function renderTeam() {
+        renderStatusChips();
+        const L = filtered(),
+          maxOpen = Math.max(...P.map((p) => p.open), 1);
+        if (!L.length) {
+          GW.html(
+            $('team'),
+            `<div class="hint" style="padding:30px;text-align:center;border:2px dashed var(--rule)">No maintainers match. <a href="#" id="clr">Clear filters</a></div>`
+          );
+          $('clr').onclick = (e) => {
+            e.preventDefault();
+            fStatus = 'all';
+            fZone = '';
+            fQ = '';
+            $('q').value = '';
+            $('zoneF').value = '';
+            renderTeam();
+          };
+          return;
+        }
+        if (view === 'cards') {
+          GW.html(
+            $('team'),
+            `<div class="cards">${L.map((p) => {
+              const z = Object.entries(p.zones),
+                j = juncs(p).length;
+              return `<button class="card ${available(p) ? '' : 'dim'}" data-id="${p.id}"><div class="top">${avatar(p)}<div><div class="nm">${p.name}</div><div class="sub">@${p.user} · ${p.title}</div></div><span class="sp"></span>${status(p)}</div>
+        <div class="zones">${
+          z.length
+            ? z
+                .sort((a) => (a[1] === 'primary' ? -1 : 1))
+                .map(([zid, r]) => zchip(zid, r))
+                .join('')
+            : `<span class="hint">${p.status === 'invited' ? 'Zones are assigned once the invite is accepted' : 'No zones'}</span>`
+        }</div>
+        <div class="figs"><div><b>${j}</b><span>junctions</span></div><div><b>${p.open}</b><span>open items</span></div><div><b>${mmss(p.ackMedian)}</b><span>median ack</span></div></div>
+        ${available(p) ? `<div class="load" title="Workload: ${p.open} open items"><i style="width:${(p.open / maxOpen) * 100}%;background:${p.open > 5 ? 'var(--pink-2)' : p.open > 3 ? '#f2c14b' : 'var(--mint-2)'}"></i></div>` : ''}
+        <div class="last">${p.leave || p.last}</div></button>`;
+            }).join('')}</div>`
+          );
+        } else {
+          GW.html(
+            $('team'),
+            `<table class="tbl2"><thead><tr><th>Maintainer</th><th>Status</th><th>Zones</th><th>Junctions</th><th>Open</th><th>Median ack</th><th>Last activity</th></tr></thead><tbody>${L.map(
+              (p) =>
+                `<tr data-id="${p.id}"><td><div class="who">${avatar(p, 'sm')}<div><b>${p.name}</b><span>@${p.user} · ${p.title}</span></div></div></td><td>${status(p)}</td><td><div style="display:flex;gap:5px;flex-wrap:wrap">${
+                  Object.entries(p.zones)
+                    .map(([z, r]) => zchip(z, r))
+                    .join('') || '<span class="hint">—</span>'
+                }</div></td><td class="num">${juncs(p).length}</td><td class="num">${p.open}</td><td class="num">${mmss(p.ackMedian)}</td><td style="font-size:12.5px;color:var(--ink-2)">${p.leave || p.last}</td></tr>`
+            ).join('')}</tbody></table>`
+          );
+        }
+        $('team')
+          .querySelectorAll('[data-id]')
+          .forEach((el) => (el.onclick = () => openDrawer(+el.dataset.id)));
+      }
+      $('q').oninput = () => {
+        fQ = $('q').value.trim();
+        renderTeam();
+      };
+      $('zoneF').onchange = () => {
+        fZone = $('zoneF').value;
+        renderTeam();
+      };
+      $('viewSeg')
+        .querySelectorAll('button')
+        .forEach(
+          (b) =>
+            (b.onclick = () => {
+              view = b.dataset.v;
+              $('viewSeg')
+                .querySelectorAll('button')
+                .forEach((x) => x.setAttribute('aria-pressed', x === b));
+              renderTeam();
+            })
+        );
+
+      // ---------- coverage ----------
+      let hlZone = null;
+      function renderCoverage() {
+        const js = M.net.junctions,
+          lng = js.map((j) => j.lng),
+          lat = js.map((j) => j.lat);
+        const pad = 0.004,
+          x0 = Math.min(...lng) - pad,
+          x1 = Math.max(...lng) + pad,
+          y0 = Math.min(...lat) - pad,
+          y1 = Math.max(...lat) + pad;
+        const kx = Math.cos((24.37 * Math.PI) / 180),
+          W = 800,
+          H = 560;
+        const sc = Math.min(W / ((x1 - x0) * kx), H / (y1 - y0)),
+          ox = (W - (x1 - x0) * kx * sc) / 2,
+          oy = (H - (y1 - y0) * sc) / 2;
+        const X = (g) => ox + (g - x0) * kx * sc,
+          Y = (a) => H - oy - (a - y0) * sc;
+        const zoneOf = (c) => M.zones.find((z) => z.junctions.includes(c));
+        let s = `<rect width="${W}" height="${H}" fill="var(--surface-2)" opacity=".35"/>`;
+        M.net.links.forEach((l) => {
+          s += `<polyline points="${l.c.map((p) => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}" fill="none" stroke="var(--ink-3)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity=".45"/>`;
+        });
+        js.forEach((j) => {
+          const z = zoneOf(j.code),
+            st = zoneState(z),
+            bad = !st.onNow.length,
+            dim = hlZone && hlZone !== z.id;
+          s += `<g class="jn" data-c="${j.code}" style="cursor:pointer;opacity:${dim ? 0.25 : 1}"><rect x="${X(j.lng) - 9}" y="${Y(j.lat) - 9}" width="18" height="18" fill="${z.color}" stroke="${bad ? 'var(--pink-2)' : 'var(--bg)'}" stroke-width="${bad ? 3 : 2}"/><text x="${X(j.lng)}" y="${Y(j.lat) + 24}" text-anchor="middle" style="font:700 10px var(--mono);fill:var(--ink-2)">${j.code}</text></g>`;
+        });
+        $('map').innerHTML = s;
+        GW.html(
+          $('legend'),
+          M.zones
+            .map(
+              (z) =>
+                `<span><i style="background:${z.color}"></i>${z.name} · ${z.junctions.length}</span>`
+            )
+            .join('') +
+            `<span><i style="background:none;border:2.5px solid var(--pink-2);width:10px;height:10px"></i>Nobody on shift</span><span class="hint" style="font-size:11px">Click a junction to highlight its zone</span>`
+        );
+        const tip = $('tip');
+        $('map')
+          .querySelectorAll('.jn')
+          .forEach((g) => {
+            g.onmouseenter = (e) => {
+              const j = JN[g.dataset.c],
+                z = zoneOf(j.code),
+                st = zoneState(z);
+              tip.innerHTML = `<b>${j.code} · ${j.name}</b><div class="hint">${z.name} zone</div><div style="margin-top:6px">Primary: ${st.prim.map((p) => `${p.name} <span class="hint">(${STATUS[p.status].toLowerCase()})</span>`).join(', ') || '—'}</div><div>Backup: ${st.back.map((p) => `${p.name} <span class="hint">(${STATUS[p.status].toLowerCase()})</span>`).join(', ') || '<span style="color:var(--hot-ink)">none</span>'}</div>`;
+              tip.style.display = 'block';
+            };
+            g.onmousemove = (e) => {
+              const r = $('mapbox').getBoundingClientRect();
+              tip.style.left = Math.min(e.clientX - r.left + 14, r.width - 230) + 'px';
+              tip.style.top = e.clientY - r.top + 14 + 'px';
+            };
+            g.onmouseleave = () => (tip.style.display = 'none');
+            g.onclick = () => {
+              hlZone = hlZone === zoneOf(g.dataset.c).id ? null : zoneOf(g.dataset.c).id;
+              renderCoverage();
+            };
+          });
+        GW.html(
+          $('zones'),
+          M.zones
+            .map((z) => {
+              const st = zoneState(z);
+              const row = (p, role) =>
+                `<div class="pr">${avatar(p, 'sm')}<span>${p.name} <span class="role">${role}</span></span>${status(p)}</div>`;
+              return `<div class="zone ${hlZone === z.id ? 'hl' : ''}" data-z="${z.id}"><div class="zh"><i style="background:${z.color}"></i><b>${z.name}</b><span class="hint">${z.junctions.length} junctions</span><span class="sp"></span><button class="btn ghost" data-assign="${z.id}">Assign…</button></div>
+      <div class="hint" style="margin-top:-4px">${z.desc}</div>
+      <div class="people">${st.prim.map((p) => row(p, 'primary')).join('')}${st.back.map((p) => row(p, 'backup')).join('')}${!st.prim.length && !st.back.length ? '<div class="hint">Nobody assigned</div>' : ''}</div>
+      ${st.warns.length ? st.warns.map(([k, w]) => `<div class="warnline ${k}">${w}</div>`).join('') : '<div class="okline">Primary on shift and a backup available.</div>'}</div>`;
+            })
+            .join('')
+        );
+        $('zones')
+          .querySelectorAll('.zone')
+          .forEach(
+            (el) =>
+              (el.onmouseenter = () => {
+                if (hlZone !== el.dataset.z) {
+                  hlZone = el.dataset.z;
+                  renderCoverage();
+                }
+              })
+          );
+        $('zones').onmouseleave = () => {
+          if (hlZone) {
+            hlZone = null;
+            renderCoverage();
+          }
+        };
+        $('zones')
+          .querySelectorAll('[data-assign]')
+          .forEach(
+            (b) =>
+              (b.onclick = (e) => {
+                e.stopPropagation();
+                toast(
+                  `In the app this opens the assignment for the ${Z[b.dataset.assign].name} zone`
+                );
+              })
+          );
+      }
+
+      // ---------- schedule ----------
+      const CYC = { O: 'M', M: 'E', E: 'N', N: 'O' };
+      function renderSchedule() {
+        const people = P.filter((p) => p.status !== 'suspended');
+        const head = `<tr><th></th>${DAYS.map(([d, n], i) => `<th class="${i === TODAY ? 'today' : ''}">${d}${i === TODAY ? ' · today' : ''}<span class="d">${n}</span></th>`).join('')}</tr>`;
+        const rows = people
+          .map(
+            (p) =>
+              `<tr><td class="p"><div class="who">${avatar(p, 'sm')}<div><b style="font-size:13px">${p.name}</b><span>${
+                Object.keys(p.zones)
+                  .map((z) => Z[z].name)
+                  .join(' · ') || '—'
+              }</span></div></div></td>${DAYS.map((_, d) => {
+                const s = (M.roster[p.id] || 'OOOOOOO')[d];
+                return `<td class="${d === TODAY ? 'today' : ''}"><button class="cell ${s}" data-p="${p.id}" data-d="${d}" ${s === 'L' || p.status === 'invited' ? 'disabled' : ''} aria-label="${p.name}, ${DAYS[d][0]}: ${{ M: 'morning', E: 'evening', N: 'night', O: 'off', L: 'leave' }[s]}">${{ M: 'MORNING', E: 'EVENING', N: 'NIGHT', O: '—', L: 'LEAVE' }[s]}</button></td>`;
+              }).join('')}</tr>`
+          )
+          .join('');
+        const g = nightGaps();
+        const cov = [
+          ['Morning', 0],
+          ['Evening', 1],
+          ['Night', 2],
+        ]
+          .map(
+            ([l, k]) =>
+              `<tr class="covrow"><td class="p">${l} on duty</td>${g.map((d, i) => `<td class="${i === TODAY ? 'today' : ''}"><div class="covn ${d[k] === 0 ? 'zero' : d[k] === 1 ? 'one' : ''}" title="${d[k]} on duty">${d[k] === 0 ? '0 — gap' : d[k]}</div></td>`).join('')}</tr>`
+          )
+          .join('');
+        $('sched').innerHTML =
+          `<thead>${head}</thead><tbody>${rows}<tr><td colspan="8" style="height:8px"></td></tr>${cov}</tbody>`;
+        $('sched')
+          .querySelectorAll('.cell:not(:disabled)')
+          .forEach(
+            (c) =>
+              (c.onclick = () => {
+                const id = +c.dataset.p,
+                  d = +c.dataset.d,
+                  r = (M.roster[id] || 'OOOOOOO').split('');
+                r[d] = CYC[r[d]] || 'M';
+                M.roster[id] = r.join('');
+                renderSchedule();
+                renderStats();
+              })
+          );
+      }
+
+      // ---------- activity ----------
+      const KINDS = {
+        all: 'All',
+        control: 'Control',
+        mode: 'Mode changes',
+        preempt: 'Pre-empts',
+        ack: 'Alerts',
+        login: 'Sign-ins',
+        admin: 'Admin',
+        view: 'Views',
+      };
+      let aKind = 'all',
+        aWho = '';
+      $('actWho').innerHTML += [...new Set(M.activity.map((a) => a.who))]
+        .map((w) => `<option>${w}</option>`)
+        .join('');
+      function renderActivity() {
+        GW.html(
+          $('actF'),
+          Object.entries(KINDS)
+            .map(
+              ([k, l]) =>
+                `<button class="chip" data-k="${k}" aria-pressed="${aKind === k}">${l}</button>`
+            )
+            .join('')
+        );
+        $('actF')
+          .querySelectorAll('button')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                aKind = b.dataset.k;
+                renderActivity();
+              })
+          );
+        const L = M.activity.filter(
+          (a) => (aKind === 'all' || a.kind === aKind) && (!aWho || a.who === aWho)
+        );
+        const pf = (name) => P.find((p) => p.name === name);
+        GW.html(
+          $('feed'),
+          `<div class="day">Today · Thursday 10 December</div>` +
+            (L.length
+              ? L.map((a) => {
+                  const p = pf(a.who),
+                    flag = a.kind === 'mode' && a.j === 'T14';
+                  return `<div class="ev ${flag ? 'flag' : ''}"><span class="t">${a.t}</span>${p ? avatar(p, 'sm') : '<span class="av sm" style="background:var(--ink-3)">A</span>'}<div><b>${a.who}</b> ${a.text.charAt(0).toLowerCase() + a.text.slice(1)}${flag ? `<div class="note">T14 is still in fixed mode and waits have tripled. <a href="inbox.html#s1">Review the suggestion in the inbox →</a></div>` : ''}</div><span style="display:flex;gap:6px;align-items:center">${a.j ? `<span class="code">${a.j}</span>` : ''}<span class="k">${KINDS[a.kind] || a.kind}</span></span></div>`;
+                }).join('')
+              : `<div class="hint" style="padding:20px 16px">No activity matches.</div>`)
+        );
+      }
+      $('actWho').onchange = () => {
+        aWho = $('actWho').value;
+        renderActivity();
+      };
+
+      // ---------- drawer ----------
+      let cur = null,
+        draft = null,
+        dtab = 'profile';
+      function openDrawer(id, tab = 'profile') {
+        cur = P.find((p) => p.id === id);
+        draft = structuredClone({ zones: cur.zones, perms: cur.perms });
+        dtab = tab;
+        renderDrawer();
+        $('drawer').classList.add('open');
+        $('scrim').classList.add('open');
+        $('drawer').setAttribute('aria-hidden', 'false');
+        setTimeout(() => $('dtabs').querySelector('[aria-selected=true]').focus(), 50);
+      }
+      function closeDrawer() {
+        $('drawer').classList.remove('open');
+        $('scrim').classList.remove('open');
+        $('drawer').setAttribute('aria-hidden', 'true');
+        cur = null;
+      }
+      $('scrim').onclick = closeDrawer;
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if ($('modal').classList.contains('open')) closeModal();
+          else if (cur) closeDrawer();
+        }
+      });
+      $('dtabs')
+        .querySelectorAll('button')
+        .forEach(
+          (b) =>
+            (b.onclick = () => {
+              dtab = b.dataset.d;
+              renderDrawer();
+            })
+        );
+      function isDirty() {
+        return (
+          cur && JSON.stringify(draft) !== JSON.stringify({ zones: cur.zones, perms: cur.perms })
+        );
+      }
+      function renderDrawer() {
+        const p = cur;
+        GW.html(
+          $('dh'),
+          `${avatar(p, 'lg')}<div><h2>${p.name}</h2><div class="sub">@${p.user} · ${p.title}</div><div style="margin-top:6px">${status(p)}</div></div><span class="sp"></span><button class="xbtn" id="dClose" aria-label="Close">✕</button>`
+        );
+        $('dClose').onclick = closeDrawer;
+        $('dtabs')
+          .querySelectorAll('button')
+          .forEach((b) => b.setAttribute('aria-selected', b.dataset.d === dtab));
+        let h = '';
+        if (dtab === 'profile') {
+          const days = ['Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'],
+            mx = Math.max(...p.spark, 1);
+          h = `<div class="sec"><div class="lbl">Contact</div><div class="kv"><span>Phone</span><b class="num" style="font-weight:500">${p.phone}</b><span>Email</span><span style="color:var(--ink)">${p.email}</span><span>Member since</span><span style="color:var(--ink)">${p.joined ? new Date(p.joined).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</span>${p.leave ? `<span>Leave</span><span style="color:var(--ink)">${p.leave}</span>` : ''}</div></div>
+      <div class="sec"><div class="lbl">Last 7 days</div><div class="perfs"><div class="perf"><b>${p.acks7}</b><span>alerts acknowledged</span></div><div class="perf"><b>${mmss(p.ackMedian)}</b><span>median time to acknowledge</span></div><div class="perf"><b>${p.closed7}</b><span>work orders closed</span></div></div>
+        <div class="bars" aria-label="Alerts acknowledged per day">${p.spark.map((v, i) => `<div><i style="height:${(v / mx) * 44}px"></i>${days[i]}</div>`).join('')}</div></div>
+      <div class="sec"><div class="lbl">Right now</div><div class="kv"><span>Open items</span><span style="color:var(--ink)">${p.open} in their zones</span><span>Last activity</span><span style="color:var(--ink)">${p.last}</span><span>This week</span><span style="color:var(--ink)">${
+        (M.roster[p.id] || '')
+          .split('')
+          .map((s, i) => `${DAYS[i][0]} ${{ M: 'M', E: 'E', N: 'N', O: '–', L: 'L' }[s]}`)
+          .join(' · ') || '—'
+      }</span></div></div>`;
+        } else if (dtab === 'access') {
+          h = `<div class="sec"><div class="lbl">Zones</div><div class="hint">Primary looks after the zone on their shifts; backup steps in when the primary is away.</div><div class="zpick">${M.zones.map((z) => `<div class="zrow"><i style="background:${z.color}"></i><div><b style="font-size:13.5px">${z.name}</b> <span class="hint">· ${z.junctions.length} junctions</span><div class="zd">${z.junctions.join(' ')}</div></div><div class="mini-seg" role="radiogroup" aria-label="${z.name}">${['none', 'primary', 'backup'].map((r) => `<button data-z="${z.id}" data-r="${r}" aria-pressed="${(draft.zones[z.id] || 'none') === r}">${r === 'none' ? '—' : r}</button>`).join('')}</div></div>`).join('')}</div>
+      <div class="hint">Can act on <b style="color:var(--ink)">${[...new Set(Object.keys(draft.zones).flatMap((z) => Z[z].junctions))].length} of 28</b> junctions. They can't see the others.</div></div>
+      <div class="sec"><div style="display:flex;align-items:center;gap:10px"><div class="lbl" style="flex:1">What they can do</div><select id="tpl" aria-label="Apply a role template"><option value="">Apply a template…</option><option value="trainee">Trainee</option><option value="tech">Signal technician</option><option value="senior">Senior technician</option></select></div>
+        <div>${PERMS.map(([k, n, d, lock]) => `<div class="tg"><div><div class="n">${n}${lock === 'always' ? '<span class="lock">always on</span>' : lock === 'admin' ? '<span class="lock">admin only</span>' : ''}</div><div class="d">${d}</div></div><button class="sw" role="switch" data-k="${k}" aria-checked="${lock === 'always' || draft.perms.includes(k)}" aria-label="${n}" ${lock ? 'disabled' : ''}></button></div>`).join('')}</div></div>`;
+        } else if (dtab === 'activity') {
+          const L = M.activity.filter((a) => a.who === p.name);
+          h = `<div class="sec"><div class="lbl">Today</div>${L.length ? `<div class="tl">${L.map((a) => `<div><span class="t">${a.t}</span><span>${a.text}${a.j ? ` <span class="code">${a.j}</span>` : ''}</span></div>`).join('')}</div>` : '<div class="hint">Nothing today.</div>'}</div>
+      <div><a class="btn ghost" href="#activity" id="seeAll">See all activity →</a></div>`;
+        } else {
+          h = `<div class="sec"><div class="lbl">Sign-in</div><div class="kv"><span>Password</span><span style="color:var(--ink)">${p.status === 'invited' ? 'Not set — invite pending (expires in 2 days)' : 'Set · changed 12 days ago'}</span><span>Two-step sign-in</span><span style="color:${p.twofa ? 'var(--good-ink)' : 'var(--hot-ink)'}">${p.twofa ? 'On' : 'Off — recommend turning it on'}</span><span>Last sign-in</span><span style="color:var(--ink)">${p.signin}</span><span>Active sessions</span><span style="color:var(--ink)">${p.sessions}</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${p.status === 'invited' ? '<button class="btn" data-a="resend">Resend invite</button><button class="btn ghost" data-a="copy">Copy invite link</button>' : '<button class="btn" data-a="reset">Send password reset</button>'}${p.sessions ? `<button class="btn ghost" data-a="signout">Sign out of ${p.sessions} session${p.sessions > 1 ? 's' : ''}</button>` : ''}</div></div>
+      <div class="danger-zone"><div class="lbl" style="color:var(--hot-ink)">Danger zone</div>
+        <div class="row2"><div>${p.status === 'suspended' ? 'Reactivate account' : 'Suspend account'}<span>${p.status === 'suspended' ? 'Restores sign-in. Zones must be assigned again.' : 'Blocks sign-in immediately and releases any junction they control. Reversible.'}</span></div><button class="btn danger-ghost" data-a="suspend">${p.status === 'suspended' ? 'Reactivate' : 'Suspend'}</button></div>
+        <div class="row2"><div>Delete account<span>Removes the account. Their actions stay in the audit log under their name.</span></div><button class="btn danger" data-a="delete">Delete…</button></div></div>`;
+        }
+        GW.html($('dbody'), h);
+        $('dfoot').hidden = !isDirty();
+        $('dbody')
+          .querySelectorAll('.mini-seg button')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                const z = b.dataset.z,
+                  r = b.dataset.r;
+                if (r === 'none') delete draft.zones[z];
+                else draft.zones[z] = r;
+                renderDrawer();
+              })
+          );
+        $('dbody')
+          .querySelectorAll('.sw:not(:disabled)')
+          .forEach(
+            (s) =>
+              (s.onclick = () => {
+                const k = s.dataset.k;
+                draft.perms = draft.perms.includes(k)
+                  ? draft.perms.filter((x) => x !== k)
+                  : [...draft.perms, k];
+                renderDrawer();
+              })
+          );
+        const tpl = $('tpl');
+        if (tpl)
+          tpl.onchange = () => {
+            if (tpl.value) {
+              draft.perms = [...TEMPLATES[tpl.value]];
+              renderDrawer();
+            }
+          };
+        const sa = $('seeAll');
+        if (sa)
+          sa.onclick = (e) => {
+            e.preventDefault();
+            aWho = p.name;
+            $('actWho').value = p.name;
+            closeDrawer();
+            go('activity');
+            renderActivity();
+          };
+        $('dbody')
+          .querySelectorAll('[data-a]')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                const a = b.dataset.a;
+                if (a === 'delete') {
+                  const t = prompt(`Type ${p.user} to delete this account.`);
+                  if (t !== p.user) return toast('Not deleted.');
+                  toast(`${p.name} deleted · recorded in the audit log`);
+                  return closeDrawer();
+                }
+                if (a === 'suspend') {
+                  if (
+                    p.status !== 'suspended' &&
+                    !confirm(`Suspend ${p.name}? They are signed out at once.`)
+                  )
+                    return;
+                  p.status = p.status === 'suspended' ? 'off' : 'suspended';
+                  if (p.status === 'suspended') {
+                    p.zones = {};
+                    p.sessions = 0;
+                  }
+                  draft = structuredClone({ zones: p.zones, perms: p.perms });
+                  renderAll();
+                  renderDrawer();
+                  return toast(
+                    p.status === 'suspended' ? `${p.name} suspended` : `${p.name} reactivated`
+                  );
+                }
+                toast(
+                  {
+                    reset: `Password reset link sent to ${p.email}`,
+                    signout: `${p.name} signed out everywhere`,
+                    resend: 'Invite sent again · expires in 48 h',
+                    copy: 'Invite link copied',
+                  }[a]
+                );
+              })
+          );
+      }
+      $('dDiscard').onclick = () => {
+        draft = structuredClone({ zones: cur.zones, perms: cur.perms });
+        renderDrawer();
+      };
+      $('dSave').onclick = () => {
+        cur.zones = draft.zones;
+        cur.perms = draft.perms;
+        draft = structuredClone({ zones: cur.zones, perms: cur.perms });
+        renderAll();
+        renderDrawer();
+        toast(`Saved ${cur.name} · recorded in the audit log`);
+      };
+
+      // ---------- invite ----------
+      let inv;
+      function openModal() {
+        inv = {
+          name: '',
+          user: '',
+          email: '',
+          phone: '',
+          tpl: 'tech',
+          zones: {},
+          method: 'link',
+          done: false,
+        };
+        renderModal();
+        $('modal').classList.add('open');
+        $('scrim').classList.add('open');
+        setTimeout(() => $('iName') && $('iName').focus(), 50);
+      }
+      function closeModal() {
+        $('modal').classList.remove('open');
+        if (!cur) $('scrim').classList.remove('open');
+      }
+      $('inviteBtn').onclick = openModal;
+      $('mClose').onclick = closeModal;
+      function renderModal() {
+        if (inv.done) {
+          $('mTitle').textContent = 'Invite created';
+          GW.html(
+            $('mContent'),
+            `<div class="mb"><p style="margin:0;font-size:14px">${inv.name} can sign in as <b class="num">@${inv.user}</b>. ${inv.method === 'link' ? 'Send them this link. It works once and expires in 48 hours.' : 'Give them this temporary password. They must change it when they first sign in. It will not be shown again.'}</p>
+      <div class="secret"><span>${inv.method === 'link' ? 'https://greenwave.rajshahi.gov.bd/invite/7Kq2-Rx9m-Lp4w' : 'Tulip-Harbor-4821'}</span><button class="btn ghost" id="cp">Copy</button></div>
+      <div class="hint">Recorded in the audit log. You can resend or cancel the invite from their profile.</div></div><div class="mf"><button class="btn solid" id="mDone">Done</button></div>`
+          );
+          $('cp').onclick = () => toast('Copied');
+          $('mDone').onclick = closeModal;
+          return;
+        }
+        $('mTitle').textContent = 'Invite a maintainer';
+        const ok = inv.name.trim() && inv.user.trim() && /.+@.+\..+/.test(inv.email);
+        GW.html(
+          $('mContent'),
+          `<div class="mb">
+    <div class="two"><label class="fld"><span class="lbl">Full name</span><input id="iName" value="${inv.name}" placeholder="e.g. Sabbir Rahman" /></label><label class="fld"><span class="lbl">Username</span><input id="iUser" class="mono" value="${inv.user}" placeholder="sabbir" /></label></div>
+    <div class="two"><label class="fld"><span class="lbl">Email</span><input id="iEmail" type="email" value="${inv.email}" placeholder="name@greenwave.rajshahi.gov.bd" /></label><label class="fld"><span class="lbl">Phone (for shift alerts)</span><input id="iPhone" value="${inv.phone}" placeholder="+880 1…" /></label></div>
+    <label class="fld"><span class="lbl">Role</span><select id="iTpl"><option value="trainee" ${inv.tpl === 'trainee' ? 'selected' : ''}>Trainee — acknowledge alerts only</option><option value="tech" ${inv.tpl === 'tech' ? 'selected' : ''}>Signal technician — control, mode, pre-empt</option><option value="senior" ${inv.tpl === 'senior' ? 'selected' : ''}>Senior technician — plus manual control</option></select></label>
+    <div class="fld"><span class="lbl">Zones</span><div class="zpick">${M.zones.map((z) => `<div class="zrow"><i style="background:${z.color}"></i><div><b style="font-size:13px">${z.name}</b> <span class="hint">· ${z.junctions.length} junctions</span></div><div class="mini-seg">${['none', 'primary', 'backup'].map((r) => `<button type="button" data-z="${z.id}" data-r="${r}" aria-pressed="${(inv.zones[z.id] || 'none') === r}">${r === 'none' ? '—' : r}</button>`).join('')}</div></div>`).join('')}</div></div>
+    <div class="fld"><span class="lbl">How they sign in the first time</span><div class="method">
+      <label><input type="radio" name="m" value="link" ${inv.method === 'link' ? 'checked' : ''}/><div><b>Invite link</b> <span class="lock" style="color:var(--good-ink);border-color:var(--mint-2)">recommended</span><span>They choose their own password. The link works once and expires in 48 h.</span></div></label>
+      <label><input type="radio" name="m" value="temp" ${inv.method === 'temp' ? 'checked' : ''}/><div><b>Temporary password</b><span>You give it to them in person. They must change it at first sign-in.</span></div></label></div></div>
+  </div><div class="mf"><button class="btn ghost" id="mCancel">Cancel</button><button class="btn solid" id="mGo" ${ok ? '' : 'disabled'}>Create invite</button></div>`
+        );
+        const bind = (id, k, after) =>
+          ($(id).oninput = () => {
+            inv[k] = $(id).value;
+            if (after) after();
+            $('mGo').disabled = !(
+              inv.name.trim() &&
+              inv.user.trim() &&
+              /.+@.+\..+/.test(inv.email)
+            );
+          });
+        bind('iName', 'name', () => {
+          if (!inv.userTouched) {
+            inv.user = inv.name
+              .trim()
+              .split(' ')[0]
+              .toLowerCase()
+              .replace(/[^a-z0-9]/g, '');
+            $('iUser').value = inv.user;
+          }
+        });
+        bind('iUser', 'user', () => (inv.userTouched = true));
+        bind('iEmail', 'email');
+        bind('iPhone', 'phone');
+        $('iTpl').onchange = () => (inv.tpl = $('iTpl').value);
+        $('mContent')
+          .querySelectorAll('.mini-seg button')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                if (b.dataset.r === 'none') delete inv.zones[b.dataset.z];
+                else inv.zones[b.dataset.z] = b.dataset.r;
+                renderModal();
+              })
+          );
+        $('mContent')
+          .querySelectorAll('input[name=m]')
+          .forEach((r) => (r.onchange = () => (inv.method = r.value)));
+        $('mCancel').onclick = closeModal;
+        $('mGo').onclick = () => {
+          P.push({
+            id: P.length + 1,
+            name: inv.name,
+            user: inv.user,
+            title: { trainee: 'Trainee', tech: 'Signal technician', senior: 'Senior technician' }[
+              inv.tpl
+            ],
+            status: 'invited',
+            phone: inv.phone || '—',
+            email: inv.email,
+            zones: inv.zones,
+            open: 0,
+            ackMedian: null,
+            acks7: 0,
+            closed7: 0,
+            last: 'Invite sent just now · not accepted yet',
+            joined: null,
+            perms: TEMPLATES[inv.tpl],
+            signin: 'never',
+            sessions: 0,
+            twofa: false,
+            spark: [0, 0, 0, 0, 0, 0, 0],
+          });
+          M.roster[P.length] = 'OOOOOOO';
+          inv.done = true;
+          renderAll();
+          renderModal();
+        };
+      }
+
+      function renderAll() {
+        renderStats();
+        renderTeam();
+        renderCoverage();
+        renderSchedule();
+        renderActivity();
+      }
+      renderAll();
+      const TABS = ['team', 'coverage', 'schedule', 'activity'];
+      const fromHash = () => {
+        const t = location.hash.slice(1);
+        go(TABS.includes(t) ? t : 'team');
+      };
+      addEventListener('hashchange', fromHash);
+      fromHash();
+    </script>
+  </body>
+</html>
