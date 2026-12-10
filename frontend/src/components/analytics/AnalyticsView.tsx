@@ -194,7 +194,7 @@ export function AnalyticsView() {
     if (!ready) return;
     api
       .getJunctions()
-      .then(setJunctions)
+      .then((rows) => setJunctions([...rows].sort((a, b) => a.code.localeCompare(b.code))))
       .catch(() => setJunctions([]));
   }, [api, ready]);
 

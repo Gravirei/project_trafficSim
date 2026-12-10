@@ -38,18 +38,16 @@ jest.mock('../src/models/analytics.model', () => ({
       legacySamples: 0,
       modes: [{ mode: 'actuated', samples: 100 }],
     }),
-    trend: jest
-      .fn()
-      .mockResolvedValue([
-        {
-          t: '2026-12-10T09:00:00.000Z',
-          avgWait: 12,
-          avgQueue: 9,
-          peakQueue: 20,
-          throughput: 2400,
-          samples: 20,
-        },
-      ]),
+    trend: jest.fn().mockResolvedValue([
+      {
+        t: '2026-12-10T09:00:00.000Z',
+        avgWait: 12,
+        avgQueue: 9,
+        peakQueue: 20,
+        throughput: 2400,
+        samples: 20,
+      },
+    ]),
     heatmap: jest.fn().mockResolvedValue({ hours: [], cells: [] }),
     distributions: jest.fn().mockResolvedValue({ modeWait: [], queueHistogram: [] }),
     junctions: jest.fn().mockResolvedValue([]),

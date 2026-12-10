@@ -269,6 +269,7 @@ export interface ApiAnalyticsPoint {
 export interface ApiHistoryRow {
   id: number;
   junction_id: string;
+  mode: string;
   recorded_at: string;
   sim_t: number;
   phase: number;
@@ -276,11 +277,38 @@ export interface ApiHistoryRow {
   queues: number[];
   queue_max: number;
   queue_avg: number;
+  /** Cumulative since the simulator started. */
   wait_avg: number;
   wait_max: number;
   served: number;
+  /** Vehicles served since the previous snapshot; null before V017. */
+  served_delta: number | null;
+  /** Mean wait of those vehicles; null before V017 or when none were served. */
+  wait_interval: number | null;
   ped_active: boolean;
   preempt_active: boolean;
+}
+
+export interface ApiOverviewPoint {
+  t: string;
+  avgQueue: number;
+  avgWait: number;
+  samples: number;
+}
+
+export type ApiEventSeverity = 'critical' | 'warning' | 'info';
+
+export interface ApiHistoryEvent {
+  kind: 'alert' | 'event';
+  id: string;
+  at: string;
+  severity: ApiEventSeverity;
+  title: string;
+  detail: string | null;
+  rule: string | null;
+  state: string | null;
+  resolvedAt: string | null;
+  tag: string | null;
 }
 
 export interface ApiHistoryResponse {

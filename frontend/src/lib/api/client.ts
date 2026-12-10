@@ -30,8 +30,10 @@ import type {
   ApiAnalyticsSummary,
   ApiCommandResult,
   ApiEvent,
+  ApiHistoryEvent,
   ApiHistoryQuery,
   ApiHistoryResponse,
+  ApiOverviewPoint,
   ApiJunction,
   ApiJunctionLink,
   ApiLoginResponse,
@@ -126,6 +128,8 @@ export interface ApiClient {
     junctionId?: string
   ): Promise<ApiAnalyticsPoint[]>;
   getHistory(query?: ApiHistoryQuery): Promise<ApiHistoryResponse>;
+  getHistoryOverview(junctionId: string, hours?: number): Promise<ApiOverviewPoint[]>;
+  getHistoryEvents(query?: ApiHistoryQuery): Promise<ApiHistoryEvent[]>;
   command(id: string, kind: string, body?: unknown): Promise<ApiCommandResult>;
 }
 
@@ -157,6 +161,8 @@ function safeQuery(params: Record<string, string | number | undefined>): string 
       if (!SAFE_WINDOWS.includes(String(value))) continue;
     } else if (key === 'bucket') {
       if (!SAFE_BUCKETS.includes(String(value))) continue;
+    } else if (key === 'hours') {
+      if (!Number.isInteger(value) || Number(value) < 1 || Number(value) > 168) continue;
     } else if (key === 'limit' || key === 'page') {
       if (!Number.isInteger(value) || Number(value) < 1) continue;
       if (key === 'limit' && Number(value) > 500) continue;
@@ -425,6 +431,25 @@ export function createApi(opts: ApiClientOptions): ApiClient {
           to: query.to,
         })}`
       ),
+    getHistoryOverview: async (junctionId, hours = 24) => {
+      const res = await call<{ data: ApiOverviewPoint[] }>(
+        'GET',
+        `/api/history/overview${safeQuery({ junction_id: junctionId, hours })}`
+      );
+      return res.data;
+    },
+    getHistoryEvents: async (query = {}) => {
+      const res = await call<{ data: ApiHistoryEvent[] }>(
+        'GET',
+        `/api/history/events${safeQuery({
+          junction_id: query.junctionId,
+          limit: query.limit,
+          from: query.from,
+          to: query.to,
+        })}`
+      );
+      return res.data;
+    },
     command: (id, kind, body) =>
       call<ApiCommandResult>('POST', `/api/commands/${id}/${kind}`, body ?? {}),
   };
