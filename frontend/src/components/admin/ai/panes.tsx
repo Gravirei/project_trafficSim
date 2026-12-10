@@ -46,10 +46,14 @@ export interface PaneProps {
  */
 function spendQualifier(bySource: Record<string, number> | undefined): string | null {
   if (!bySource) return null;
-  const total = Object.values(bySource).reduce((sum, value) => sum + value, 0);
-  if (total <= 0) return null;
-  if ((bySource.estimate ?? 0) >= total / 2) return '≈';
-  if ((bySource.list_price ?? 0) >= total / 2) return 'list price';
+  // The label follows whichever known source most of today's spend came from.
+  // Rows written before the source was recorded are 'unknown' and claim nothing.
+  const known = Object.entries(bySource)
+    .filter(([source, value]) => source !== 'unknown' && value > 0)
+    .sort((a, b) => b[1] - a[1]);
+  if (known.length === 0) return null;
+  if (known[0][0] === 'estimate') return '≈';
+  if (known[0][0] === 'list_price') return 'list price';
   return null;
 }
 
