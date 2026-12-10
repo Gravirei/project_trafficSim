@@ -192,12 +192,21 @@ export function createApi(opts: ApiClientOptions): ApiClient {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const text = await res.text();
-    const json = text ? JSON.parse(text) : undefined;
+    // A rate limiter or a proxy can answer with plain text; parsing that would
+    // throw and hide the real status behind a syntax error.
+    let json: unknown;
+    try {
+      json = text ? JSON.parse(text) : undefined;
+    } catch {
+      json = undefined;
+    }
     if (!res.ok) {
-      const msg =
-        (json && typeof json === 'object' && 'error' in json && String(json.error)) ||
-        (json && typeof json === 'object' && 'reason' in json && String(json.reason)) ||
-        `${method} ${path} failed (${res.status})`;
+      const field = (name: 'error' | 'reason'): string | null => {
+        if (!json || typeof json !== 'object') return null;
+        const value = (json as Record<string, unknown>)[name];
+        return value === undefined || value === null ? null : String(value);
+      };
+      const msg = field('error') || field('reason') || `${method} ${path} failed (${res.status})`;
       throw new ApiError(res.status, msg, json);
     }
     return json as T;
