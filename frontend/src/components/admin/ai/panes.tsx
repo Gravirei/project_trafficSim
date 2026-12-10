@@ -18,7 +18,9 @@ import type {
   ApiJunction,
   ApiJunctionStat,
 } from '@/lib/api/types';
+import { ModelPicker } from './ModelPicker';
 import { ACTIONS, CAPABILITIES, LEVELS, PRIVACY, PROVIDERS, type AiDraft } from './types';
+import type { ApiAiCatalogue } from '@/lib/api/types';
 
 /**
  * The eight tabs of AI control. Each one is a single column; the state and the
@@ -427,16 +429,17 @@ export function ModelPane({
   keyHint,
   onTest,
   test,
+  catalogue,
+  catalogueLoading,
+  onRefresh,
 }: PaneProps & {
   keyHint: string | null;
   onTest: () => void;
   test: ApiAiTestResult | null;
+  catalogue: ApiAiCatalogue | null;
+  catalogueLoading: boolean;
+  onRefresh: () => void;
 }) {
-  const provider = PROVIDERS[draft.provider];
-  const models = provider.models.includes(draft.model)
-    ? provider.models
-    : [draft.model, ...provider.models];
-
   return (
     <>
       <header>
@@ -455,13 +458,7 @@ export function ModelPane({
             className="prov"
             aria-pressed={draft.provider === key}
             disabled={busy}
-            onClick={() =>
-              patch({
-                provider: key,
-                baseUrl: PROVIDERS[key].url,
-                model: PROVIDERS[key].models[0],
-              })
-            }
+            onClick={() => patch({ provider: key, baseUrl: PROVIDERS[key].url })}
           >
             <b>{PROVIDERS[key].name}</b>
             <span>{PROVIDERS[key].blurb}</span>
@@ -478,16 +475,20 @@ export function ModelPane({
             onChange={(event) => patch({ baseUrl: event.target.value })}
           />
         </label>
-        <label className="fld">
+        <div className="fld">
           <span className="lbl">Model</span>
-          <select value={draft.model} onChange={(event) => patch({ model: event.target.value })}>
-            {models.map((model) => (
-              <option key={model} value={model}>
-                {model}
-              </option>
-            ))}
-          </select>
-        </label>
+          <ModelPicker
+            models={catalogue?.models ?? []}
+            value={draft.model}
+            onChange={(id) => patch({ model: id })}
+            loading={catalogueLoading}
+            error={catalogue?.error ?? null}
+            stale={catalogue?.stale ?? false}
+            fetchedAt={catalogue?.fetchedAt ?? null}
+            onRefresh={onRefresh}
+            disabled={busy}
+          />
+        </div>
       </div>
 
       <label className="fld">
@@ -519,12 +520,26 @@ export function ModelPane({
           </button>
         </div>
         {test && (
-          <div className={`testres ${test.ok ? 'ok' : 'bad'}`}>
-            {test.error
-              ? `✕ ${test.error}`
-              : `✓ ${test.model} answered in ${test.latencyMs} ms · ${
-                  test.validJson ? 'valid JSON' : 'no JSON'
-                } · ${test.toolCalls ? 'tool calls supported' : 'no tool calls'}`}
+          <div className="testres">
+            <div className={test.connected ? 'ok' : 'bad'}>
+              {test.connected
+                ? `✓ Connected · ${test.latencyMs} ms`
+                : `✕ ${test.error ?? 'The provider did not answer'}`}
+            </div>
+            {test.connected && (
+              <>
+                <div className={test.json ? 'ok' : 'bad'}>
+                  {test.json
+                    ? '✓ JSON replies'
+                    : '✗ No JSON replies — the reviewer cannot use this model'}
+                </div>
+                <div className={test.tools ? 'ok' : 'bad'}>
+                  {test.tools
+                    ? '✓ Tool calling'
+                    : `✗ ${test.toolsReason ?? 'No tool calling'} — the assistant will run in simple mode`}
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -548,8 +563,23 @@ export function ModelPane({
 
 /* ------------------------------------------------------------------ budget */
 
-export function BudgetPane({ draft, patch, spend }: PaneProps & { spend: { spent_usd: string } }) {
+export function BudgetPane({
+  draft,
+  patch,
+  spend,
+  catalogue,
+}: PaneProps & { spend: { spent_usd: string }; catalogue: ApiAiCatalogue | null }) {
   const spent = Number(spend.spent_usd);
+  const chosen = catalogue?.models.find((model) => model.id === draft.model) ?? null;
+  // What one review costs at this model's price: the junction state in, a short
+  // proposal out.
+  const perReview =
+    chosen && chosen.priceInPerM !== null && chosen.priceOutPerM !== null
+      ? (chosen.priceInPerM * 1200 + chosen.priceOutPerM * 200) / 1_000_000
+      : null;
+  const reviewsPerDay =
+    perReview && perReview > 0 ? Math.floor(draft.dailyCapUsd / perReview) : null;
+  const isFree = chosen !== null && perReview === 0;
   return (
     <>
       <header>
@@ -579,7 +609,15 @@ export function BudgetPane({ draft, patch, spend }: PaneProps & { spend: { spent
       <div className="card">
         <Slider
           name="Daily spending cap"
-          blurb="The AI pauses when it is reached."
+          blurb={
+            isFree
+              ? 'The AI pauses when it is reached — this model is free, so the cap will not be.'
+              : reviewsPerDay !== null
+                ? `The AI pauses when it is reached — about ${reviewsPerDay.toLocaleString('en-GB')} reviews a day at this model's price.`
+                : chosen?.priceVaries
+                  ? 'The AI pauses when it is reached. This model is priced per request, so a review count cannot be estimated.'
+                  : 'The AI pauses when it is reached.'
+          }
           value={draft.dailyCapUsd}
           min={1}
           max={50}

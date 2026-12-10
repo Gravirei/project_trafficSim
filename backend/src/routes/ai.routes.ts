@@ -5,8 +5,9 @@ import { AiChatModel } from '../models/aiChat.model';
 import { AuditModel } from '../models/audit.model';
 import { simServer } from '../engine/simServer';
 import { chat, ProviderError } from '../lib/ai/provider';
+import { getCatalogue, sameHost } from '../lib/ai/catalogue';
 import { runAssistant, type AssistantEvent } from '../lib/ai/assistant';
-import { configPatchSchema, modelUsable, type ConfigPatch } from '../lib/ai/agentConfig';
+import { configPatchSchema, modelUsable, PROVIDERS, type ConfigPatch } from '../lib/ai/agentConfig';
 import { SecretError } from '../lib/ai/secret';
 import { emergencyStop } from '../lib/ai/emergencyStop';
 import { authenticate, authorize, requireUsableAccount } from '../middleware/auth';
@@ -46,6 +47,40 @@ router.get(
         autonomy: config?.autonomy ?? 'off',
       },
     });
+  })
+);
+
+const modelsQuerySchema = z.object({
+  provider: z.enum(PROVIDERS).optional(),
+  baseUrl: z.string().url().max(200).optional(),
+  refresh: z.coerce.boolean().optional(),
+});
+
+/**
+ * The models a provider offers, fetched from the provider. The draft's base
+ * URL is used when given, so the list updates before anything is saved; the
+ * stored key is only sent when that URL has the same host as the saved one.
+ */
+router.get(
+  '/models',
+  authorize('ADMIN'),
+  validate({ query: modelsQuerySchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const { provider, baseUrl, refresh } = req.query as unknown as z.infer<
+      typeof modelsQuerySchema
+    >;
+    const config = await AiModel.getConfig();
+    const chosenProvider = provider ?? config?.provider ?? 'openai';
+    const chosenBaseUrl = baseUrl ?? config?.baseUrl ?? 'https://api.openai.com/v1';
+
+    const keyAllowed = config?.apiKey ? sameHost(chosenBaseUrl, config.baseUrl) : false;
+    const catalogue = await getCatalogue({
+      provider: chosenProvider,
+      baseUrl: chosenBaseUrl,
+      apiKey: keyAllowed ? config!.apiKey : null,
+      refresh,
+    });
+    res.json({ data: catalogue });
   })
 );
 

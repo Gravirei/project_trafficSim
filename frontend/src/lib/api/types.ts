@@ -392,15 +392,6 @@ export interface ApiAiConfigPatch {
   dailyCapUsd?: number;
 }
 
-export interface ApiAiTestResult {
-  ok: boolean;
-  latencyMs: number;
-  validJson: boolean;
-  toolCalls: boolean;
-  model: string;
-  error: string | null;
-}
-
 export interface ApiAiPerformance {
   hours: string[];
   ai: Array<number | null>;
@@ -629,4 +620,47 @@ export interface ApiInboxItemDetail {
   need: boolean;
   unread: boolean;
   data: Record<string, unknown>;
+}
+
+export interface ApiAiModel {
+  id: string;
+  name: string;
+  contextLength: number | null;
+  /** USD per million tokens; null when the provider does not say. */
+  priceInPerM: number | null;
+  priceOutPerM: number | null;
+  priceVaries: boolean;
+  tools: boolean;
+  structuredOutput: boolean;
+  free: boolean;
+  local: boolean;
+}
+
+export interface ApiAiCatalogue {
+  provider: string;
+  baseUrl: string;
+  models: ApiAiModel[];
+  fetchedAt: string;
+  /** Set when this is the last good list and the newest fetch failed. */
+  error: string | null;
+  stale: boolean;
+}
+
+export interface ApiAiTestDraft {
+  provider: ApiAiProvider;
+  baseUrl: string;
+  model: string;
+  apiKey?: string;
+}
+
+/** What a connection test found, one line per check. */
+export interface ApiAiTestResult {
+  connected: boolean;
+  latencyMs: number;
+  model: string;
+  json: boolean;
+  tools: boolean;
+  toolsReason: string | null;
+  error: string | null;
+  kind: string | null;
 }

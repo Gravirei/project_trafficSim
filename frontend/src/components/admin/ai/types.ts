@@ -93,33 +93,30 @@ export function changedSections(draft: AiDraft, saved: AiDraft): string[] {
   return [...sections];
 }
 
-export const PROVIDERS: Record<
-  ApiAiProvider,
-  { name: string; blurb: string; url: string; models: string[] }
-> = {
+/**
+ * The provider presets. The model list is not here on purpose: it comes from
+ * the provider itself, so a model that exists today can be chosen today.
+ */
+export const PROVIDERS: Record<ApiAiProvider, { name: string; blurb: string; url: string }> = {
   openai: {
     name: 'OpenAI',
     blurb: 'Hosted · pay per use',
     url: 'https://api.openai.com/v1',
-    models: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4.1'],
   },
   openrouter: {
     name: 'OpenRouter',
     blurb: 'Many models, one key',
     url: 'https://openrouter.ai/api/v1',
-    models: ['openai/gpt-4o-mini', 'meta-llama/llama-3.1-70b-instruct'],
   },
   ollama: {
     name: 'Ollama',
     blurb: 'Local · free · private',
     url: 'http://localhost:11434/v1',
-    models: ['llama3.1:8b', 'qwen2.5:14b'],
   },
   custom: {
     name: 'Custom',
     blurb: 'Any compatible API',
     url: 'http://localhost:4599/v1',
-    models: ['gpt-4o-mini'],
   },
 };
 

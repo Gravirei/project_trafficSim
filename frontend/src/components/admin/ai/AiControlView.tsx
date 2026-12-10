@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ApiError } from '@/lib/api/client';
 import type {
+  ApiAiCatalogue,
   ApiAiConfigChange,
   ApiAiConfigPatch,
   ApiAiConfigResponse,
@@ -52,6 +53,12 @@ export function AiControlView() {
   const [performance, setPerformance] = useState<ApiAiPerformance | null>(null);
   const [history, setHistory] = useState<ApiAiConfigChange[]>([]);
   const [test, setTest] = useState<ApiAiTestResult | null>(null);
+  const [catalogue, setCatalogue] = useState<ApiAiCatalogue | null>(null);
+  const [catalogueLoading, setCatalogueLoading] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  // Set when the operator switches provider, so the model can be moved to one
+  // the new provider actually offers.
+  const pendingProvider = useRef<string | null>(null);
   const [stopped, setStopped] = useState<{ at: string; reverted: number } | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -101,8 +108,49 @@ export function AiControlView() {
     };
   }, [api, applyState]);
 
+  // The provider's own model list, for whatever the draft currently points at.
+  const draftProvider = draft?.provider;
+  const draftBaseUrl = draft?.baseUrl;
+  useEffect(() => {
+    if (!draftProvider || !draftBaseUrl) return;
+    let cancelled = false;
+    setCatalogueLoading(true);
+    api
+      .getAiModels({ provider: draftProvider, baseUrl: draftBaseUrl, refresh: refreshKey > 0 })
+      .then((next) => {
+        if (cancelled) return;
+        setCatalogue(next);
+        if (pendingProvider.current !== draftProvider || next.models.length === 0) return;
+        pendingProvider.current = null;
+        setDraft((current) => {
+          if (!current || next.models.some((model) => model.id === current.model)) return current;
+          // The new provider's cheapest model that can call tools, which is
+          // what the picker sorts to the top anyway.
+          const offered = [...next.models]
+            .filter((model) => model.tools)
+            .sort((a, b) => (a.priceInPerM ?? Infinity) - (b.priceInPerM ?? Infinity))[0];
+          return offered ? { ...current, model: offered.id } : current;
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setCatalogue(null);
+      })
+      .finally(() => {
+        if (!cancelled) setCatalogueLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, draftBaseUrl, draftProvider, refreshKey]);
+
   const patch = useCallback((change: Partial<AiDraft>) => {
-    setDraft((prev) => (prev ? { ...prev, ...change } : prev));
+    setDraft((prev) => {
+      if (!prev) return prev;
+      if (change.provider && change.provider !== prev.provider) {
+        pendingProvider.current = change.provider;
+      }
+      return { ...prev, ...change };
+    });
   }, []);
 
   const dirty = useMemo(
@@ -156,22 +204,32 @@ export function AiControlView() {
   }, [saved]);
 
   const runTest = useCallback(async () => {
+    if (!draft) return;
     setBusy(true);
     try {
-      setTest(await api.testAiConnection());
+      setTest(
+        await api.testAiConnection({
+          provider: draft.provider,
+          baseUrl: draft.baseUrl,
+          model: draft.model,
+          apiKey: draft.apiKey || undefined,
+        })
+      );
     } catch (err) {
       setTest({
-        ok: false,
+        connected: false,
         latencyMs: 0,
-        validJson: false,
-        toolCalls: false,
-        model: draft?.model ?? '',
+        model: draft.model,
+        json: false,
+        tools: false,
+        toolsReason: null,
         error: err instanceof Error ? err.message : 'The test failed.',
+        kind: null,
       });
     } finally {
       setBusy(false);
     }
-  }, [api, draft?.model]);
+  }, [api, draft]);
 
   const stop = useCallback(async () => {
     if (!window.confirm('Stop the AI now? AI-changed timings return to controller defaults.')) {
@@ -249,11 +307,19 @@ export function AiControlView() {
       </section>
 
       <section className="aipane" hidden={tab !== 'model'}>
-        <ModelPane {...pane} keyHint={state.keyHint} onTest={() => void runTest()} test={test} />
+        <ModelPane
+          {...pane}
+          keyHint={state.keyHint}
+          onTest={() => void runTest()}
+          test={test}
+          catalogue={catalogue}
+          catalogueLoading={catalogueLoading}
+          onRefresh={() => setRefreshKey((key) => key + 1)}
+        />
       </section>
 
       <section className="aipane" hidden={tab !== 'budget'}>
-        <BudgetPane {...pane} spend={state.spend} />
+        <BudgetPane {...pane} spend={state.spend} catalogue={catalogue} />
       </section>
 
       <section className="aipane" hidden={tab !== 'safety'}>

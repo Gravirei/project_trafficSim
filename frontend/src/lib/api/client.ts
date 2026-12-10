@@ -25,6 +25,8 @@ import type {
   ApiAiDecision,
   ApiAiPerformance,
   ApiAiTestResult,
+  ApiAiTestDraft,
+  ApiAiCatalogue,
   ApiAiConversation,
   ApiAiMessage,
   ApiChatEvent,
@@ -115,7 +117,12 @@ export interface ApiClient {
   acknowledgeAlert(id: string, note: string | null): Promise<void>;
   getAiConfig(): Promise<ApiAiConfigResponse>;
   updateAiConfig(patch: ApiAiConfigPatch): Promise<ApiAiConfigResponse>;
-  testAiConnection(): Promise<ApiAiTestResult>;
+  testAiConnection(draft?: ApiAiTestDraft): Promise<ApiAiTestResult>;
+  getAiModels(opts?: {
+    provider?: string;
+    baseUrl?: string;
+    refresh?: boolean;
+  }): Promise<ApiAiCatalogue>;
   stopAi(): Promise<{ reverted: number; junctions: string[]; config: ApiAiConfigResponse }>;
   getAiPerformance(window?: AnalyticsWindow): Promise<ApiAiPerformance>;
   getAiConfigHistory(limit?: number): Promise<ApiAiConfigChange[]>;
@@ -363,8 +370,22 @@ export function createApi(opts: ApiClientOptions): ApiClient {
       const res = await call<{ data: ApiAiConfigResponse }>('PUT', '/api/ai/config', patch);
       return res.data;
     },
-    testAiConnection: async () => {
-      const res = await call<{ data: ApiAiTestResult }>('POST', '/api/ai/test');
+    getAiModels: async (opts = {}) => {
+      const query = new URLSearchParams();
+      if (opts.provider) query.set('provider', opts.provider);
+      if (opts.baseUrl) query.set('baseUrl', opts.baseUrl);
+      if (opts.refresh) query.set('refresh', '1');
+      const suffix = query.toString() ? `?${query.toString()}` : '';
+      const res = await call<{ data: ApiAiCatalogue }>('GET', `/api/ai/models${suffix}`);
+      return res.data;
+    },
+
+    testAiConnection: async (draft) => {
+      const res = await call<{ data: ApiAiTestResult }>(
+        'POST',
+        '/api/ai/test',
+        draft ? { ...draft, apiKey: draft.apiKey || undefined } : {}
+      );
       return res.data;
     },
     stopAi: async () => {
