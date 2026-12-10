@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Junction desk — GREENWAVE console (demo)</title>
+    <script>
+      (function () {
+        var r = document.documentElement,
+          mode = 'dark';
+        try {
+          var s = JSON.parse(localStorage.getItem('greenwave-appearance') || '{}');
+          if (s.mode === 'light' || s.mode === 'dark') mode = s.mode;
+        } catch (e) {}
+        var q = new URLSearchParams(location.search).get('theme');
+        if (q === 'light' || q === 'dark') mode = q;
+        r.dataset.theme = mode;
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;600;700&family=Pixelify+Sans:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link href="console.css" rel="stylesheet" />
+    <style>
+      .desk {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 340px;
+        gap: 16px;
+        align-items: start;
+      }
+      .viewwin .canvaswrap {
+        position: relative;
+        width: 100%;
+        height: max(420px, calc(100vh - 150px));
+        overflow: hidden;
+      } /* fills the window; any aspect ratio */
+      .viewwin canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        cursor: grab;
+        touch-action: none;
+      } /* vector, device resolution */
+      .viewwin canvas.dragging {
+        cursor: grabbing;
+      }
+      .zoomctl {
+        position: absolute;
+        right: 12px;
+        top: 12px;
+        display: grid;
+        gap: 0;
+        background: var(--surface);
+        border: 2px solid var(--rule);
+        box-shadow: 4px 4px 0 var(--shadow);
+      }
+      .zoomctl button {
+        width: 32px;
+        height: 30px;
+        border: 0;
+        border-bottom: 1.5px solid var(--rule-2);
+        background: transparent;
+        font: 700 15px var(--mono);
+      }
+      .zoomctl button:last-child {
+        border-bottom: 0;
+        font-size: 12px;
+      }
+      .zoomctl button:hover {
+        background: var(--surface-2);
+      }
+      .zoomlvl {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        background: var(--surface);
+        border: 2px solid var(--rule);
+        padding: 2px 7px;
+        font: 700 10.5px var(--mono);
+        color: var(--ink-2);
+      }
+      .zoomhint {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        background: color-mix(in srgb, var(--surface) 90%, transparent);
+        border: 1.5px solid var(--rule);
+        padding: 3px 8px;
+        font-size: 11px;
+        color: var(--ink-2);
+      }
+      .toolbar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        padding: 8px 10px;
+        border-top: 2px solid var(--rule-2);
+        background: var(--surface);
+      }
+      .toolbar .sp {
+        flex: 1;
+      }
+      .win-bar .toggle {
+        color: #fff;
+        border-color: rgba(255, 255, 255, 0.55);
+        height: 24px;
+      }
+      .win-bar .toggle[aria-pressed='true'] {
+        color: var(--navy-1);
+      }
+      .toggle {
+        height: 26px;
+        padding: 0 9px;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        border: 1.5px solid var(--rule);
+        background: transparent;
+      }
+      .toggle[aria-pressed='true'] {
+        background: var(--mint);
+        border-color: var(--mint-2);
+        color: var(--navy-1);
+      }
+      select.jsel {
+        height: 26px;
+        border: 2px solid rgba(255, 255, 255, 0.5);
+        background: transparent;
+        color: #fff;
+        font: 700 11px var(--mono);
+        padding: 0 6px;
+      }
+      select.jsel option {
+        color: #1c2462;
+      }
+      .hud {
+        display: grid;
+        gap: 12px;
+      }
+      .sigbig {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 12px;
+        align-items: center;
+      }
+      .lamps {
+        display: grid;
+        gap: 4px;
+        background: #0d1338;
+        padding: 5px;
+        border: 2px solid #3c4a96;
+      }
+      .lamps i {
+        width: 16px;
+        height: 16px;
+        display: block;
+        background: #232a5e;
+      }
+      .lamps i.R.on {
+        background: var(--jam);
+      }
+      .lamps i.Y.on {
+        background: var(--busy);
+      }
+      .lamps i.G.on {
+        background: var(--free);
+      }
+      .ph {
+        display: grid;
+        grid-template-columns: 22px 1fr auto;
+        gap: 8px;
+        align-items: center;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--rule-2);
+        font-size: 12px;
+      }
+      .ph .n {
+        font: 700 11px var(--mono);
+        text-align: center;
+        border: 1.5px solid var(--rule);
+        padding: 1px 0;
+      }
+      .ph.on .n {
+        background: var(--mint);
+        border-color: var(--mint-2);
+        color: var(--navy-1);
+      }
+      .ph .bar {
+        grid-column: 2 / 4;
+        height: 4px;
+        background: var(--surface-2);
+      }
+      .ph .bar i {
+        display: block;
+        height: 100%;
+        background: var(--free);
+      }
+      .appr {
+        display: grid;
+        grid-template-columns: 36px 1fr 28px;
+        gap: 8px;
+        align-items: center;
+        padding: 5px 0;
+        border-bottom: 1px solid var(--rule-2);
+      }
+      .fleet {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 6px;
+        text-align: center;
+      }
+      .fleet div {
+        border: 1.5px solid var(--rule-2);
+        padding: 5px 2px;
+      }
+      .fleet .v {
+        font-family: var(--pixel);
+        font-weight: 700;
+        font-size: 18px;
+      }
+      .log {
+        font: 11px/1.7 var(--mono);
+        color: var(--ink-2);
+        min-height: 100px;
+      }
+      .log b {
+        color: var(--good-ink);
+        font-weight: 600;
+      }
+      .note {
+        font-size: 11.5px;
+        color: var(--ink-2);
+        border-left: 3px solid var(--mint-2);
+        padding: 6px 10px;
+        background: var(--surface);
+      }
+      @media (max-width: 1180px) {
+        .desk {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="side" id="side"></aside>
+      <div class="main">
+        <header class="statusbar" id="statusbar"></header>
+        <main class="content">
+          <div class="desk">
+            <section class="win viewwin" aria-label="Junction view">
+              <div class="win-bar">
+                <select class="jsel" id="jsel" aria-label="Junction"></select>
+                <span id="jname"></span>
+                <span class="r" role="group" aria-label="Overlays">
+                  <button class="toggle" data-opt="labels" aria-pressed="true">Queues</button>
+                  <button class="toggle" data-opt="detectors" aria-pressed="true">Detectors</button>
+                  <button class="toggle" data-opt="paths" aria-pressed="false">Lane paths</button>
+                </span>
+              </div>
+              <div class="canvaswrap">
+                <canvas
+                  id="view"
+                  width="480"
+                  height="480"
+                  tabindex="0"
+                  role="img"
+                  aria-label="Top-down view of the junction with live vehicles. Scroll or pinch to zoom, drag to pan, + and − keys to zoom, 0 to reset."
+                ></canvas>
+                <div class="zoomctl" role="group" aria-label="Zoom">
+                  <button id="zin" aria-label="Zoom in">+</button
+                  ><button id="zout" aria-label="Zoom out">−</button
+                  ><button id="zfit" aria-label="Reset view" title="Reset view">⟲</button>
+                </div>
+                <div class="zoomlvl" id="zlvl">100%</div>
+                <div class="zoomhint">Scroll to zoom · drag to pan · double-click to zoom in</div>
+              </div>
+            </section>
+
+            <aside class="hud">
+              <section class="panel">
+                <div class="panel-h">
+                  <span class="t">Signal</span
+                  ><span class="r"><span class="chip adaptive">adaptive</span></span>
+                </div>
+                <div class="panel-b">
+                  <div class="sigbig">
+                    <div class="lamps"><i class="R"></i><i class="Y"></i><i class="G"></i></div>
+                    <div>
+                      <div class="lbl" id="phLbl"></div>
+                      <div class="px" style="font-size: 24px" id="phState"></div>
+                      <div class="faint" style="font-size: 11.5px">
+                        Green sized by queue share, 5–60 s
+                      </div>
+                    </div>
+                  </div>
+                  <div id="phases" style="margin-top: 8px"></div>
+                </div>
+              </section>
+              <section class="panel">
+                <div class="panel-h">
+                  <span class="t">Approaches</span><span class="r">queue · detector</span>
+                </div>
+                <div class="panel-b" id="apprs"></div>
+              </section>
+              <section class="panel">
+                <div class="panel-h">
+                  <span class="t">On the road</span><span class="r" id="served"></span>
+                </div>
+                <div class="panel-b"><div class="fleet" id="fleet"></div></div>
+              </section>
+              <section class="panel">
+                <div class="panel-h"><span class="t">Controller log</span></div>
+                <div class="panel-b log" id="log"></div>
+              </section>
+              <div class="note">
+                North is up, like the network map. Traffic keeps <b>left</b> (Bangladesh). Live
+                values are simulated for this demo.
+              </div>
+            </aside>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <script src="network-data.js"></script>
+    <script src="console.js"></script>
+    <script src="junction.js"></script>
+    <script>
+      GW.shell({ active: 'map', title: 'Junction desk', crumb: 'Operations · Rajshahi network' });
+      const $ = (id) => document.getElementById(id);
+      // Real Rajshahi junctions from junction_def (bearings are compass degrees; hw from the seed)
+      const DEFS = [
+        {
+          code: 'T14',
+          name: 'Jalaluddin Ahmad Road',
+          bearings: [19, 101, 198, 279],
+          hw: 34,
+          note: 'skewed cross',
+        },
+        {
+          code: 'T01',
+          name: 'Greater Road',
+          bearings: [99, 176, 277, 355],
+          hw: 68,
+          note: '4-lane cross',
+        },
+        {
+          code: 'T16',
+          name: 'Upashahar Road',
+          bearings: [93, 192, 280],
+          hw: 34,
+          note: 'T-junction',
+        },
+        {
+          code: 'T18',
+          name: 'Natore Road',
+          bearings: [63, 133, 275, 301],
+          hw: 34,
+          note: 'irregular, 26° legs',
+        },
+        { code: 'T07', name: 'New Market Rd', bearings: [20, 54, 211], hw: 34, note: 'acute Y' },
+        {
+          code: 'T12',
+          name: 'Dhaka - Rajshahi Highway',
+          bearings: [65, 253, 283, 359],
+          hw: 34,
+          note: 'highway fork',
+        },
+      ];
+      $('jsel').innerHTML = DEFS.map((d, i) => `<option value="${i}">${d.code}</option>`).join('');
+      const opts = { labels: true, detectors: true, paths: false, theme: GW.theme() };
+      let G, S;
+      const cvEl = () => $('view');
+      // ---- zoom / pan (scene units; the scene is 480×480 with the junction at the centre) ----
+      const ZMIN = 1,
+        ZMAX = 6,
+        view = { z: 1, cx: 240, cy: 240 };
+      opts.view = view;
+      const cssBase = () => Math.max(cvEl().clientWidth, cvEl().clientHeight) / 480; // CSS px per scene unit at 100%
+      const clampView = () => {
+        view.z = Math.max(ZMIN, Math.min(ZMAX, view.z));
+        const k = cssBase() * view.z,
+          hx = cvEl().clientWidth / 2 / k,
+          hy = cvEl().clientHeight / 2 / k; // visible half-extent in scene units
+        view.cx = Math.max(hx, Math.min(480 - hx, view.cx));
+        view.cy = Math.max(hy, Math.min(480 - hy, view.cy));
+        $('zlvl').textContent = Math.round(view.z * 100) + '%';
+      };
+      function resetView() {
+        view.z = 1;
+        view.cx = view.cy = 240;
+        clampView();
+      }
+      // zoom keeping the scene point under (px, py) (CSS px within the canvas) fixed
+      function zoomAt(f, px, py) {
+        const W = cvEl().clientWidth,
+          H = cvEl().clientHeight;
+        const sx = view.cx + (px - W / 2) / (cssBase() * view.z),
+          sy = view.cy + (py - H / 2) / (cssBase() * view.z);
+        view.z *= f;
+        clampView();
+        view.cx = sx - (px - W / 2) / (cssBase() * view.z);
+        view.cy = sy - (py - H / 2) / (cssBase() * view.z);
+        clampView();
+      }
+      function load(i) {
+        const d = DEFS[i];
+        G = JX.build(d);
+        S = JX.sim(G, 11 + i);
+        resetView();
+        fit();
+        $('jname').textContent = d.name;
+        document.title = `${d.code} ${d.name} — GREENWAVE (demo)`;
+      }
+      $('jsel').onchange = (e) => load(+e.target.value);
+      document.querySelectorAll('.toggle').forEach(
+        (b) =>
+          (b.onclick = () => {
+            opts[b.dataset.opt] = !opts[b.dataset.opt];
+            b.setAttribute('aria-pressed', opts[b.dataset.opt]);
+          })
+      );
+      // Size the backing store to the displayed size × devicePixelRatio (drawing is vector, so any zoom stays sharp).
+      function fit() {
+        const cv = $('view'),
+          dpr = window.devicePixelRatio || 1;
+        const w = Math.max(240, Math.round(cv.clientWidth * dpr)),
+          h = Math.max(240, Math.round(cv.clientHeight * dpr));
+        if (cv.width !== w || cv.height !== h) {
+          cv.width = w;
+          cv.height = h;
+          clampView();
+        }
+      }
+      new ResizeObserver(fit).observe($('view'));
+      GW.onTheme((m) => {
+        opts.theme = m;
+      });
+      // wheel / trackpad zoom around the pointer
+      cvEl().addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          const r = cvEl().getBoundingClientRect();
+          zoomAt(Math.exp(-e.deltaY * 0.0018), e.clientX - r.left, e.clientY - r.top);
+        },
+        { passive: false }
+      );
+      // drag to pan, two-finger pinch to zoom
+      const ptrs = new Map();
+      let pinch = 0;
+      cvEl().addEventListener('pointerdown', (e) => {
+        cvEl().setPointerCapture(e.pointerId);
+        ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+        cvEl().classList.add('dragging');
+      });
+      cvEl().addEventListener('pointermove', (e) => {
+        if (!ptrs.has(e.pointerId)) return;
+        const prev = ptrs.get(e.pointerId);
+        ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+        const k = 1 / (cssBase() * view.z); // scene units per CSS px
+        if (ptrs.size === 1) {
+          view.cx -= (e.clientX - prev[0]) * k;
+          view.cy -= (e.clientY - prev[1]) * k;
+          clampView();
+        } else if (ptrs.size === 2) {
+          const [a, b] = [...ptrs.values()],
+            d = Math.hypot(a[0] - b[0], a[1] - b[1]),
+            r = cvEl().getBoundingClientRect();
+          if (pinch) zoomAt(d / pinch, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+          pinch = d;
+        }
+      });
+      const up = (e) => {
+        ptrs.delete(e.pointerId);
+        pinch = 0;
+        if (!ptrs.size) cvEl().classList.remove('dragging');
+      };
+      cvEl().addEventListener('pointerup', up);
+      cvEl().addEventListener('pointercancel', up);
+      cvEl().addEventListener('dblclick', (e) => {
+        const r = cvEl().getBoundingClientRect();
+        zoomAt(2, e.clientX - r.left, e.clientY - r.top);
+      });
+      const centre = () => [cvEl().clientWidth / 2, cvEl().clientHeight / 2];
+      $('zin').onclick = () => zoomAt(1.5, ...centre());
+      $('zout').onclick = () => zoomAt(1 / 1.5, ...centre());
+      $('zfit').onclick = resetView;
+      cvEl().addEventListener('keydown', (e) => {
+        if (e.key === '+' || e.key === '=') zoomAt(1.5, ...centre());
+        else if (e.key === '-') zoomAt(1 / 1.5, ...centre());
+        else if (e.key === '0') resetView();
+        else if (e.key.startsWith('Arrow')) {
+          const step = 30 / view.z;
+          view.cx += e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0;
+          view.cy += e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0;
+          clampView();
+        } else return;
+        e.preventDefault();
+      });
+      load(0);
+
+      let last = performance.now(),
+        acc = 0;
+      function frame(now) {
+        const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
+        last = now;
+        for (let k = 0; k < 2; k++) S.step((dt / 2) * 1.5);
+        JX.draw($('view'), G, S, opts);
+        acc += dt;
+        if (acc > 0.25) {
+          acc = 0;
+          hud();
+        }
+        requestAnimationFrame(frame);
+      }
+      function hud() {
+        const ph = G.phases[S.phase],
+          lim = S.iv === 'G' ? S.greenFor(S.phase) : S.iv === 'Y' ? 3 : 2;
+        document
+          .querySelectorAll('.lamps i')
+          .forEach((i) => i.classList.toggle('on', i.classList.contains(S.iv)));
+        $('phLbl').textContent = `Phase ${S.phase + 1} of ${G.phases.length}`;
+        $('phState').innerHTML =
+          `${{ G: 'Green', Y: 'Yellow', R: 'All-red' }[S.iv]} <span class="mono" style="font-size:14px">${Math.min(S.it, lim).toFixed(0)}/${Math.round(lim)}s</span>`;
+        GW.html(
+          $('phases'),
+          G.phases
+            .map(
+              (p, k) =>
+                `<div class="ph${k === S.phase ? ' on' : ''}"><span class="n">${k + 1}</span><span>${p.name}</span><span class="mono faint">${Math.round(S.greenFor(k))}s</span>${k === S.phase ? `<span class="bar"><i style="width:${Math.min(100, (S.it / lim) * 100)}%;background:${S.iv === 'G' ? 'var(--free)' : S.iv === 'Y' ? 'var(--busy)' : 'var(--jam)'}"></i></span>` : ''}</div>`
+            )
+            .join('')
+        );
+        GW.html(
+          $('apprs'),
+          G.legs
+            .map((L) => {
+              const q = S.queueOf(L.i),
+                occ = S.vehs.some((v) => !v.passed && v.m.a === L.i && v.s > v.m.stopS - 40);
+              return `<div class="appr"><span class="mono">${L.name}</span>${GW.qbar(q, 14)}<span class="mono" style="text-align:right;color:${GW.color(q)}">${q}</span></div>`;
+            })
+            .join('') +
+            `<div class="faint" style="font-size:11px;margin-top:6px">Bearings ${G.legs.map((L) => L.name + ' ' + L.bearing + '°').join(' · ')}</div>`
+        );
+        const cnt = (t) => S.vehs.filter((v) => v.type === t).length;
+        GW.html(
+          $('fleet'),
+          [
+            ['car', 'Cars'],
+            ['cng', 'CNG'],
+            ['bus', 'Bus'],
+            ['truck', 'Truck'],
+            ['bike', 'Bike'],
+          ]
+            .map(
+              ([t, l]) =>
+                `<div><div class="v">${cnt(t)}</div><div class="lbl" style="font-size:8.5px">${l}</div></div>`
+            )
+            .join('')
+        );
+        $('served').textContent =
+          `${S.served} served · avg wait ${(S.waitSum / Math.max(1, S.served)).toFixed(1)}s`;
+        GW.html($('log'), S.log.map((l) => `<b>+${l.t.toFixed(0)}s</b> ${l.msg}`).join('<br>'));
+      }
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>

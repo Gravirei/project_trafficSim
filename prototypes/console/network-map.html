@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Network map — GREENWAVE console (demo)</title>
+    <script>
+      (function () {
+        var r = document.documentElement,
+          mode = 'dark';
+        try {
+          var s = JSON.parse(localStorage.getItem('greenwave-appearance') || '{}');
+          if (s.mode === 'light' || s.mode === 'dark') mode = s.mode;
+        } catch (e) {}
+        var q = new URLSearchParams(location.search).get('theme');
+        if (q === 'light' || q === 'dark') mode = q;
+        r.dataset.theme = mode;
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;600;700&family=Pixelify+Sans:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <link href="console.css" rel="stylesheet" />
+    <style>
+      .fullmap {
+        flex: 1;
+        position: relative;
+        min-height: 0;
+      }
+      .fullmap .map {
+        position: absolute;
+        inset: 0;
+      }
+      .float {
+        background: var(--surface);
+        border: 2px solid var(--rule);
+        box-shadow: 5px 5px 0 var(--shadow);
+      }
+      /* left: junction list */
+      .list {
+        top: 14px;
+        left: 14px;
+        bottom: 14px;
+        width: 300px;
+        display: flex;
+        flex-direction: column;
+      }
+      .list .panel-h {
+        flex: none;
+      }
+      .list .filters {
+        display: flex;
+        gap: 6px;
+        padding: 8px 10px;
+        border-bottom: 2px solid var(--rule-2);
+        flex-wrap: wrap;
+      }
+      .list .filters button {
+        height: 24px;
+        padding: 0 8px;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        border: 1.5px solid var(--rule);
+        background: transparent;
+      }
+      .list .filters button[aria-pressed='true'] {
+        background: var(--mint);
+        border-color: var(--mint-2);
+        color: var(--navy-1);
+      }
+      .list .q {
+        margin: 8px 10px;
+        height: 30px;
+        border: 2px solid var(--rule);
+        background: var(--surface-2);
+        padding: 0 8px;
+        font: 12px var(--sans);
+        color: var(--ink);
+      }
+      .list .items {
+        overflow: auto;
+        flex: 1;
+        padding: 0 10px;
+      }
+      .list .r-item {
+        grid-template-columns: 44px 1fr 34px;
+      }
+      .list .r-item.sel {
+        background: var(--surface-2);
+        box-shadow: inset 3px 0 0 var(--mint-2);
+      }
+      /* top-right kpis */
+      .kbar {
+        top: 14px;
+        right: 14px;
+        display: flex;
+        gap: 10px;
+      }
+      .kbar .float {
+        padding: 6px 12px;
+        min-width: 96px;
+      }
+      .kbar .v {
+        font-family: var(--pixel);
+        font-weight: 700;
+        font-size: 24px;
+        line-height: 1.05;
+      }
+      /* right: detail drawer */
+      .drawer {
+        top: 80px;
+        right: 14px;
+        bottom: 14px;
+        width: 330px;
+        display: none;
+        flex-direction: column;
+        border-color: var(--frame);
+      }
+      .drawer.on {
+        display: flex;
+      }
+      .drawer .head {
+        background: var(--frame);
+        color: #fff;
+        padding: 8px 12px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .drawer .head .px {
+        font-size: 20px;
+      }
+      .drawer .head button {
+        margin-left: auto;
+        background: none;
+        border: 0;
+        color: #fff;
+        font-size: 18px;
+        line-height: 1;
+      }
+      .drawer .body {
+        overflow: auto;
+        padding: 12px;
+        display: grid;
+        gap: 14px;
+        align-content: start;
+      }
+      .sigbox {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 12px;
+        align-items: center;
+        border: 2px solid var(--rule-2);
+        padding: 10px;
+      }
+      .lamps {
+        display: grid;
+        gap: 4px;
+        background: #0d1338;
+        padding: 5px;
+        border: 2px solid #3c4a96;
+      }
+      .lamps i {
+        width: 14px;
+        height: 14px;
+        display: block;
+        background: #232a5e;
+      }
+      .lamps i.R.on {
+        background: var(--jam);
+      }
+      .lamps i.Y.on {
+        background: var(--busy);
+      }
+      .lamps i.G.on {
+        background: var(--free);
+      }
+      .appr {
+        display: grid;
+        grid-template-columns: 52px 1fr 26px;
+        gap: 8px;
+        align-items: center;
+        padding: 5px 0;
+        border-bottom: 1px solid var(--rule-2);
+      }
+      .appr.serving .mono:first-child {
+        color: var(--good-ink);
+      }
+      .legend-pos {
+        left: 330px;
+        bottom: 14px;
+      }
+      .legend .grid {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 5px 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="side" id="side"></aside>
+      <div class="main">
+        <header class="statusbar" id="statusbar"></header>
+        <main class="fullmap">
+          <div class="map"><div class="ml" id="map"></div></div>
+
+          <section class="overlay list float" aria-label="Junctions">
+            <div class="panel-h">
+              <span class="t">Junctions</span><span class="r" id="listCount"></span>
+            </div>
+            <input
+              class="q"
+              id="q"
+              placeholder="Filter by code or road…"
+              aria-label="Filter junctions"
+            />
+            <div class="filters" role="group" aria-label="Show">
+              <button data-f="all" aria-pressed="true">All</button
+              ><button data-f="jam">Congested</button><button data-f="alert">Alerts</button
+              ><button data-f="ai">Adaptive AI</button><button data-f="off">Comms issue</button>
+            </div>
+            <div class="items rows" id="items"></div>
+          </section>
+
+          <div class="overlay kbar">
+            <div class="float">
+              <div class="lbl">Queued</div>
+              <div class="v" id="kQ">0</div>
+            </div>
+            <div class="float">
+              <div class="lbl">On green</div>
+              <div class="v good" id="kG">0</div>
+            </div>
+            <div class="float">
+              <div class="lbl">Congested</div>
+              <div class="v hot" id="kJ">0</div>
+            </div>
+            <div class="float">
+              <div class="lbl">Alerts</div>
+              <div class="v warn" id="kA">0</div>
+            </div>
+          </div>
+
+          <section class="overlay drawer float" id="drawer" aria-label="Junction detail"></section>
+
+          <div class="overlay legend-pos legend">
+            <div class="grid">
+              <div class="lbl">Approach queue</div>
+              <div class="lbl">Signal</div>
+              <div class="row"><i class="line" style="background: var(--free)"></i>Free · 0–6</div>
+              <div class="row"><i class="sq" style="background: var(--free)"></i>Green</div>
+              <div class="row"><i class="line" style="background: var(--busy)"></i>Busy · 7–12</div>
+              <div class="row"><i class="sq" style="background: var(--busy)"></i>Yellow</div>
+              <div class="row">
+                <i class="line" style="background: var(--jam)"></i>Congested · 13+
+              </div>
+              <div class="row"><i class="sq" style="background: var(--jam)"></i>All-red</div>
+              <div class="row"><i class="line" style="background: var(--off)"></i>No data</div>
+              <div class="row">
+                <i class="sq" style="border: 2px solid var(--jam)"></i>Critical alert
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script src="network-data.js"></script>
+    <script src="console.js"></script>
+    <script>
+      GW.shell({ active: 'map', title: 'Network map', crumb: 'Operations · Tokyo network' });
+      const $ = (id) => document.getElementById(id);
+      // leave room for the list panel on the left and the KPI bar on the right
+      const map = GW.networkMap($('map'), {
+        interactive: true,
+        padding: { top: 90, bottom: 40, left: 340, right: 60 },
+        onSelect: (c) => {
+          renderDrawer(c);
+          renderList();
+        },
+      });
+      let filter = 'all',
+        text = '';
+      const FILTERS = {
+        all: () => true,
+        jam: (j) => !GW.offline(j) && j.queue.some((q) => q > 12),
+        alert: (j) => j.alerts.length > 0,
+        ai: (j) => j.mode === 'adaptive' || j.mode === 'ai',
+        off: (j) => GW.offline(j) || (j.device && j.device.comms !== 'online'),
+      };
+      const match = (j) =>
+        FILTERS[filter](j) && (!text || (j.code + ' ' + j.name).toLowerCase().includes(text));
+      document.querySelectorAll('.filters button').forEach(
+        (b) =>
+          (b.onclick = () => {
+            filter = b.dataset.f;
+            document
+              .querySelectorAll('.filters button')
+              .forEach((x) => x.setAttribute('aria-pressed', x === b));
+            map.filter(match);
+            renderList();
+          })
+      );
+      $('q').oninput = (e) => {
+        text = e.target.value.trim().toLowerCase();
+        map.filter(match);
+        renderList();
+      };
+
+      function renderList() {
+        const rows = GW.junctions
+          .filter(match)
+          .sort((a, b) => (GW.offline(b) ? -1 : GW.total(b)) - (GW.offline(a) ? -1 : GW.total(a)));
+        $('listCount').textContent = `${rows.length} of ${GW.junctions.length}`;
+        GW.html(
+          $('items'),
+          rows
+            .map((j) => {
+              const o = GW.offline(j),
+                worst = o ? 0 : Math.max(...j.queue);
+              return `<div class="r-item clickable${map.selected === j.code ? ' sel' : ''}" data-code="${j.code}">
+        <span class="code">${j.code}</span>
+        <div style="min-width:0"><div style="display:flex;gap:6px;align-items:center"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${j.name}</span>${j.alerts.some((a) => a.sev === 'critical') ? '<span class="sev critical" title="critical alert"></span>' : ''}</div>
+          ${o ? '<span class="hot" style="font-size:11px">offline · no data</span>' : GW.qbar(worst, 12)}</div>
+        <span class="px" style="font-size:18px;text-align:right;color:${o ? 'var(--off)' : GW.color(worst)}">${o ? '—' : GW.total(j)}</span></div>`;
+            })
+            .join('')
+        );
+      }
+      $('items').addEventListener('click', (e) => {
+        const r = e.target.closest('[data-code]');
+        if (r) map.select(r.dataset.code, true);
+      });
+
+      function renderDrawer(code) {
+        const d = $('drawer');
+        if (!code) {
+          d.classList.remove('on');
+          return;
+        }
+        const j = GW.byCode[code],
+          o = GW.offline(j);
+        const serving = j.phases[j.phase];
+        const iv = { G: 'Green', Y: 'Yellow', R: 'All-red' }[j.interval];
+        const lim = j.interval === 'G' ? GW.greenFor(j) : j.interval === 'Y' ? 3 : 2;
+        d.innerHTML = `<div class="head"><span class="px">${j.code}</span><span style="font-weight:600">${j.name}</span><button aria-label="Close" onclick="map.select(null)">×</button></div>
+      <div class="body">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="chip ${j.mode}">${j.mode}</span><span class="faint">${j.shape} · ${j.legs} approaches · ${j.lat.toFixed(4)}, ${j.lng.toFixed(4)}</span></div>
+        ${
+          o
+            ? `<div class="sigbox"><div class="lamps"><i class="R"></i><i class="Y"></i><i class="G"></i></div><div><div class="hot" style="font-weight:700">Cabinet offline</div><div class="faint">No live phase or queue data. Last state unknown.</div></div></div>`
+            : `<div class="sigbox"><div class="lamps"><i class="R ${j.interval === 'R' ? 'on' : ''}"></i><i class="Y ${j.interval === 'Y' ? 'on' : ''}"></i><i class="G ${j.interval === 'G' ? 'on' : ''}"></i></div>
+          <div><div class="lbl">Phase ${j.phase + 1} of ${j.phases.length}</div><div class="px" style="font-size:22px">${iv} <span class="mono" style="font-size:14px">${Math.min(j.t, lim).toFixed(0)}/${Math.round(lim)}s</span></div>
+          <div class="faint" style="font-size:11.5px">${j.mode === 'manual' ? 'Held by operator' : j.mode === 'fixed' ? 'Fixed 20 s plan' : 'Green sized by queue share, 5–60 s'}</div></div></div>
+        <div><div class="lbl" style="margin-bottom:4px">Approaches</div>
+          ${j.angles.map((_, l) => `<div class="appr${serving.includes(l) && j.interval === 'G' ? ' serving' : ''}"><span class="mono">${j.legNames[l] || 'L' + (l + 1)}${serving.includes(l) && j.interval === 'G' ? ' ▶' : ''}</span>${GW.qbar(j.queue[l], 14)}<span class="mono" style="text-align:right;color:${GW.color(j.queue[l])}">${j.queue[l]}</span></div>`).join('')}</div>`
+        }
+        <div><div class="lbl" style="margin-bottom:4px">Alerts</div>${j.alerts.length ? j.alerts.map((a) => `<div style="display:flex;gap:8px;padding:4px 0"><span class="sev ${a.sev}" style="margin-top:4px"></span><div><div>${a.title}</div><div class="faint" style="font-size:11.5px">${a.detail || ''} · ${GW.ago(a.at)} ago</div></div></div>`).join('') : '<div class="faint">None open</div>'}</div>
+        <div><div class="lbl" style="margin-bottom:4px">Cabinet</div>${j.device ? `<div class="mono"><span class="dot ${j.device.comms}"></span>${j.device.cabinet} · ${j.device.comms} · ${j.device.power} · ${j.device.fw}</div>` : '<div class="faint">—</div>'}</div>
+        <div style="display:flex;gap:8px"><a class="btn solid" href="#" style="flex:1;justify-content:center">Open desk →</a><a class="btn" href="#">History</a></div>
+      </div>`;
+        d.classList.add('on');
+      }
+
+      function render() {
+        const live = GW.junctions.filter((j) => !GW.offline(j));
+        $('kQ').textContent = live.reduce((a, j) => a + GW.total(j), 0);
+        $('kG').textContent = live.filter((j) => j.interval === 'G').length;
+        $('kJ').textContent = live.reduce((a, j) => a + j.queue.filter((q) => q > 12).length, 0);
+        $('kA').textContent = window.GW_NETWORK.alerts.length;
+        renderList();
+        if (map.selected) renderDrawer(map.selected);
+      }
+      render();
+      GW.onTick(render);
+      document.addEventListener('keydown', (e) => {
+        if (e.key === '/' && document.activeElement !== $('q')) {
+          e.preventDefault();
+          $('q').focus();
+        }
+        if (e.key === 'Escape') map.select(null);
+      });
+    </script>
+  </body>
+</html>
