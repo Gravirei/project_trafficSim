@@ -228,6 +228,8 @@ jest.mock('../src/models/user.model', () => ({
           role: 'ADMIN',
           must_change_password: false,
           created_at: new Date(0),
+          status: 'active',
+          token_version: 0,
         };
       }
       if (id === 2) {
@@ -239,11 +241,16 @@ jest.mock('../src/models/user.model', () => ({
           role: 'MAINTAINER',
           must_change_password: false,
           created_at: new Date(0),
+          status: 'active',
+          token_version: 0,
         };
       }
       return null;
     }),
     subsystemIds: jest.fn().mockResolvedValue([]),
+    // Every permission, so this suite is about junction scope rather than
+    // about what the maintainer is allowed to do.
+    permissions: jest.fn().mockResolvedValue(['control', 'mode', 'manual', 'preempt']),
   },
 }));
 

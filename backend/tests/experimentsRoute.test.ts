@@ -18,6 +18,8 @@ jest.mock('../src/models/user.model', () => ({
       role: 'ADMIN',
       must_change_password: false,
       password_changed_at: new Date(0),
+      status: 'active',
+      token_version: 0,
     }),
   },
 }));

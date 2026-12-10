@@ -27,8 +27,8 @@ const changePasswordSchema = z
 
 export { loginSchema, changePasswordSchema };
 
-function issueToken(id: number, username: string, role: string): string {
-  return jwt.sign({ id, username, role }, env.JWT_SECRET, {
+function issueToken(id: number, username: string, role: string, tokenVersion: number): string {
+  return jwt.sign({ id, username, role, tv: tokenVersion }, env.JWT_SECRET, {
     expiresIn: env.JWT_EXPIRES_IN as unknown as number,
   } as jwt.SignOptions);
 }
@@ -52,6 +52,14 @@ router.post(
       return;
     }
 
+    // A suspended account cannot sign in at all; its tokens are already dead.
+    if (user.status === 'suspended') {
+      res.status(403).json({ error: 'This account is suspended' });
+      return;
+    }
+
+    await UserModel.touchLogin(user.id);
+
     await AuditModel.append({
       actorId: user.id,
       actorRole: user.role,
@@ -67,7 +75,7 @@ router.post(
     ]);
 
     res.json({
-      token: issueToken(user.id, user.username, user.role),
+      token: issueToken(user.id, user.username, user.role, user.token_version),
       user: {
         id: user.id,
         username: user.username,

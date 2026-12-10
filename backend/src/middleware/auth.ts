@@ -33,10 +33,17 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
 
   let userId: number;
   let issuedAt: number;
+  let tokenVersion: number;
   try {
-    const decoded = jwt.verify(authHeader.slice(7), env.JWT_SECRET) as { id: number; iat: number };
+    const decoded = jwt.verify(authHeader.slice(7), env.JWT_SECRET) as {
+      id: number;
+      iat: number;
+      tv?: number;
+    };
     userId = decoded.id;
     issuedAt = decoded.iat;
+    // A token minted before token versions existed counts as version zero.
+    tokenVersion = typeof decoded.tv === 'number' ? decoded.tv : 0;
   } catch {
     res.status(401).json({ error: 'Invalid or expired token' });
     return;
@@ -51,6 +58,19 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
   // A token minted before the last password change is no longer trustworthy.
   if (issuedAt < passwordChangedSecond(user.password_changed_at)) {
     res.status(401).json({ error: 'Invalid or expired token' });
+    return;
+  }
+
+  // Suspending an account or signing it out everywhere bumps the version, so
+  // every token it already has stops working on the next request.
+  if (tokenVersion !== user.token_version) {
+    res.status(401).json({ error: 'Invalid or expired token' });
+    return;
+  }
+
+  // And a suspended account is refused outright, whatever the token says.
+  if (user.status === 'suspended') {
+    res.status(401).json({ error: 'This account is suspended' });
     return;
   }
 

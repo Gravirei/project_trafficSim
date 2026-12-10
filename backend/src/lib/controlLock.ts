@@ -37,6 +37,15 @@ export function clearLock(junctionId: string): void {
   locks.delete(junctionId);
 }
 
+/** Every junction this account currently holds, expired locks included. */
+export function locksHeldBy(userId: number): string[] {
+  const held: string[] = [];
+  for (const [junctionId, lock] of locks) {
+    if (lock.userId === userId && lock.expiresAt > Date.now()) held.push(junctionId);
+  }
+  return held;
+}
+
 /** Extends the idle window when the holder issues a command. */
 export function touchLock(junctionId: string, userId: number): void {
   const lock = currentLock(junctionId);

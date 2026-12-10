@@ -17,6 +17,12 @@ export async function controllableJunctionIds(
 ): Promise<string[] | null> {
   if (role === 'ADMIN') return null;
 
+  // A suspended account controls nothing, whatever it was assigned.
+  const account = await pool.query<{ status: string }>('SELECT status FROM users WHERE id = $1', [
+    userId,
+  ]);
+  if (account.rows[0]?.status === 'suspended') return [];
+
   const result = await pool.query(
     `SELECT js.junction_id
        FROM maintainer_subsystem ms

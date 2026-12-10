@@ -4,7 +4,15 @@ import jwt from 'jsonwebtoken';
 import { UserModel } from '../models/user.model';
 import { AuditModel } from '../models/audit.model';
 import { canControlJunction, passwordChangedSecond } from '../lib/access';
-import { clearLock, currentLock, lockRefusal, setLock, touchLock } from '../lib/controlLock';
+import {
+  clearLock,
+  currentLock,
+  lockRefusal,
+  locksHeldBy,
+  setLock,
+  touchLock,
+} from '../lib/controlLock';
+import { permissionRefusal, refusalFor } from '../lib/maintainers/permissions';
 import { commandSchema } from '../lib/simCommand';
 import { simServer } from '../engine/simServer';
 import { aiModeRefusal } from '../lib/ai/guard';
@@ -23,6 +31,8 @@ interface SocketUser {
   id: number;
   username: string;
   role: 'ADMIN' | 'MAINTAINER';
+  /** What this account may do; an administrator passes every check. */
+  permissions: string[];
 }
 
 const presence = new Map<string, Map<string, Presence>>();
@@ -72,19 +82,28 @@ export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string):
 
     let userId: number;
     let issuedAt: number;
+    let tokenVersion: number;
     try {
-      const decoded = jwt.verify(token, env.JWT_SECRET) as { id: number; iat: number };
+      const decoded = jwt.verify(token, env.JWT_SECRET) as {
+        id: number;
+        iat: number;
+        tv?: number;
+      };
       userId = decoded.id;
       issuedAt = decoded.iat;
+      tokenVersion = typeof decoded.tv === 'number' ? decoded.tv : 0;
     } catch {
       return next(new Error('Authentication error: Invalid or expired token'));
     }
 
     const user = await UserModel.findById(userId);
-    if (!user || user.must_change_password) {
+    if (!user || user.must_change_password || user.status === 'suspended') {
       return next(new Error('Authentication error: Invalid or expired token'));
     }
     if (issuedAt < passwordChangedSecond(user.password_changed_at)) {
+      return next(new Error('Authentication error: Invalid or expired token'));
+    }
+    if (tokenVersion !== user.token_version) {
       return next(new Error('Authentication error: Invalid or expired token'));
     }
 
@@ -92,6 +111,7 @@ export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string):
       id: user.id,
       username: user.username,
       role: user.role,
+      permissions: await UserModel.permissions(user.id),
     } satisfies SocketUser;
     next();
   });
@@ -171,6 +191,19 @@ export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string):
         return;
       }
 
+      const denied = refusalFor(user.role, user.permissions, 'control');
+      if (denied) {
+        socket.emit('junction:error', { id, error: denied });
+        await AuditModel.append({
+          actorId: user.id,
+          actorRole: user.role,
+          junctionId: id,
+          action: 'command.refused',
+          after: { reason: denied, wanted: 'control' },
+        });
+        return;
+      }
+
       const refusal = lockRefusal(id, user.id, user.role);
       if (refusal) {
         socket.emit('junction:error', { id, error: refusal });
@@ -238,6 +271,12 @@ export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string):
         return;
       }
 
+      const denied = permissionRefusal(user.role, user.permissions, command);
+      if (denied) {
+        await refuse(denied);
+        return;
+      }
+
       const refusal = lockRefusal(id, user.id, user.role);
       if (refusal) {
         await refuse(refusal);
@@ -272,6 +311,37 @@ export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string):
 
   logger.info('WebSocket server initialized');
   return io;
+}
+
+/**
+ * Drops every socket this account has and releases the junctions it holds.
+ *
+ * Suspending an account calls this, so a suspended maintainer cannot keep
+ * watching or holding a lock on the strength of a connection that was opened
+ * before the suspension.
+ */
+export async function disconnectUser(userId: number, reason: string): Promise<number> {
+  let dropped = 0;
+  for (const socket of io.sockets.sockets.values()) {
+    const user = socket.data.user as SocketUser | undefined;
+    if (user?.id !== userId) continue;
+    socket.disconnect(true);
+    dropped++;
+  }
+
+  for (const junctionId of locksHeldBy(userId)) {
+    clearLock(junctionId);
+    await AuditModel.append({
+      actorId: userId,
+      actorRole: 'MAINTAINER',
+      junctionId,
+      action: 'control.released',
+      after: { reason },
+    });
+    broadcastPresence(junctionId);
+  }
+
+  return dropped;
 }
 
 function leave(socket: Socket, junctionId: string, user: SocketUser): void {

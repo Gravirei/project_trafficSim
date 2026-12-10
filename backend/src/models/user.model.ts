@@ -11,11 +11,21 @@ export interface User {
   must_change_password: boolean;
   password_changed_at: Date;
   created_at: Date;
+  full_name: string | null;
+  phone: string | null;
+  title: string | null;
+  status: 'active' | 'suspended';
+  suspended_at: Date | null;
+  suspended_by: number | null;
+  /** Bumped to invalidate every token this account has. */
+  token_version: number;
+  last_login_at: Date | null;
 }
 
 export type PublicUser = Omit<User, 'password_hash'>;
 
-const PUBLIC_COLUMNS = 'id, username, email, role, must_change_password, created_at';
+const PUBLIC_COLUMNS =
+  'id, username, email, role, must_change_password, created_at, full_name, phone, title, status, last_login_at';
 
 export const UserModel = {
   async findByUsername(username: string): Promise<User | null> {
@@ -120,6 +130,63 @@ export const UserModel = {
   async remove(id: number): Promise<boolean> {
     const result = await pool.query('DELETE FROM users WHERE id = $1', [id]);
     return (result.rowCount ?? 0) > 0;
+  },
+
+  /** What this maintainer is allowed to do; an administrator has every permission. */
+  async permissions(userId: number): Promise<string[]> {
+    const result = await pool.query<{ perm: string }>(
+      'SELECT perm FROM maintainer_permission WHERE user_id = $1 ORDER BY perm',
+      [userId]
+    );
+    return result.rows.map((row) => row.perm);
+  },
+
+  /** Replaces a maintainer's permissions wholesale. */
+  async setPermissions(userId: number, perms: string[]): Promise<void> {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('DELETE FROM maintainer_permission WHERE user_id = $1', [userId]);
+      for (const perm of perms) {
+        await client.query(
+          'INSERT INTO maintainer_permission (user_id, perm) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+          [userId, perm]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  },
+
+  /**
+   * Invalidates every token this account holds, which is what suspending and
+   * "sign out everywhere" both do.
+   */
+  async bumpTokenVersion(id: number): Promise<number> {
+    const result = await pool.query<{ token_version: number }>(
+      'UPDATE users SET token_version = token_version + 1 WHERE id = $1 RETURNING token_version',
+      [id]
+    );
+    return result.rows[0]?.token_version ?? 0;
+  },
+
+  async setStatus(id: number, status: 'active' | 'suspended', by: number | null): Promise<void> {
+    await pool.query(
+      `UPDATE users
+          SET status = $2,
+              suspended_at = CASE WHEN $2 = 'suspended' THEN NOW() ELSE NULL END,
+              suspended_by = CASE WHEN $2 = 'suspended' THEN $3 ELSE NULL END
+        WHERE id = $1`,
+      [id, status, by]
+    );
+  },
+
+  async touchLogin(id: number): Promise<void> {
+    await pool.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [id]);
   },
 
   async subsystemIds(userId: number): Promise<number[]> {

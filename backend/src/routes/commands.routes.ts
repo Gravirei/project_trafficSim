@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { simServer } from '../engine/simServer';
 import { AuditModel } from '../models/audit.model';
 import { lockRefusal, touchLock } from '../lib/controlLock';
+import { permissionRefusal } from '../lib/maintainers/permissions';
+import { UserModel } from '../models/user.model';
 import type { ValidatedCommand } from '../lib/simCommand';
 import { aiModeRefusal } from '../lib/ai/guard';
 import { requireJunctionControl } from '../middleware/auth';
@@ -37,6 +39,24 @@ export async function executeCommand(entry: {
 }): Promise<{ ok: true; status: unknown } | { ok: false; reason: string; status: number }> {
   const id = entry.junctionId;
   if (!simServer.has(id)) return { ok: false, reason: 'junction not found', status: 404 };
+
+  // What the command needs, and whether this account has it. An administrator
+  // passes; a maintainer is checked against the permissions they hold, which
+  // is the same check the socket path makes.
+  if (entry.actorId !== null && entry.actorRole !== 'ADMIN') {
+    const held = await UserModel.permissions(entry.actorId);
+    const denied = permissionRefusal(entry.actorRole ?? '', held, entry.command);
+    if (denied) {
+      await AuditModel.append({
+        actorId: entry.actorId,
+        actorRole: entry.actorRole,
+        junctionId: id,
+        action: 'command.refused',
+        after: { reason: denied, wanted: entry.command.kind, via: entry.via },
+      });
+      return { ok: false, reason: denied, status: 403 };
+    }
+  }
 
   // The lock is shared with the socket layer, so this cannot sidestep a
   // control lock held by someone watching the desk.
