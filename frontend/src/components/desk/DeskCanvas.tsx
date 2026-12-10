@@ -27,6 +27,7 @@ interface DeskCanvasProps {
 function toSceneVehicles(rows: (number | string)[][]): SceneVehicle[] {
   return rows.map((r) => ({
     x: r[1] as number,
+    v: r[4] as number,
     y: r[2] as number,
     ang: r[3] as number,
     len: r[6] as number,

@@ -60,6 +60,8 @@ export interface SceneVehicle {
   x: number;
   y: number;
   ang: number;
+  /** Speed in world units per second, as broadcast by the server. */
+  v: number;
   len: number;
   w: number;
   type: VehicleType;
@@ -379,11 +381,109 @@ export function drawStaticScene(
   });
 }
 
+/** The carriageway as a clip path: leg strips plus the junction box. Built once per geometry. */
+const roadClips = new WeakMap<JunctionGeometry, Path2D>();
+
+function roadClip(G: JunctionGeometry): Path2D {
+  const cached = roadClips.get(G);
+  if (cached) return cached;
+  const path = new Path2D();
+  for (const L of G.legs) {
+    const n = cw(L.u);
+    const a = G.cen;
+    const b = add(G.cen, mul(L.u, EDGE + 40 * K));
+    path.moveTo(a[0] + n[0] * G.w, a[1] + n[1] * G.w);
+    path.lineTo(b[0] + n[0] * G.w, b[1] + n[1] * G.w);
+    path.lineTo(b[0] - n[0] * G.w, b[1] - n[1] * G.w);
+    path.lineTo(a[0] - n[0] * G.w, a[1] - n[1] * G.w);
+    path.closePath();
+  }
+  const box = G.box.map((c) => c.p);
+  if (box.length > 2) {
+    path.moveTo(box[0][0], box[0][1]);
+    for (let i = 1; i < box.length; i++) path.lineTo(box[i][0], box[i][1]);
+    path.closePath();
+  }
+  roadClips.set(G, path);
+  return path;
+}
+
+/**
+ * One pre-rendered beam cone set per vehicle class and zoom level. Drawing a
+ * sprite instead of building a gradient per vehicle per frame is what keeps a
+ * hundred-plus vehicles inside the frame budget.
+ */
+const beamSprites = new Map<string, HTMLCanvasElement>();
+
+function beamSprite(
+  type: VehicleType,
+  len: number,
+  w: number,
+  pxPerUnit: number
+): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const key = `${type}:${len}:${w}:${Math.round(pxPerUnit * 2)}`;
+  const cached = beamSprites.get(key);
+  if (cached) return cached;
+
+  const spec = headlightSpec(type, len, w, SPEED_HIGH);
+  const spanX = BEAM_HIGH * len;
+  const halfY = spec.beamTip + 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(2, Math.ceil(spanX * pxPerUnit));
+  canvas.height = Math.max(2, Math.ceil(halfY * 2 * pxPerUnit));
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  g.scale(pxPerUnit, pxPerUnit);
+  g.translate(0, halfY);
+  const grad = g.createLinearGradient(0, 0, spanX, 0);
+  grad.addColorStop(0, 'rgba(255,242,204,0.28)');
+  grad.addColorStop(1, 'rgba(255,242,204,0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.moveTo(0, -spec.beamStart);
+  g.lineTo(spanX, -spec.beamTip);
+  g.lineTo(spanX, spec.beamTip);
+  g.lineTo(0, spec.beamStart);
+  g.closePath();
+  g.fill();
+  beamSprites.set(key, canvas);
+  return canvas;
+}
+
+/** Draws every vehicle's beams, clipped to the carriageway and additive. */
+function drawBeams(
+  g: CanvasRenderingContext2D,
+  vehicles: SceneVehicle[],
+  G: JunctionGeometry,
+  pxPerUnit: number
+): void {
+  g.save();
+  g.clip(roadClip(G));
+  g.globalCompositeOperation = 'lighter';
+  for (const v of vehicles) {
+    const sprite = beamSprite(v.type, v.len, v.w, pxPerUnit);
+    if (!sprite) continue;
+    const spec = headlightSpec(v.type, v.len, v.w, v.v);
+    const spanX = BEAM_HIGH * v.len;
+    const halfY = headlightSpec(v.type, v.len, v.w, SPEED_HIGH).beamTip + 2;
+    g.save();
+    g.translate(v.x, v.y);
+    g.rotate(v.ang);
+    for (const off of spec.lamps) {
+      g.drawImage(sprite, v.len / 2, off - halfY, spanX * (spec.beamLength / spanX), halfY * 2);
+    }
+    g.restore();
+  }
+  g.restore();
+}
+
 function drawVehicle(
   g: CanvasRenderingContext2D,
   v: SceneVehicle,
   P: Record<string, string | string[]>,
-  t: number
+  t: number,
+  dark: boolean
 ): void {
   g.save();
   g.translate(v.x, v.y);
@@ -404,6 +504,16 @@ function drawVehicle(
     g.beginPath();
     g.arc(-0.5 * K, 0, 1.6 * K, 0, 7);
     g.fill();
+    if (dark) {
+      g.fillStyle = '#ff3b5c';
+      g.globalAlpha = v.brk ? 1 : 0.35;
+      g.beginPath();
+      g.arc(-L / 2, 0, 1.2 * K, 0, 7);
+      g.fill();
+      g.globalAlpha = 1;
+      g.fillStyle = '#fff8e0';
+      g.fillRect(L / 2 - 0.8 * K, -0.6 * K, 0.8 * K, 1.2 * K);
+    }
     g.restore();
     return;
   }
@@ -465,12 +575,40 @@ function drawVehicle(
     g.fill();
   }
 
-  g.fillStyle = '#fff6d6';
-  g.fillRect(L / 2 - 0.6 * K, -W / 2 + 0.6 * K, 0.6 * K, 1.2 * K);
-  g.fillRect(L / 2 - 0.6 * K, W / 2 - 1.8 * K, 0.6 * K, 1.2 * K);
-  g.fillStyle = v.brk ? '#ff3b5c' : 'rgba(180,40,60,.55)';
-  g.fillRect(-L / 2, -W / 2 + 0.6 * K, 0.8 * K, 1.3 * K);
-  g.fillRect(-L / 2, W / 2 - 1.9 * K, 0.8 * K, 1.3 * K);
+  if (!dark) {
+    g.fillStyle = '#fff6d6';
+    g.fillRect(L / 2 - 0.6 * K, -W / 2 + 0.6 * K, 0.6 * K, 1.2 * K);
+    g.fillRect(L / 2 - 0.6 * K, W / 2 - 1.8 * K, 0.6 * K, 1.2 * K);
+    g.fillStyle = v.brk ? '#ff3b5c' : 'rgba(180,40,60,.55)';
+    g.fillRect(-L / 2, -W / 2 + 0.6 * K, 0.8 * K, 1.3 * K);
+    g.fillRect(-L / 2, W / 2 - 1.9 * K, 0.8 * K, 1.3 * K);
+    g.restore();
+    return;
+  }
+
+  // Night: brighter lamps with a glow, and tail lights that read in a queue.
+  const spec = headlightSpec(v.type, L, W, v.v);
+  for (const off of spec.lamps) {
+    g.fillStyle = '#fff8e0';
+    g.globalAlpha = 0.5;
+    g.beginPath();
+    g.arc(L / 2 - 0.3 * K, off, 3 * K, 0, 7);
+    g.fill();
+    g.globalAlpha = 1;
+    g.fillStyle = '#fff8e0';
+    g.fillRect(L / 2 - 0.6 * K, off - 0.6 * K, 0.6 * K, 1.2 * K);
+  }
+  for (const side of [-1, 1]) {
+    const ty = side * (W / 2 - 1.2 * K);
+    g.fillStyle = '#ff3b5c';
+    g.globalAlpha = v.brk ? 0.75 : 0.35;
+    g.beginPath();
+    g.arc(-L / 2, ty, (v.brk ? 3.2 : 2) * K, 0, 7);
+    g.fill();
+    g.globalAlpha = 1;
+    g.fillStyle = v.brk ? '#ff3b5c' : 'rgba(255,59,92,.7)';
+    g.fillRect(-L / 2, ty - 0.65 * K, 0.8 * K, 1.3 * K);
+  }
   g.restore();
 }
 
@@ -479,6 +617,54 @@ const HEAD_H = 32;
 const LAMP = 8;
 const ARROW_W = 10;
 const ARROW_H = 12;
+
+export interface HeadlightSpec {
+  /** Lateral lamp offsets from the vehicle's centre line, in world units. */
+  lamps: number[];
+  /** Beam length in world units for the current speed. */
+  beamLength: number;
+  /** Beam half-width at the lamp and at the tip, in world units. */
+  beamStart: number;
+  beamTip: number;
+}
+
+/** Beam length in vehicle lengths when stopped and when moving. */
+const BEAM_DIPPED = 1.2;
+const BEAM_HIGH = 2.5;
+/** Speeds over which the beam lengthens; between them it blends smoothly. */
+const SPEED_LOW = 1;
+const SPEED_HIGH = 5;
+/** The cone widens by this factor over its length. */
+const BEAM_SPREAD = 2.5;
+
+const smooth = (t: number): number => t * t * (3 - 2 * t);
+
+/**
+ * Where a vehicle's lamps are and how long and wide its beams reach.
+ *
+ * The beam length follows speed continuously — a queue creeping forward must
+ * not flicker between dipped and high — so it blends between the dipped and
+ * high lengths rather than switching at a threshold.
+ */
+export function headlightSpec(
+  type: VehicleType,
+  len: number,
+  w: number,
+  speed: number
+): HeadlightSpec {
+  const twoLamps = type === 'car' || type === 'bus' || type === 'truck' || type === 'EV';
+  const wide = type === 'bus' || type === 'truck' ? 1.15 : 1;
+  const narrow = type === 'cng' || type === 'bike' ? 0.8 : 1;
+  const t = Math.max(0, Math.min(1, (speed - SPEED_LOW) / (SPEED_HIGH - SPEED_LOW)));
+  const beamStart = w * 0.16 * wide * narrow;
+  return {
+    lamps: twoLamps ? [-w * 0.34, w * 0.34] : [0],
+    beamLength: len * (BEAM_DIPPED + (BEAM_HIGH - BEAM_DIPPED) * smooth(t)),
+    beamStart,
+    beamTip: beamStart * BEAM_SPREAD,
+  };
+}
+
 const UNLIT: Record<SceneTheme, string> = { dark: '#232a5e', light: '#3a4278' };
 
 function lamp(
@@ -679,6 +865,10 @@ export function drawScene(
   g.setTransform(sc, 0, 0, sc, tx, ty);
   drawStaticScene(g, G, opts.theme, def.code);
 
+  // Beams go under the stop bars and the vehicle bodies, so signal colours
+  // stay pure and light never covers another car's body.
+  if (opts.theme === 'dark') drawBeams(g, S.vehicles, G, sc);
+
   // One source for the stop bar, the heads and the panel, so they cannot disagree.
   const heads = headSignals(def, G, S.phase, S.interval);
 
@@ -760,7 +950,7 @@ export function drawScene(
     }
   }
 
-  for (const veh of S.vehicles) drawVehicle(g, veh, P, S.simT);
+  for (const veh of S.vehicles) drawVehicle(g, veh, P, S.simT, opts.theme === 'dark');
 
   // screen-space overlays keep a fixed size while the scene zooms
   g.setTransform(base, 0, 0, base, 0, 0);
