@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Analytics — GREENWAVE console (demo)</title>
+    <script>
+      (function () {
+        var r = document.documentElement,
+          mode = 'dark';
+        try {
+          var s = JSON.parse(localStorage.getItem('greenwave-appearance') || '{}');
+          if (s.mode === 'light' || s.mode === 'dark') mode = s.mode;
+        } catch (e) {}
+        var q = new URLSearchParams(location.search).get('theme');
+        if (q === 'light' || q === 'dark') mode = q;
+        r.dataset.theme = mode;
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;600;700&family=Pixelify+Sans:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link href="console.css" rel="stylesheet" />
+    <link href="analytics.css" rel="stylesheet" />
+    <style>
+      .kpi .v {
+        font-family: var(--mono);
+        font-size: 26px;
+        letter-spacing: -0.02em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="side" id="side"></aside>
+      <div class="main">
+        <header class="statusbar" id="statusbar"></header>
+        <main class="content">
+          <!-- Filter bar -->
+          <section class="filterbar" aria-label="Filters">
+            <div class="seg" role="group" aria-label="Time range" id="range">
+              <button data-r="1">1 h</button><button data-r="6">6 h</button
+              ><button data-r="24" aria-pressed="true">24 h</button
+              ><button data-r="168">7 d</button>
+            </div>
+            <label class="fld"
+              ><span class="lbl">Junction</span
+              ><select id="jsel">
+                <option value="">All 28 junctions</option>
+              </select></label
+            >
+            <div class="chips" role="group" aria-label="Control mode" id="modes"></div>
+            <label class="tog"><input type="checkbox" id="annot" checked /> Events on charts</label>
+            <span class="sp"></span>
+            <button class="btn ghost" id="share">Copy link</button>
+            <button class="btn">Export CSV</button>
+          </section>
+
+          <!-- KPIs -->
+          <section class="kpis" id="kpis" aria-label="Key figures"></section>
+
+          <!-- Trend + insights -->
+          <div class="row r-2-1">
+            <section class="panel" aria-label="Trend">
+              <div class="panel-h">
+                <span class="t">Trend</span>
+                <div class="seg sm" role="group" aria-label="Metric" id="metric">
+                  <button data-m="wait" aria-pressed="true">Avg wait</button
+                  ><button data-m="queue">Avg queue</button
+                  ><button data-m="served">Throughput</button
+                  ><button data-m="peak">Peak queue</button>
+                </div>
+                <span class="r"
+                  ><div class="seg sm" role="group" aria-label="Chart type" id="ctype">
+                    <button data-c="line" aria-pressed="true">Line</button
+                    ><button data-c="area">Area</button><button data-c="bar">Bars</button>
+                  </div></span
+                >
+              </div>
+              <div class="panel-b">
+                <div class="chartbox h300"><canvas id="trend"></canvas></div>
+                <div class="note-line" id="trendNote"></div>
+              </div>
+            </section>
+            <section class="panel" aria-label="Insights">
+              <div class="panel-h">
+                <span class="t">Insights</span><span class="r">auto-generated</span>
+              </div>
+              <div class="panel-b insights" id="insights"></div>
+            </section>
+          </div>
+
+          <!-- Heatmap -->
+          <section class="panel" aria-label="Congestion heatmap">
+            <div class="panel-h">
+              <span class="t">Where &amp; when congestion happens</span
+              ><span class="r">avg queue per junction per hour · click a row to focus</span>
+            </div>
+            <div class="panel-b">
+              <div class="heat" id="heat"></div>
+              <div class="heat-legend">
+                <span class="lbl">Avg queue</span><span>0</span><i class="grad"></i
+                ><span id="heatMax"></span><span class="sp"></span
+                ><span class="faint">Grey = no data (backend restart)</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Three small charts -->
+          <div class="row r-3">
+            <section class="panel" aria-label="Wait by control mode">
+              <div class="panel-h">
+                <span class="t">Wait by control mode</span
+                ><span class="r">p10 · p25 · median · p75 · p90</span>
+              </div>
+              <div class="panel-b">
+                <div class="chartbox h240"><canvas id="modesBox"></canvas></div>
+              </div>
+            </section>
+            <section class="panel" aria-label="Queue distribution">
+              <div class="panel-h">
+                <span class="t">Queue distribution</span
+                ><span class="r">peak queue per sample</span>
+              </div>
+              <div class="panel-b">
+                <div class="chartbox h240"><canvas id="hist"></canvas></div>
+              </div>
+            </section>
+            <section class="panel" aria-label="Queue versus wait">
+              <div class="panel-h">
+                <span class="t">Queue vs wait</span><span class="r">one bubble per junction</span>
+              </div>
+              <div class="panel-b">
+                <div class="chartbox h240"><canvas id="scatter"></canvas></div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Ranking + alerts -->
+          <div class="row r-1-1">
+            <section class="panel" aria-label="Junction ranking">
+              <div class="panel-h">
+                <span class="t">Junction ranking</span>
+                <span class="r"
+                  ><div class="seg sm" role="group" aria-label="Rank by" id="rankBy">
+                    <button data-k="wait" aria-pressed="true">Wait</button
+                    ><button data-k="p95q">P95 queue</button><button data-k="q">Avg queue</button>
+                  </div></span
+                >
+              </div>
+              <div class="panel-b">
+                <div class="chartbox h360"><canvas id="rank"></canvas></div>
+              </div>
+            </section>
+            <section class="panel" aria-label="Alerts over time">
+              <div class="panel-h">
+                <span class="t">Alerts opened</span><span class="r">by rule, per hour</span>
+              </div>
+              <div class="panel-b">
+                <div class="chartbox h360"><canvas id="alerts"></canvas></div>
+              </div>
+            </section>
+          </div>
+
+          <p class="datanote">
+            Demo built from real aggregates of the local database (28 Rajshahi junctions, 9–10 Dec).
+            “Avg wait” is the stored <code>wait_avg</code>, a running average since the simulator
+            started, so it climbs during the gridlock period and resets on restart — see the notes
+            for the build.
+          </p>
+        </main>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="network-data.js"></script>
+    <script src="console.js"></script>
+    <script src="charts.js"></script>
+    <script src="analytics-data.js"></script>
+    <script>
+      GW.shell({ active: 'analytics', title: 'Analytics', crumb: 'Operations · Rajshahi network' });
+      const D = window.GW_ANALYTICS,
+        $ = (id) => document.getElementById(id);
+      const state = {
+        range: 24,
+        junction: '',
+        modes: new Set(['actuated', 'ai', 'fixed', 'manual']),
+        metric: 'wait',
+        ctype: 'line',
+        rankBy: 'wait',
+        annot: true,
+      };
+      const META = {
+        wait: { label: 'Avg wait', unit: 's', color: '#f2c14b' },
+        queue: { label: 'Avg queue', unit: 'veh', color: '#3fcfb6' },
+        served: { label: 'Throughput', unit: 'veh/h', color: '#8fa2ff' },
+        peak: { label: 'Peak queue', unit: 'veh', color: '#e2588f' },
+      };
+
+      // ---------- filters ----------
+      $('jsel').innerHTML += D.junctions
+        .map((j) => `<option value="${j.code}">${j.code} · ${j.name}</option>`)
+        .join('');
+      $('modes').innerHTML = Object.keys(CH.mode)
+        .map(
+          (m) =>
+            `<button class="chip-tog" data-mode="${m}" aria-pressed="true"><i style="background:${CH.mode[m]}"></i>${m}</button>`
+        )
+        .join('');
+      const seg = (id, key, attr, after) =>
+        $(id)
+          .querySelectorAll('button')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                $(id)
+                  .querySelectorAll('button')
+                  .forEach((x) => x.setAttribute('aria-pressed', x === b));
+                state[key] = isNaN(+b.dataset[attr]) ? b.dataset[attr] : +b.dataset[attr];
+                after();
+              })
+          );
+      seg('range', 'range', 'r', renderAll);
+      seg('metric', 'metric', 'm', renderTrend);
+      seg('ctype', 'ctype', 'c', renderTrend);
+      seg('rankBy', 'rankBy', 'k', renderRank);
+      $('jsel').onchange = (e) => {
+        state.junction = e.target.value;
+        renderAll();
+      };
+      $('annot').onchange = (e) => {
+        state.annot = e.target.checked;
+        renderTrend();
+      };
+      $('modes')
+        .querySelectorAll('button')
+        .forEach(
+          (b) =>
+            (b.onclick = () => {
+              const on = b.getAttribute('aria-pressed') !== 'true';
+              b.setAttribute('aria-pressed', on);
+              on ? state.modes.add(b.dataset.mode) : state.modes.delete(b.dataset.mode);
+              renderModes();
+            })
+        );
+      $('share').onclick = () => {
+        $('share').textContent = 'Link copied';
+        setTimeout(() => ($('share').textContent = 'Copy link'), 1200);
+      };
+
+      // ---------- data selection ----------
+      const hours = () => D.hourly.slice(-Math.min(state.range, D.hourly.length));
+      const junctionHours = (code) => {
+        const byT = Object.fromEntries(
+          D.heat.filter((h) => h.c === code).map((h) => [h.t.slice(0, 13), h.q])
+        );
+        return hours().map((h) => ({ ...h, queue: byT[h.t.slice(0, 13)] ?? null }));
+      };
+      const series = () => (state.junction ? junctionHours(state.junction) : hours());
+
+      // ---------- KPIs ----------
+      function renderKpis() {
+        const H = hours(),
+          half = Math.floor(H.length / 2),
+          first = H.slice(0, half),
+          last = H.slice(half);
+        const avg = (a, k) => a.reduce((s, x) => s + (x[k] ?? 0), 0) / Math.max(1, a.length);
+        const J = state.junction ? D.byJunction.find((b) => b.code === state.junction) : null;
+        const alertsN = D.alertsHourly
+          .filter((a) => H.some((h) => h.t.slice(0, 13) === a.t.slice(0, 13)))
+          .reduce((s, a) => s + a.n, 0);
+        const k = [
+          {
+            key: 'wait',
+            label: 'Avg wait',
+            v: J ? J.wait : avg(H, 'wait'),
+            unit: 's',
+            d: CH.pct(avg(last, 'wait'), avg(first, 'wait')),
+            good: 'down',
+            spark: H.map((h) => h.wait),
+          },
+          {
+            key: 'queue',
+            label: 'Avg queue',
+            v: J ? J.q : avg(H, 'queue'),
+            unit: 'veh',
+            d: CH.pct(avg(last, 'queue'), avg(first, 'queue')),
+            good: 'down',
+            spark: H.map((h) => h.queue),
+          },
+          {
+            key: 'p95',
+            label: 'P95 queue',
+            v: J
+              ? J.p95q
+              : Math.round(D.byJunction.reduce((s, b) => s + +b.p95q, 0) / D.byJunction.length),
+            unit: 'veh',
+            spark: H.map((h) => h.peak),
+          },
+          {
+            key: 'served',
+            label: 'Throughput',
+            v: avg(H, 'served'),
+            unit: 'veh/h',
+            d: CH.pct(avg(last, 'served'), avg(first, 'served')),
+            good: 'up',
+            spark: H.map((h) => h.served),
+          },
+          {
+            key: 'alerts',
+            label: 'Alerts opened',
+            v: alertsN,
+            unit: '',
+            spark: H.map((h) =>
+              D.alertsHourly
+                .filter((a) => a.t.slice(0, 13) === h.t.slice(0, 13))
+                .reduce((s, a) => s + a.n, 0)
+            ),
+          },
+        ];
+        const share = D.modes.map((m) => [m.mode, m.n]),
+          total = share.reduce((s, [, n]) => s + n, 0);
+        GW.html(
+          $('kpis'),
+          k
+            .map((x) => {
+              const dTxt =
+                x.d === undefined
+                  ? ''
+                  : `<span class="delta ${x.d < 0 === (x.good === 'down') ? 'good' : 'bad'}">${x.d < 0 ? '▼' : '▲'} ${Math.abs(x.d).toFixed(0)}%</span>`;
+              return `<div class="kpi"><div class="lbl">${x.label}</div><div class="v">${x.v >= 1000 ? CH.num(Math.round(x.v)) : (+x.v).toFixed(x.v < 100 ? 1 : 0)}<small> ${x.unit}</small></div>
+        <div class="s">${dTxt}<span class="faint">${x.d === undefined ? (state.junction ? state.junction : 'network') : '2nd half vs 1st half'}</span></div><canvas class="spark" data-k="${x.key}"></canvas></div>`;
+            })
+            .join('') +
+            `<div class="kpi"><div class="lbl">Control modes</div><div class="v">${D.modes.length}<small> in use</small></div>
+      <div class="stack">${share.map(([m, n]) => `<i title="${m} ${((n / total) * 100).toFixed(1)}%" style="width:${Math.max(1.5, (n / total) * 100)}%;background:${CH.mode[m]}"></i>`).join('')}</div>
+      <div class="s faint">${share.map(([m, n]) => `${m} ${((n / total) * 100).toFixed(n / total < 0.01 ? 2 : 0)}%`).join(' · ')}</div></div>`
+        );
+        document.querySelectorAll('canvas.spark').forEach((c) =>
+          GW.spark(
+            c,
+            k.find((x) => x.key === c.dataset.k).spark.map((v) => v ?? 0),
+            META[c.dataset.k]?.color || '#8fa2ff'
+          )
+        );
+      }
+
+      // ---------- trend ----------
+      let trend;
+      function renderTrend() {
+        const S = series(),
+          m = META[state.metric];
+        const labels = S.map((h) => CH.fmtHour(h.t));
+        const lines = state.annot
+          ? D.events
+              .map((e, i) => {
+                const t = new Date(e.t).getTime(),
+                  idx = S.findIndex(
+                    (h, k) => k === S.length - 1 || new Date(S[k + 1].t).getTime() > t
+                  );
+                if (idx < 0 || t < new Date(S[0].t).getTime()) return null;
+                const frac = (t - new Date(S[idx].t).getTime()) / 3600000;
+                return e.kind === 'deploy'
+                  ? { index: idx, frac, label: e.label, color: '#3fcfb6' }
+                  : { index: idx, frac, tick: true, color: '#8a93c9' };
+              })
+              .filter(Boolean)
+          : [];
+        const data = S.map((h) => h[state.metric] ?? null);
+        const cfg = (c) => ({
+          type: state.ctype === 'bar' ? 'bar' : 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: `${m.label} (${m.unit})`,
+                data,
+                borderColor: m.color,
+                backgroundColor:
+                  state.ctype === 'bar' ? CH.alpha(m.color, 0.75) : CH.alpha(m.color, 0.16),
+                fill: state.ctype === 'area',
+                tension: 0.25,
+                borderWidth: 2,
+                pointRadius: 2.5,
+                pointHoverRadius: 5,
+                spanGaps: false,
+              },
+            ],
+          },
+          options: {
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { display: false },
+              gwAnnotations: { lines },
+              tooltip: {
+                callbacks: {
+                  title: (it) => CH.fmtDay(S[it[0].dataIndex].t) + ' ' + it[0].label,
+                  label: (it) => ` ${m.label}: ${it.formattedValue} ${m.unit}`,
+                },
+              },
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 },
+              },
+              y: {
+                beginAtZero: true,
+                grid: { color: c.rule2 },
+                title: { display: true, text: m.unit },
+              },
+            },
+          },
+          plugins: [CH.annotations],
+        });
+        if (trend) {
+          trend.build = cfg;
+          CH.rebuild(trend);
+        } else trend = CH.make($('trend'), cfg);
+        const sel = state.junction
+          ? `${state.junction} — queue is per junction; other metrics are network-wide in this demo`
+          : 'Network-wide, hourly';
+        $('trendNote').innerHTML =
+          `${sel} · ${S.length} h shown${S.length < state.range ? ` (only ${S.length} h of data exist)` : ''}${state.annot ? ' · <span style="color:#8a93c9">▮</span> backend restart · <span style="color:#3fcfb6">▮</span> controller change' : ''}`;
+      }
+
+      // ---------- insights ----------
+      function renderInsights() {
+        const H = D.hourly,
+          dep = new Date(D.events.find((e) => e.kind === 'deploy').t).getTime();
+        // Compare only hours with no restart inside them: wait_avg is a running average that resets on restart.
+        const restarts = D.events
+          .filter((e) => e.kind === 'restart')
+          .map((e) => new Date(e.t).getTime());
+        const clean = (h) => {
+          const t0 = new Date(h.t).getTime();
+          return !restarts.some((r) => r >= t0 && r < t0 + 3600e3);
+        };
+        const before = H.filter((h) => new Date(h.t).getTime() + 3600e3 <= dep && clean(h)).slice(
+            -3
+          ),
+          after = H.filter((h) => new Date(h.t).getTime() >= dep && clean(h));
+        const avg = (a, k) => a.reduce((s, x) => s + x[k], 0) / a.length;
+        const worst = [...D.byJunction].sort((a, b) => b.p95q - a.p95q)[0],
+          slow = [...D.byJunction].sort((a, b) => b.wait - a.wait)[0];
+        const alertTot = D.alertsHourly.reduce((s, a) => s + a.n, 0),
+          byRule = {};
+        D.alertsHourly.forEach((a) => (byRule[a.rule] = (byRule[a.rule] || 0) + a.n));
+        const topRule = Object.entries(byRule).sort((a, b) => b[1] - a[1])[0];
+        const fx = D.modes.find((m) => m.mode === 'fixed'),
+          ac = D.modes.find((m) => m.mode === 'actuated');
+        const items = [
+          {
+            tone: 'good',
+            head: `Wait fell ${Math.round((1 - avg(after, 'wait') / avg(before, 'wait')) * 100)}% after the controller change`,
+            body: `${avg(before, 'wait').toFixed(1)} s → ${avg(after, 'wait').toFixed(1)} s average wait, comparing the last ${before.length} restart-free hours before ${CH.fmtHour(D.events.find((e) => e.kind === 'deploy').t)} with the ${after.length} after.`,
+            code: null,
+          },
+          {
+            tone: 'bad',
+            head: `${worst.code} has the longest queues`,
+            body: `P95 queue ${worst.p95q} vehicles, peak ${worst.peak}. ${slow.code === worst.code ? 'It also has the highest wait.' : `Highest wait is at ${slow.code} (${slow.wait} s).`}`,
+            code: worst.code,
+          },
+          {
+            tone: 'warn',
+            head: `${topRule[0].replace('_', ' ')} is ${Math.round((topRule[1] / alertTot) * 100)}% of alerts`,
+            body: `${CH.num(topRule[1])} of ${CH.num(alertTot)} alerts since the Rajshahi move. A recurring hardware fault, not traffic.`,
+            code: null,
+          },
+          {
+            tone: 'info',
+            head: `Adaptive beats fixed timing on median wait`,
+            body: `Median ${ac.p50} s adaptive vs ${fx.p50} s fixed. Adaptive's long tail (p90 ${ac.p90} s) is the gridlock period before the fix.`,
+            code: null,
+          },
+        ];
+        GW.html(
+          $('insights'),
+          items
+            .map(
+              (x) =>
+                `<button class="ins ${x.tone}" ${x.code ? `data-code="${x.code}"` : ''}><b>${x.head}</b><span>${x.body}</span>${x.code ? '<em>Focus junction →</em>' : ''}</button>`
+            )
+            .join('')
+        );
+        $('insights')
+          .querySelectorAll('[data-code]')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                $('jsel').value = b.dataset.code;
+                state.junction = b.dataset.code;
+                renderAll();
+              })
+          );
+      }
+
+      // ---------- heatmap ----------
+      function renderHeat() {
+        const H = hours(),
+          keys = H.map((h) => h.t.slice(0, 13)),
+          max = Math.max(...D.heat.map((h) => +h.q));
+        const val = {};
+        D.heat.forEach((h) => (val[h.c + h.t.slice(0, 13)] = +h.q));
+        const color = (q) => {
+          const t = Math.min(1, q / max);
+          return t < 0.5
+            ? `color-mix(in srgb, #3fcfb6 ${100 - t * 200}%, #f2c14b)`
+            : `color-mix(in srgb, #f2c14b ${200 - t * 200}%, #e2588f)`;
+        };
+        $('heatMax').textContent = max.toFixed(0) + '+';
+        $('heat').style.setProperty('--cols', H.length);
+        const head = `<div class="hrow head"><span class="hl"></span>${H.map((h, i) => `<span class="hc">${i % 3 === 0 ? CH.fmtHour(h.t).slice(0, 2) : ''}</span>`).join('')}</div>`;
+        GW.html(
+          $('heat'),
+          head +
+            D.junctions
+              .map(
+                (j) =>
+                  `<div class="hrow${state.junction === j.code ? ' focus' : ''}" data-code="${j.code}"><span class="hl"><b>${j.code}</b> ${j.name}</span>${keys
+                    .map((k, i) => {
+                      const q = val[j.code + k];
+                      return `<span class="hc" title="${j.code} · ${CH.fmtDay(H[i].t)} ${CH.fmtHour(H[i].t)} · ${q === undefined ? 'no data' : q + ' veh'}" style="background:${q === undefined ? 'var(--surface-2)' : color(q)}"></span>`;
+                    })
+                    .join('')}</div>`
+              )
+              .join('')
+        );
+        $('heat')
+          .querySelectorAll('.hrow[data-code]')
+          .forEach(
+            (r) =>
+              (r.onclick = () => {
+                const c = state.junction === r.dataset.code ? '' : r.dataset.code;
+                $('jsel').value = c;
+                state.junction = c;
+                renderAll();
+              })
+          );
+      }
+
+      // ---------- modes box plot ----------
+      let boxes;
+      function renderModes() {
+        const M = D.modes.filter((m) => state.modes.has(m.mode));
+        const cfg = (c) => ({
+          type: 'bar',
+          data: {
+            labels: M.map((m) => m.mode),
+            datasets: [
+              {
+                label: 'p10–p90',
+                data: M.map((m) => [+m.p10, +m.p90]),
+                backgroundColor: M.map((m) => CH.alpha(CH.mode[m.mode], 0.22)),
+                barPercentage: 0.18,
+                grouped: false,
+              },
+              {
+                label: 'p25–p75',
+                data: M.map((m) => [+m.p25, +m.p75]),
+                backgroundColor: M.map((m) => CH.alpha(CH.mode[m.mode], 0.85)),
+                barPercentage: 0.6,
+                grouped: false,
+              },
+              {
+                label: 'median',
+                type: 'scatter',
+                data: M.map((m, i) => ({ x: m.mode, y: +m.p50 })),
+                pointStyle: 'line',
+                pointRadius: 18,
+                borderWidth: 3,
+                borderColor: c.ink,
+                backgroundColor: c.ink,
+              },
+            ],
+          },
+          options: {
+            indexAxis: 'x',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (it) =>
+                    it.dataset.label === 'median'
+                      ? ` median ${it.parsed.y} s`
+                      : ` ${it.dataset.label}: ${it.raw[0]}–${it.raw[1]} s`,
+                },
+                filter: () => true,
+              },
+            },
+            scales: {
+              x: { grid: { display: false } },
+              y: {
+                type: 'logarithmic',
+                min: 0.1,
+                grid: { color: c.rule2 },
+                title: { display: true, text: 'wait, s (log)' },
+              },
+            },
+          },
+        });
+        if (boxes) {
+          boxes.build = cfg;
+          CH.rebuild(boxes);
+        } else boxes = CH.make($('modesBox'), cfg);
+      }
+
+      // ---------- histogram, scatter, ranking, alerts ----------
+      function renderStatic() {
+        CH.make($('hist'), (c) => ({
+          type: 'bar',
+          data: {
+            labels: D.queueHist.map((b) => (b.b >= 60 ? '60+' : `${b.b}–${b.b + 4}`)),
+            datasets: [
+              {
+                label: 'samples',
+                data: D.queueHist.map((b) => b.n),
+                backgroundColor: D.queueHist.map((b) =>
+                  b.b >= 15
+                    ? CH.alpha(c.pink, 0.85)
+                    : b.b >= 10
+                      ? CH.alpha(c.amber, 0.85)
+                      : CH.alpha(c.mint, 0.85)
+                ),
+                categoryPercentage: 1,
+                barPercentage: 0.94,
+              },
+            ],
+          },
+          options: {
+            plugins: { legend: { display: false } },
+            scales: {
+              x: {
+                grid: { display: false },
+                title: { display: true, text: 'peak queue (vehicles)' },
+              },
+              y: {
+                grid: { color: c.rule2 },
+                ticks: { callback: (v) => (v >= 1000 ? v / 1000 + 'k' : v) },
+              },
+            },
+          },
+        }));
+        CH.make($('scatter'), (c) => ({
+          type: 'bubble',
+          data: {
+            datasets: [
+              {
+                label: 'junctions',
+                data: D.byJunction.map((b) => ({
+                  x: +b.q,
+                  y: +b.wait,
+                  r: 4 + Math.sqrt(b.n) / 12,
+                  code: b.code,
+                })),
+                backgroundColor: D.byJunction.map((b) =>
+                  CH.alpha(b.code === state.junction ? c.pink : c.blue, 0.55)
+                ),
+                borderColor: D.byJunction.map((b) => (b.code === state.junction ? c.pink : c.blue)),
+                borderWidth: 1.5,
+              },
+            ],
+          },
+          options: {
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (it) => ` ${it.raw.code}: queue ${it.raw.x}, wait ${it.raw.y} s`,
+                },
+              },
+            },
+            scales: {
+              x: { grid: { color: c.rule2 }, title: { display: true, text: 'avg queue (veh)' } },
+              y: { grid: { color: c.rule2 }, title: { display: true, text: 'avg wait (s)' } },
+            },
+          },
+        }));
+        const rules = Object.keys(CH.rule),
+          hoursAll = [...new Set(D.alertsHourly.map((a) => a.t.slice(0, 13)))].sort();
+        CH.make($('alerts'), (c) => ({
+          type: 'bar',
+          data: {
+            labels: hoursAll.map((h) => CH.fmtHour(h + ':00:00Z')),
+            datasets: rules.map((r) => ({
+              label: r.replace('_', ' '),
+              data: hoursAll.map((h) =>
+                D.alertsHourly
+                  .filter((a) => a.rule === r && a.t.slice(0, 13) === h)
+                  .reduce((s, a) => s + a.n, 0)
+              ),
+              backgroundColor: CH.rule[r],
+              stack: 's',
+            })),
+          },
+          options: {
+            plugins: { legend: { position: 'bottom' } },
+            scales: {
+              x: {
+                stacked: true,
+                grid: { display: false },
+                ticks: { maxTicksLimit: 10, maxRotation: 0 },
+              },
+              y: { stacked: true, grid: { color: c.rule2 } },
+            },
+          },
+        }));
+      }
+      let rank;
+      function renderRank() {
+        const key = state.rankBy,
+          label = { wait: 'avg wait (s)', p95q: 'P95 queue (veh)', q: 'avg queue (veh)' }[key];
+        const rows = [...D.byJunction].sort((a, b) => b[key] - a[key]);
+        const cfg = (c) => ({
+          type: 'bar',
+          data: {
+            labels: rows.map((r) => r.code),
+            datasets: [
+              {
+                label,
+                data: rows.map((r) => +r[key]),
+                backgroundColor: rows.map((r, i) =>
+                  r.code === state.junction
+                    ? c.pink
+                    : i < 3
+                      ? CH.alpha(c.amber, 0.9)
+                      : CH.alpha(c.blue, 0.75)
+                ),
+              },
+            ],
+          },
+          options: {
+            indexAxis: 'y',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  title: (it) => {
+                    const j = D.junctions.find((x) => x.code === it[0].label);
+                    return `${j.code} · ${j.name}`;
+                  },
+                },
+              },
+            },
+            onClick: (_e, els) => {
+              if (els[0]) {
+                const code = rows[els[0].index].code;
+                $('jsel').value = code;
+                state.junction = code;
+                renderAll();
+              }
+            },
+            scales: {
+              y: {
+                grid: { display: false },
+                ticks: {
+                  font: { family: "'JetBrains Mono', monospace", size: 10 },
+                  autoSkip: false,
+                },
+              },
+              x: { grid: { color: c.rule2 }, title: { display: true, text: label } },
+            },
+          },
+        });
+        if (rank) {
+          rank.build = cfg;
+          CH.rebuild(rank);
+        } else rank = CH.make($('rank'), cfg);
+      }
+
+      function renderAll() {
+        renderKpis();
+        renderTrend();
+        renderHeat();
+        renderRank();
+      }
+      renderInsights();
+      renderAll();
+      renderModes();
+      renderStatic();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>History — GREENWAVE console (demo)</title>
+    <script>
+      (function () {
+        var r = document.documentElement,
+          mode = 'dark';
+        try {
+          var s = JSON.parse(localStorage.getItem('greenwave-appearance') || '{}');
+          if (s.mode === 'light' || s.mode === 'dark') mode = s.mode;
+        } catch (e) {}
+        var q = new URLSearchParams(location.search).get('theme');
+        if (q === 'light' || q === 'dark') mode = q;
+        r.dataset.theme = mode;
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;600;700&family=Pixelify+Sans:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link href="console.css" rel="stylesheet" />
+    <link href="analytics.css" rel="stylesheet" />
+    <style>
+      .ribbon {
+        position: relative;
+        height: 54px;
+        border: 2px solid var(--rule-2);
+        background: var(--surface-2);
+        overflow: hidden;
+        cursor: crosshair;
+      }
+      .ribbon .lane {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 22px;
+      }
+      .ribbon .rs {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-right: 1px solid rgba(10, 14, 44, 0.35);
+        font: 700 9.5px var(--mono);
+        color: #0b1030;
+        display: flex;
+        align-items: center;
+        padding-left: 4px;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .ribbon .lab {
+        position: absolute;
+        left: 6px;
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+      }
+      .playhead {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: var(--ink);
+        pointer-events: none;
+        z-index: 3;
+      }
+      .playhead::after {
+        content: attr(data-t);
+        position: absolute;
+        top: -1px;
+        left: 4px;
+        background: var(--ink);
+        color: var(--surface);
+        font: 700 10px var(--mono);
+        padding: 1px 4px;
+        white-space: nowrap;
+      }
+      .replay {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 12px;
+        align-items: center;
+        margin-top: 10px;
+      }
+      .replay input[type='range'] {
+        width: 100%;
+        accent-color: var(--mint-2);
+      }
+      .snapshot {
+        display: grid;
+        grid-template-columns: 150px 1fr;
+        gap: 16px;
+        align-items: center;
+      }
+      .mini-j {
+        position: relative;
+        width: 150px;
+        height: 150px;
+        background: var(--surface-2);
+        border: 2px solid var(--rule-2);
+      }
+      .mini-j canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .snap-facts {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+      .snap-facts > div {
+        border: 2px solid var(--rule-2);
+        padding: 6px 8px;
+      }
+      .snap-facts .v {
+        font: 700 18px var(--mono);
+        margin-top: 2px;
+      }
+      .events {
+        max-height: 640px;
+        overflow: auto;
+        display: grid;
+        gap: 0;
+      }
+      .ev {
+        display: grid;
+        grid-template-columns: 54px 1fr;
+        gap: 10px;
+        padding: 8px 4px;
+        border-bottom: 1px solid var(--rule-2);
+        cursor: pointer;
+        text-align: left;
+        background: none;
+        border-left: 0;
+        border-right: 0;
+        border-top: 0;
+      }
+      .ev:hover {
+        background: var(--surface-2);
+      }
+      .ev .tm {
+        font: 11px var(--mono);
+        color: var(--ink-3);
+      }
+      .ev b {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12.5px;
+      }
+      .ev span.d {
+        display: block;
+        font-size: 11.5px;
+        color: var(--ink-2);
+        margin-top: 2px;
+      }
+      .ev .day {
+        grid-column: 1 / -1;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+        padding-top: 6px;
+      }
+      .colpick {
+        position: relative;
+      }
+      .colpick .menu {
+        position: absolute;
+        right: 0;
+        top: 34px;
+        z-index: 6;
+        background: var(--surface);
+        border: 2px solid var(--rule);
+        box-shadow: 4px 4px 0 var(--shadow);
+        padding: 8px 10px;
+        display: none;
+        gap: 6px;
+        min-width: 170px;
+      }
+      .colpick.open .menu {
+        display: grid;
+      }
+      .colpick label {
+        font-size: 12px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .qcells {
+        display: inline-flex;
+        gap: 3px;
+      }
+      .qcells span {
+        display: inline-block;
+        min-width: 22px;
+        text-align: right;
+        font-family: var(--mono);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="side" id="side"></aside>
+      <div class="main">
+        <header class="statusbar" id="statusbar"></header>
+        <main class="content">
+          <section class="filterbar" aria-label="Filters">
+            <label class="fld"
+              ><span class="lbl">Junction</span
+              ><select id="jsel"></select
+            ></label>
+            <div class="seg" role="group" aria-label="Window" id="win">
+              <button data-w="5">5 min</button
+              ><button data-w="15" aria-pressed="true">15 min</button
+              ><button data-w="30">30 min</button>
+            </div>
+            <label class="fld"
+              ><span class="lbl">From</span><input type="datetime-local" id="from"
+            /></label>
+            <div class="chips" role="group" aria-label="Show" id="kinds">
+              <button class="chip-tog" data-k="critical" aria-pressed="true">
+                <i style="background: var(--jam)"></i>Critical
+              </button>
+              <button class="chip-tog" data-k="warning" aria-pressed="true">
+                <i style="background: var(--busy)"></i>Warnings
+              </button>
+            </div>
+            <span class="sp"></span>
+            <label class="fld"
+              ><input type="search" id="q" placeholder="Search events…" aria-label="Search events"
+            /></label>
+          </section>
+
+          <!-- Overview with selected window -->
+          <section class="panel" aria-label="Overview">
+            <div class="panel-h">
+              <span class="t">Overview</span><span class="r" id="ovNote"></span>
+            </div>
+            <div class="panel-b">
+              <div class="chartbox h200"><canvas id="overview"></canvas></div>
+            </div>
+          </section>
+
+          <div class="row r-2-1">
+            <div style="display: grid; gap: 14px; align-content: start">
+              <!-- Signal timeline + queues -->
+              <section class="panel" aria-label="Signal timeline">
+                <div class="panel-h">
+                  <span class="t">Signal timeline</span><span class="r" id="tlNote"></span>
+                </div>
+                <div class="panel-b">
+                  <div class="ribbon" id="ribbon">
+                    <span class="lab" style="top: 3px">Phase</span>
+                  </div>
+                  <div class="chartbox h240" style="margin-top: 8px">
+                    <canvas id="queues"></canvas>
+                  </div>
+                  <div class="replay">
+                    <button class="btn" id="play" aria-label="Play replay">▶ Play</button>
+                    <input
+                      type="range"
+                      id="scrub"
+                      min="0"
+                      max="100"
+                      value="100"
+                      aria-label="Replay position"
+                    />
+                    <div class="seg sm" role="group" aria-label="Replay speed" id="speed">
+                      <button data-s="1">1×</button
+                      ><button data-s="4" aria-pressed="true">4×</button
+                      ><button data-s="16">16×</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Snapshot at playhead -->
+              <section class="panel" aria-label="State at the playhead">
+                <div class="panel-h">
+                  <span class="t">At <span id="atT"></span></span
+                  ><span class="r" id="atMode"></span>
+                </div>
+                <div class="panel-b snapshot">
+                  <div class="mini-j"><canvas id="mini" width="300" height="300"></canvas></div>
+                  <div class="snap-facts" id="facts"></div>
+                </div>
+              </section>
+            </div>
+
+            <!-- Event stream -->
+            <section class="panel" aria-label="Events">
+              <div class="panel-h">
+                <span class="t">Events</span><span class="r" id="evCount"></span>
+              </div>
+              <div class="panel-b events" id="events"></div>
+            </section>
+          </div>
+
+          <!-- Raw snapshots -->
+          <section class="panel" aria-label="Snapshots">
+            <div class="panel-h">
+              <span class="t">Snapshots</span
+              ><span class="r"
+                ><span id="rowsNote"></span>
+                <div class="colpick" id="colpick">
+                  <button class="btn ghost" id="colbtn" aria-haspopup="true">Columns ▾</button>
+                  <div class="menu" id="colmenu"></div>
+                </div>
+                <button class="btn">Export CSV</button></span
+              >
+            </div>
+            <div class="panel-b">
+              <div class="tablewrap">
+                <table class="grid" id="tbl">
+                  <thead></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <p class="datanote">
+            Demo built from real snapshots of the local database (one every 5 s). Junction picker
+            limited to four junctions in this demo; the real page covers all 28 and any range within
+            retention.
+          </p>
+        </main>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="network-data.js"></script>
+    <script src="console.js"></script>
+    <script src="charts.js"></script>
+    <script src="history-data.js"></script>
+    <script>
+      GW.shell({ active: 'history', title: 'History', crumb: 'Operations · Rajshahi network' });
+      const D = window.GW_HISTORY,
+        $ = (id) => document.getElementById(id);
+      const IV = { G: '#3fcfb6', Y: '#f2c14b', R: '#e2588f', WALK: '#8fa2ff' };
+      const LEGC = ['#8fa2ff', '#3fcfb6', '#f2c14b', '#e88ac6', '#b9b5f0'];
+      const st = {
+        code: 'T14',
+        win: 15,
+        pos: 1,
+        playing: false,
+        speed: 4,
+        kinds: new Set(['critical', 'warning']),
+        q: '',
+        sort: { k: 't', dir: -1 },
+        cols: {
+          t: true,
+          mode: true,
+          phase: true,
+          iv: true,
+          q: true,
+          qm: true,
+          w: true,
+          s: false,
+          ped: false,
+          pre: false,
+        },
+      };
+      $('jsel').innerHTML = Object.keys(D.names)
+        .sort()
+        .map((c) => `<option value="${c}">${c} · ${D.names[c]}</option>`)
+        .join('');
+      $('jsel').value = st.code;
+
+      const rowsAll = () => D.rows.filter((r) => r.code === st.code);
+      const rowsWin = () => {
+        const R = rowsAll(),
+          end = new Date(R.at(-1).t).getTime();
+        return R.filter((r) => new Date(r.t).getTime() >= end - st.win * 60e3);
+      };
+      const cur = () => {
+        const W = rowsWin();
+        return W[Math.min(W.length - 1, Math.round(st.pos * (W.length - 1)))];
+      };
+      $('from').value = new Date(new Date(rowsAll().at(-1).t).getTime() - 30 * 60e3 + 6 * 3600e3)
+        .toISOString()
+        .slice(0, 16);
+
+      // ---------- overview (21 h, 5-min buckets) with the selected window shaded ----------
+      let ov;
+      function renderOverview() {
+        const O = D.overview.filter((o) => o.code === st.code),
+          W = rowsWin();
+        const w0 = new Date(W[0].t).getTime(),
+          w1 = new Date(W.at(-1).t).getTime();
+        const shade = {
+          id: 'shade',
+          beforeDatasetsDraw(chart) {
+            const {
+                ctx,
+                chartArea: a,
+                scales: { x },
+              } = chart,
+              idx = (t) => O.findIndex((o) => new Date(o.t).getTime() >= t);
+            let i0 = idx(w0);
+            if (i0 < 0) i0 = O.length - 1;
+            const x0 = x.getPixelForValue(Math.max(0, i0 - 1)),
+              x1 = a.right;
+            ctx.save();
+            ctx.fillStyle = 'rgba(63,207,182,.16)';
+            ctx.fillRect(x0, a.top, x1 - x0, a.bottom - a.top);
+            ctx.strokeStyle = '#3fcfb6';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x0, a.top, x1 - x0, a.bottom - a.top);
+            ctx.restore();
+          },
+        };
+        const cfg = (c) => ({
+          type: 'line',
+          data: {
+            labels: O.map((o) => CH.fmtHour(o.t)),
+            datasets: [
+              {
+                label: 'avg queue',
+                data: O.map((o) => +o.q),
+                borderColor: c.mint,
+                backgroundColor: CH.alpha(c.mint, 0.15),
+                fill: true,
+                pointRadius: 0,
+                borderWidth: 1.5,
+                tension: 0.2,
+                yAxisID: 'y',
+              },
+              {
+                label: 'avg wait (s)',
+                data: O.map((o) => +o.w),
+                borderColor: c.amber,
+                pointRadius: 0,
+                borderWidth: 1.5,
+                tension: 0.2,
+                yAxisID: 'y2',
+              },
+            ],
+          },
+          options: {
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { position: 'top', align: 'end' } },
+            onClick: (_e, els) => {
+              if (els[0]) jumpTo(new Date(O[els[0].index].t).getTime());
+            },
+            scales: {
+              x: { grid: { display: false }, ticks: { maxTicksLimit: 14, maxRotation: 0 } },
+              y: { grid: { color: c.rule2 }, title: { display: true, text: 'queue' } },
+              y2: {
+                position: 'right',
+                grid: { display: false },
+                title: { display: true, text: 'wait s' },
+              },
+            },
+          },
+          plugins: [shade],
+        });
+        if (ov) {
+          ov.build = cfg;
+          CH.rebuild(ov);
+        } else ov = CH.make($('overview'), cfg);
+        $('ovNote').textContent =
+          `${st.code} · last 21 h in 5-min buckets · shaded = inspected window · click to jump`;
+      }
+      function jumpTo(t) {
+        // demo has 30 min of detail; earlier clicks explain that
+        const R = rowsAll();
+        if (t < new Date(R[0].t).getTime()) {
+          $('ovNote').textContent =
+            'Detail for that time would load from the API in the real page (demo holds the last 30 min).';
+          return;
+        }
+        st.win = 30;
+        setSeg('win', 30);
+        const W = rowsWin();
+        st.pos =
+          Math.max(
+            0,
+            W.findIndex((r) => new Date(r.t).getTime() >= t)
+          ) /
+          (W.length - 1);
+        renderWindow();
+      }
+
+      // ---------- ribbon + queue chart ----------
+      let qc;
+      function renderTimeline() {
+        const W = rowsWin(),
+          t0 = new Date(W[0].t).getTime(),
+          t1 = new Date(W.at(-1).t).getTime(),
+          span = t1 - t0;
+        const segs = [];
+        W.forEach((r, i) => {
+          const key = r.phase + r.iv;
+          if (!segs.length || segs.at(-1).key !== key)
+            segs.push({
+              key,
+              phase: r.phase,
+              iv: r.iv,
+              a: new Date(r.t).getTime(),
+              b: new Date(r.t).getTime(),
+            });
+          segs.at(-1).b = new Date((W[i + 1] || r).t).getTime();
+        });
+        const names = D.phases[st.code];
+        GW.html(
+          $('ribbon'),
+          `<span class="lab" style="top:3px">Phase</span>` +
+            segs
+              .map(
+                (
+                  s
+                ) => `<div class="rs" title="${names[s.phase]} · ${{ G: 'green', Y: 'yellow', R: 'all-red' }[s.iv] || s.iv} · ${CH.fmtTime(new Date(s.a).toISOString())} (${Math.round((s.b - s.a) / 1000)} s)"
+      style="left:${((s.a - t0) / span) * 100}%;width:${((s.b - s.a) / span) * 100}%;top:16px;height:34px;background:${IV[s.iv]}">${s.iv === 'G' && (s.b - s.a) / span > 0.03 ? 'P' + (s.phase + 1) : ''}</div>`
+              )
+              .join('') +
+            `<div class="playhead" id="ph"></div>`
+        );
+        $('ribbon').onclick = (e) => {
+          const r = $('ribbon').getBoundingClientRect();
+          st.pos = (e.clientX - r.left) / r.width;
+          stopPlay();
+          renderCursor();
+        };
+        const legs = D.legs[st.code];
+        const cfg = (c) => ({
+          type: 'line',
+          data: {
+            labels: W.map((r) => CH.fmtTime(r.t).slice(-8)),
+            datasets: legs.map((l, i) => ({
+              label: `${l} approach`,
+              data: W.map((r) => r.q[i]),
+              borderColor: LEGC[i],
+              backgroundColor: CH.alpha(LEGC[i], 0.55),
+              fill: true,
+              stack: 'q',
+              pointRadius: 0,
+              borderWidth: 1,
+              tension: 0.2,
+            })),
+          },
+          options: {
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { position: 'top', align: 'end' } },
+            scales: {
+              x: { grid: { display: false }, ticks: { maxTicksLimit: 10, maxRotation: 0 } },
+              y: {
+                stacked: true,
+                grid: { color: c.rule2 },
+                title: { display: true, text: 'queued vehicles' },
+              },
+            },
+          },
+          plugins: [
+            {
+              id: 'cursor',
+              afterDatasetsDraw(chart) {
+                const {
+                  ctx,
+                  chartArea: a,
+                  scales: { x },
+                } = chart;
+                const px = x.getPixelForValue(Math.round(st.pos * (W.length - 1)));
+                ctx.save();
+                ctx.fillStyle = CH.c().ink;
+                ctx.fillRect(px - 1, a.top, 2, a.bottom - a.top);
+                ctx.restore();
+              },
+            },
+          ],
+        });
+        if (qc) {
+          qc.build = cfg;
+          CH.rebuild(qc);
+        } else qc = CH.make($('queues'), cfg);
+        $('tlNote').textContent =
+          `${W.length} snapshots · ${segs.filter((s) => s.iv === 'G').length} greens · ${st.win} min`;
+      }
+
+      // ---------- cursor: playhead, snapshot facts, mini junction ----------
+      function renderCursor() {
+        const W = rowsWin(),
+          r = cur(),
+          legs = D.legs[st.code];
+        const ph = $('ph');
+        if (ph) {
+          ph.style.left = st.pos * 100 + '%';
+          ph.dataset.t = CH.fmtTime(r.t).slice(-8);
+        }
+        $('scrub').value = Math.round(st.pos * 100);
+        $('atT').textContent = CH.fmtTime(r.t);
+        GW.html($('atMode'), `<span class="chip ${r.mode}">${r.mode}</span>`);
+        const total = r.q.reduce((a, b) => a + b, 0);
+        GW.html(
+          $('facts'),
+          [
+            [
+              'Signal',
+              `<span class="pill ${r.iv}">P${r.phase + 1} ${{ G: 'green', Y: 'yellow', R: 'all-red' }[r.iv] || r.iv}</span>`,
+            ],
+            ['Phase', D.phases[st.code][r.phase]],
+            ['Queued', total],
+            ['Longest approach', `${legs[r.q.indexOf(Math.max(...r.q))]} · ${Math.max(...r.q)}`],
+            ['Avg wait', r.w + ' s'],
+            ['Served (counter)', CH.num(r.s)],
+          ]
+            .map(([k, v]) => `<div><div class="lbl">${k}</div><div class="v">${v}</div></div>`)
+            .join('')
+        );
+        drawMini(r);
+        if (qc) qc.chart.draw();
+        document
+          .querySelectorAll('#tbl tbody tr')
+          .forEach((tr) => tr.classList.toggle('sel', tr.dataset.t === r.t));
+      }
+      function drawMini(r) {
+        // tiny top-down glyph: one bar per approach at its compass direction, signal colour on the served one
+        const g = $('mini').getContext('2d'),
+          W = 300,
+          c = 150,
+          legs = D.legs[st.code],
+          C = CH.c();
+        g.clearRect(0, 0, W, W);
+        const ang = { N: -90, NE: -45, E: 0, SE: 45, S: 90, SW: 135, W: 180, NW: -135 };
+        const served = new Set(
+          (
+            D.phases[st.code][r.phase].match(/^([A-Z0-9 ·]+?) (ALL|THROUGH|RIGHT)/)?.[1] || ''
+          ).split(' · ')
+        );
+        legs.forEach((l, i) => {
+          const a = ((ang[l.replace(/\d/, '')] ?? i * 90) * Math.PI) / 180,
+            ux = Math.cos(a),
+            uy = Math.sin(a);
+          g.strokeStyle = C.rule;
+          g.lineWidth = 34;
+          g.beginPath();
+          g.moveTo(c, c);
+          g.lineTo(c + ux * 140, c + uy * 140);
+          g.stroke();
+          const len = Math.min(110, r.q[i] * 6);
+          g.strokeStyle = r.q[i] > 12 ? '#e2588f' : r.q[i] > 6 ? '#f2c14b' : '#3fcfb6';
+          g.lineWidth = 14;
+          g.beginPath();
+          g.moveTo(c + ux * 30, c + uy * 30);
+          g.lineTo(c + ux * (30 + len), c + uy * (30 + len));
+          g.stroke();
+          g.fillStyle = served.has(l) ? IV[r.iv] : '#e2588f';
+          g.fillRect(c + ux * 26 - 7, c + uy * 26 - 7, 14, 14);
+          g.fillStyle = C.ink;
+          g.font = "700 18px 'JetBrains Mono', monospace";
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText(l, c + ux * 128, c + uy * 128 + (uy > 0.5 ? -6 : 0));
+        });
+        g.fillStyle = C.ink2;
+        g.fillRect(c - 16, c - 16, 32, 32);
+      }
+
+      // ---------- replay ----------
+      let timer = 0;
+      function stopPlay() {
+        st.playing = false;
+        $('play').textContent = '▶ Play';
+        cancelAnimationFrame(timer);
+      }
+      $('play').onclick = () => {
+        if (st.playing) return stopPlay();
+        st.playing = true;
+        $('play').textContent = '❚❚ Pause';
+        if (st.pos >= 0.999) st.pos = 0;
+        let last = performance.now();
+        const span = st.win * 60;
+        const loop = (now) => {
+          if (!st.playing) return;
+          st.pos = Math.min(1, st.pos + (((now - last) / 1000) * st.speed) / span);
+          last = now;
+          renderCursor();
+          if (st.pos >= 1) return stopPlay();
+          timer = requestAnimationFrame(loop);
+        };
+        timer = requestAnimationFrame(loop);
+      };
+      $('scrub').oninput = (e) => {
+        stopPlay();
+        st.pos = e.target.value / 100;
+        renderCursor();
+      };
+      const setSeg = (id, v) =>
+        $(id)
+          .querySelectorAll('button')
+          .forEach((x) => x.setAttribute('aria-pressed', +Object.values(x.dataset)[0] === v));
+      $('speed')
+        .querySelectorAll('button')
+        .forEach(
+          (b) =>
+            (b.onclick = () => {
+              st.speed = +b.dataset.s;
+              setSeg('speed', st.speed);
+            })
+        );
+      $('win')
+        .querySelectorAll('button')
+        .forEach(
+          (b) =>
+            (b.onclick = () => {
+              st.win = +b.dataset.w;
+              setSeg('win', st.win);
+              st.pos = 1;
+              renderWindow();
+            })
+        );
+      $('jsel').onchange = (e) => {
+        st.code = e.target.value;
+        st.pos = 1;
+        stopPlay();
+        renderOverview();
+        renderWindow();
+        renderEvents();
+      };
+
+      // ---------- events ----------
+      function renderEvents() {
+        const A = D.alerts.filter(
+          (a) =>
+            a.code === st.code &&
+            st.kinds.has(a.sev) &&
+            (!st.q ||
+              (a.title + ' ' + (a.detail || '') + ' ' + a.rule).toLowerCase().includes(st.q))
+        );
+        let lastDay = '';
+        $('evCount').textContent = `${A.length} for ${st.code}`;
+        GW.html(
+          $('events'),
+          A.length
+            ? A.map((a) => {
+                const day = CH.fmtDay(a.t),
+                  head = day !== lastDay ? `<span class="day">${(lastDay = day)}</span>` : '';
+                return `${head}<button class="ev" data-t="${a.t}"><span class="tm">${CH.fmtHour(a.t)}</span><span><b><span class="sev ${a.sev}"></span>${a.title}</b><span class="d">${a.detail || a.rule}${a.resolved_at ? ' · resolved ' + CH.fmtHour(a.resolved_at) : ' · ' + a.state}</span></span></button>`;
+              }).join('')
+            : '<div class="empty">No events match.</div>'
+        );
+        $('events')
+          .querySelectorAll('.ev')
+          .forEach((b) => (b.onclick = () => jumpTo(new Date(b.dataset.t).getTime())));
+      }
+      $('kinds')
+        .querySelectorAll('button')
+        .forEach(
+          (b) =>
+            (b.onclick = () => {
+              const on = b.getAttribute('aria-pressed') !== 'true';
+              b.setAttribute('aria-pressed', on);
+              on ? st.kinds.add(b.dataset.k) : st.kinds.delete(b.dataset.k);
+              renderEvents();
+            })
+        );
+      $('q').oninput = (e) => {
+        st.q = e.target.value.trim().toLowerCase();
+        renderEvents();
+      };
+
+      // ---------- table ----------
+      const COLS = {
+        t: 'Time',
+        mode: 'Mode',
+        phase: 'Phase',
+        iv: 'Signal',
+        q: 'Queue by approach',
+        qm: 'Longest',
+        w: 'Avg wait',
+        s: 'Served',
+        ped: 'Ped',
+        pre: 'Preempt',
+      };
+      $('colmenu').innerHTML = Object.entries(COLS)
+        .map(
+          ([k, l]) =>
+            `<label><input type="checkbox" data-c="${k}" ${st.cols[k] ? 'checked' : ''} /> ${l}</label>`
+        )
+        .join('');
+      $('colbtn').onclick = () => $('colpick').classList.toggle('open');
+      $('colmenu')
+        .querySelectorAll('input')
+        .forEach(
+          (i) =>
+            (i.onchange = () => {
+              st.cols[i.dataset.c] = i.checked;
+              renderTable();
+            })
+        );
+      function renderTable() {
+        const W = [...rowsWin()],
+          { k, dir } = st.sort,
+          legs = D.legs[st.code];
+        W.sort((a, b) => {
+          const va = k === 'q' ? a.qm : a[k],
+            vb = k === 'q' ? b.qm : b[k];
+          return (va > vb ? 1 : va < vb ? -1 : 0) * dir;
+        });
+        const cols = Object.keys(COLS).filter((c) => st.cols[c]);
+        $('tbl').querySelector('thead').innerHTML =
+          `<tr>${cols.map((c) => `<th data-k="${c}" ${c === k ? `aria-sort="${dir > 0 ? 'ascending' : 'descending'}"` : ''}>${COLS[c]}${c === k ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr>`;
+        const cell = (r, c) =>
+          ({
+            t: `<span class="mono">${CH.fmtTime(r.t)}</span>`,
+            mode: `<span class="chip ${r.mode}">${r.mode}</span>`,
+            phase: `P${r.phase + 1}`,
+            iv: `<span class="pill ${r.iv}">${r.iv}</span>`,
+            q: `<span class="qcells">${r.q.map((v, i) => `<span title="${legs[i]}" style="color:${v > 12 ? '#e2588f' : v > 6 ? 'var(--warn-ink)' : 'var(--good-ink)'}">${v}</span>`).join('')}</span>`,
+            qm: r.qm,
+            w: `${r.w} s`,
+            s: CH.num(r.s),
+            ped: r.ped ? 'yes' : '—',
+            pre: r.pre ? 'yes' : '—',
+          })[c];
+        $('tbl').querySelector('tbody').innerHTML = W.map(
+          (r) => `<tr data-t="${r.t}">${cols.map((c) => `<td>${cell(r, c)}</td>`).join('')}</tr>`
+        ).join('');
+        $('rowsNote').textContent = `${W.length} rows · ${st.code} · ${st.win} min`;
+        $('tbl')
+          .querySelectorAll('th')
+          .forEach(
+            (th) =>
+              (th.onclick = () => {
+                st.sort = { k: th.dataset.k, dir: st.sort.k === th.dataset.k ? -st.sort.dir : -1 };
+                renderTable();
+              })
+          );
+        $('tbl')
+          .querySelectorAll('tbody tr')
+          .forEach(
+            (tr) =>
+              (tr.onclick = () => {
+                const W2 = rowsWin();
+                st.pos = W2.findIndex((r) => r.t === tr.dataset.t) / (W2.length - 1);
+                stopPlay();
+                renderCursor();
+              })
+          );
+      }
+
+      function renderWindow() {
+        renderTimeline();
+        renderTable();
+        renderCursor();
+        renderOverview();
+      }
+      renderOverview();
+      renderWindow();
+      renderEvents();
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#colpick')) $('colpick').classList.remove('open');
+      });
+    </script>
+  </body>
+</html>

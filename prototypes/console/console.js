@@ -47,9 +47,9 @@
         <div class="navgroup"><span class="lbl">Operations</span>
           ${item('dashboard', 'Dashboard', 'dashboard.html')}
           ${item('map', 'Network map', 'network-map.html')}
-          ${item('analytics', 'Analytics', '#')}
-          ${item('experiments', 'Experiments', '#')}
-          ${item('history', 'History', '#')}
+          ${item('analytics', 'Analytics', 'analytics.html')}
+          ${item('experiments', 'Experiments', 'experiments.html')}
+          ${item('history', 'History', 'history.html')}
           ${item('alerts', 'Alerts', '#', `<span class="badge">${openAlerts}</span>`)}
         </div>
         <div class="navgroup"><span class="lbl">Administration</span>
@@ -60,7 +60,7 @@
     document.getElementById('statusbar').innerHTML = `
       <div><div class="crumb">${crumb}</div><h1>${title}</h1></div>
       <span class="live"><i></i>Live</span>
-      <span class="clock" id="clock" title="Tokyo time"></span>
+      <span class="clock" id="clock" title="Rajshahi time (UTC+6)"></span>
       <span class="demo-tag" title="Live values on this page are simulated for the design demo">Demo data</span>
       <span class="sp"></span>
       <div class="search" role="search"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg>Jump to junction…<kbd>/</kbd></div>
@@ -72,7 +72,7 @@
     const clock = document.getElementById('clock');
     const tick = () =>
       (clock.textContent =
-        new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Tokyo' }) + ' JST');
+        new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Dhaka' }) + ' Rajshahi');
     tick();
     setInterval(tick, 1000);
   };

@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Experiments — GREENWAVE console (demo)</title>
+    <script>
+      (function () {
+        var r = document.documentElement,
+          mode = 'dark';
+        try {
+          var s = JSON.parse(localStorage.getItem('greenwave-appearance') || '{}');
+          if (s.mode === 'light' || s.mode === 'dark') mode = s.mode;
+        } catch (e) {}
+        var q = new URLSearchParams(location.search).get('theme');
+        if (q === 'light' || q === 'dark') mode = q;
+        r.dataset.theme = mode;
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;600;700&family=Pixelify+Sans:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link href="console.css" rel="stylesheet" />
+    <link href="analytics.css" rel="stylesheet" />
+    <style>
+      .builder .panel-b {
+        display: grid;
+        gap: 12px;
+      }
+      .builder .fld {
+        display: grid;
+        gap: 5px;
+      }
+      .builder .fld select,
+      .builder .fld input {
+        width: 100%;
+      }
+      .dem {
+        display: grid;
+        grid-template-columns: 34px 1fr 40px;
+        gap: 8px;
+        align-items: center;
+        font: 12px var(--mono);
+      }
+      .dem input {
+        accent-color: var(--mint-2);
+        width: 100%;
+      }
+      .gauge {
+        height: 12px;
+        background: var(--surface-2);
+        border: 1.5px solid var(--rule);
+        position: relative;
+      }
+      .gauge i {
+        position: absolute;
+        inset: 0 auto 0 0;
+        display: block;
+      }
+      .gauge b {
+        position: absolute;
+        top: -3px;
+        bottom: -3px;
+        width: 2px;
+        background: var(--ink);
+        left: 85%;
+      }
+      .modepick {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .runbar {
+        height: 8px;
+        background: var(--surface-2);
+        border: 1.5px solid var(--rule);
+        margin-top: 6px;
+      }
+      .runbar i {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: var(--mint);
+        transition: width 0.2s linear;
+      }
+      .exlist .r-item {
+        grid-template-columns: 1fr auto;
+        cursor: pointer;
+        padding: 9px 6px;
+      }
+      .exlist .r-item.sel {
+        background: var(--surface-2);
+        box-shadow: inset 4px 0 0 var(--mint-2);
+      }
+      .exlist .nm {
+        font-weight: 600;
+        font-size: 12.5px;
+      }
+      .exlist .meta {
+        font-size: 11px;
+        color: var(--ink-3);
+        margin-top: 2px;
+      }
+      .win-badge {
+        font: 700 11px var(--mono);
+        padding: 3px 6px;
+        background: color-mix(in srgb, var(--mint) 22%, transparent);
+        color: var(--good-ink);
+        border: 1.5px solid var(--mint-2);
+        white-space: nowrap;
+      }
+      .win-badge.lose {
+        background: color-mix(in srgb, var(--pink) 18%, transparent);
+        color: var(--hot-ink);
+        border-color: var(--pink-2);
+      }
+      .dhead {
+        display: flex;
+        align-items: flex-start;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .dhead h2 {
+        margin: 0;
+        font: 700 22px var(--pixel);
+      }
+      .dhead .meta {
+        font-size: 12px;
+        color: var(--ink-2);
+        margin-top: 4px;
+      }
+      .dhead .sp {
+        flex: 1;
+      }
+      .demand-mini {
+        display: flex;
+        gap: 4px;
+        align-items: flex-end;
+        height: 34px;
+      }
+      .demand-mini div {
+        width: 22px;
+        background: var(--frame-2);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        font: 700 9px var(--mono);
+        color: #fff;
+      }
+      .cmp {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .cmp .kpi .v {
+        font-family: var(--mono);
+        font-size: 22px;
+      }
+      .cmp .kpi .vs {
+        display: flex;
+        justify-content: space-between;
+        font: 11px var(--mono);
+        color: var(--ink-2);
+        margin-top: 4px;
+      }
+      .verdict {
+        border: 2px solid var(--mint-2);
+        background: color-mix(in srgb, var(--mint) 10%, transparent);
+        padding: 10px 12px;
+        font-size: 13px;
+      }
+      .verdict b {
+        color: var(--good-ink);
+      }
+      @media (max-width: 1280px) {
+        .cmp {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="side" id="side"></aside>
+      <div class="main">
+        <header class="statusbar" id="statusbar"></header>
+        <main class="content">
+          <!-- summary across experiments -->
+          <section class="panel" aria-label="Across experiments">
+            <div class="panel-h">
+              <span class="t">Adaptive vs fixed across experiments</span
+              ><span class="r"
+                >change in each metric, adaptive relative to fixed · same seed per experiment</span
+              >
+            </div>
+            <div class="panel-b">
+              <div class="chartbox h200"><canvas id="summary"></canvas></div>
+            </div>
+          </section>
+
+          <div class="row r-1-2">
+            <div style="display: grid; gap: 14px; align-content: start">
+              <!-- builder -->
+              <section class="panel builder" aria-label="New experiment">
+                <div class="panel-h"><span class="t">New experiment</span></div>
+                <div class="panel-b">
+                  <label class="fld"
+                    ><span class="lbl">Name</span
+                    ><input id="nName" value="Friday evening, Greater Road"
+                  /></label>
+                  <div class="row r-1-1" style="gap: 10px">
+                    <label class="fld"
+                      ><span class="lbl">Junction</span
+                      ><select id="nJ"></select
+                    ></label>
+                    <label class="fld"
+                      ><span class="lbl">Duration</span
+                      ><select id="nDur">
+                        <option>5 min</option>
+                        <option selected>15 min</option>
+                        <option>30 min</option>
+                        <option>60 min</option>
+                      </select></label
+                    >
+                  </div>
+                  <label class="fld"
+                    ><span class="lbl"
+                      >Seed
+                      <span
+                        class="faint"
+                        style="text-transform: none; letter-spacing: 0; font-weight: 400"
+                        >· same seed = same arrivals for every mode</span
+                      ></span
+                    >
+                    <span style="display: flex; gap: 6px"
+                      ><input id="nSeed" class="mono" value="7101" /><button
+                        class="btn ghost"
+                        id="dice"
+                        title="Random seed"
+                        aria-label="Random seed"
+                      >
+                        ⚄
+                      </button></span
+                    ></label
+                  >
+                  <div>
+                    <div class="lbl" style="margin-bottom: 6px">Demand per approach</div>
+                    <div id="dems" style="display: grid; gap: 6px"></div>
+                  </div>
+                  <div>
+                    <div style="display: flex; justify-content: space-between">
+                      <span class="lbl">Expected load</span><span class="mono" id="loadTxt"></span>
+                    </div>
+                    <div
+                      class="gauge"
+                      title="Total arrival rate vs what this junction can discharge (85% marker = practical limit)"
+                    >
+                      <i id="loadBar"></i><b></b>
+                    </div>
+                    <div class="faint" style="font-size: 11px; margin-top: 4px" id="loadNote"></div>
+                  </div>
+                  <div>
+                    <div class="lbl" style="margin-bottom: 6px">Modes</div>
+                    <div class="modepick" id="nModes"></div>
+                  </div>
+                  <button class="btn solid" id="run" style="justify-content: center">
+                    Run experiment
+                  </button>
+                  <div id="runStatus" hidden>
+                    <div class="faint" style="font-size: 12px" id="runTxt"></div>
+                    <div class="runbar"><i id="runBar"></i></div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- list -->
+              <section class="panel" aria-label="Experiments">
+                <div class="panel-h">
+                  <span class="t">Experiments</span><span class="r" id="listNote"></span>
+                </div>
+                <div class="panel-b rows exlist" id="list"></div>
+              </section>
+            </div>
+
+            <!-- detail -->
+            <div style="display: grid; gap: 14px; align-content: start">
+              <section class="panel" aria-label="Experiment detail">
+                <div class="panel-b" style="display: grid; gap: 12px">
+                  <div class="dhead" id="dhead"></div>
+                  <div class="cmp" id="cmp"></div>
+                  <div class="verdict" id="verdict"></div>
+                </div>
+              </section>
+              <div class="row r-1-1">
+                <section class="panel" aria-label="Queue over time">
+                  <div class="panel-h">
+                    <span class="t">Queue over time</span
+                    ><span class="r">vehicles waiting, every 15 s</span>
+                  </div>
+                  <div class="panel-b">
+                    <div class="chartbox h240"><canvas id="qline"></canvas></div>
+                  </div>
+                </section>
+                <section class="panel" aria-label="Scorecard">
+                  <div class="panel-h">
+                    <span class="t">Scorecard</span><span class="r">0–100, higher is better</span>
+                  </div>
+                  <div class="panel-b">
+                    <div class="chartbox h240"><canvas id="radar"></canvas></div>
+                  </div>
+                </section>
+              </div>
+              <section class="panel" aria-label="Cumulative throughput">
+                <div class="panel-h">
+                  <span class="t">Vehicles served</span><span class="r">cumulative</span>
+                </div>
+                <div class="panel-b">
+                  <div class="chartbox h200"><canvas id="served"></canvas></div>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <p class="datanote">
+            Demo results are real runs of the GREENWAVE simulator on Rajshahi junctions (15
+            simulated minutes, same seed for both modes), generated for this design and not stored.
+            AI mode is left out: offline runs don't call the AI reviewer, so today it would be
+            identical to actuated — see the notes for the build.
+          </p>
+        </main>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="network-data.js"></script>
+    <script src="console.js"></script>
+    <script src="charts.js"></script>
+    <script src="experiments-data.js"></script>
+    <script>
+      GW.shell({
+        active: 'experiments',
+        title: 'Experiments',
+        crumb: 'Operations · Rajshahi network',
+      });
+      const E = window.GW_EXPERIMENTS,
+        $ = (id) => document.getElementById(id);
+      let sel = E[0].id;
+      const run = (e, m) => e.runs.find((r) => r.mode === m);
+      const delta = (e, k) => CH.pct(run(e, 'actuated')[k], run(e, 'fixed')[k]);
+
+      // ---------- summary across experiments ----------
+      CH.make($('summary'), (c) => ({
+        type: 'bar',
+        data: {
+          labels: E.map((e) => `${e.code} · ${e.name}`),
+          datasets: [
+            {
+              label: 'avg wait',
+              data: E.map((e) => delta(e, 'avg_wait')),
+              backgroundColor: c.amber,
+            },
+            {
+              label: 'P95 queue',
+              data: E.map((e) => delta(e, 'p95_queue')),
+              backgroundColor: c.pink,
+            },
+            {
+              label: 'throughput',
+              data: E.map((e) => delta(e, 'throughput')),
+              backgroundColor: c.mint,
+            },
+          ],
+        },
+        options: {
+          plugins: {
+            legend: { position: 'top', align: 'end' },
+            tooltip: {
+              callbacks: {
+                label: (it) =>
+                  ` ${it.dataset.label}: ${it.parsed.y > 0 ? '+' : ''}${it.parsed.y.toFixed(1)}%`,
+              },
+            },
+          },
+          onClick: (_e, els) => {
+            if (els[0]) select(E[els[0].index].id);
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+            y: {
+              grid: { color: c.rule2 },
+              ticks: { callback: (v) => v + '%' },
+              title: { display: true, text: 'adaptive vs fixed' },
+            },
+          },
+        },
+      }));
+
+      // ---------- list ----------
+      function renderList() {
+        $('listNote').textContent = `${E.length} · newest first`;
+        GW.html(
+          $('list'),
+          [...E]
+            .reverse()
+            .map((e) => {
+              const d = delta(e, 'avg_wait');
+              return `<div class="r-item${e.id === sel ? ' sel' : ''}" data-id="${e.id}"><div><div class="nm">${e.name}</div><div class="meta"><span class="code">${e.code}</span> ${e.duration_s / 60} min · seed ${e.seed} · ${CH.fmtTime(e.created_at).slice(0, -3)}</div></div>
+        <span class="win-badge${d > 0 ? ' lose' : ''}">${d < 0 ? 'Adaptive' : 'Fixed'} ${d < 0 ? '▼' : '▲'}${Math.abs(d).toFixed(0)}% wait</span></div>`;
+            })
+            .join('')
+        );
+        $('list')
+          .querySelectorAll('[data-id]')
+          .forEach((r) => (r.onclick = () => select(+r.dataset.id)));
+      }
+
+      // ---------- detail ----------
+      let ql, rd, sv;
+      function select(id) {
+        sel = id;
+        renderList();
+        renderDetail();
+      }
+      function renderDetail() {
+        const e = E.find((x) => x.id === sel),
+          f = run(e, 'fixed'),
+          a = run(e, 'actuated'),
+          maxD = Math.max(...e.demand_profile);
+        GW.html(
+          $('dhead'),
+          `<div><h2>${e.name}</h2><div class="meta"><span class="code">${e.code}</span> ${e.jname} · ${e.phases.length} phases · ${e.duration_s / 60} min simulated · seed <span class="mono">${e.seed}</span> · by ${e.created_by}</div></div>
+      <div><div class="lbl" style="margin-bottom:4px">Demand</div><div class="demand-mini">${e.demand_profile.map((d, i) => `<div style="height:${(d / maxD) * 100}%" title="${e.legs[i]} approach: ${d}">${e.legs[i]}</div>`).join('')}</div></div>
+      <span class="sp"></span><div style="display:flex;gap:8px"><button class="btn ghost">Duplicate &amp; edit</button><button class="btn">Re-run</button><button class="btn ghost">Export</button></div>`
+        );
+        const M = [
+          ['avg_wait', 'Avg wait', 's', 'down'],
+          ['p95_queue', 'P95 queue', 'veh', 'down'],
+          ['peak_queue', 'Peak queue', 'veh', 'down'],
+          ['max_wait', 'Longest wait', 's', 'down'],
+          ['throughput', 'Throughput', '/min', 'up'],
+        ];
+        GW.html(
+          $('cmp'),
+          M.map(([k, l, u, good]) => {
+            const d = CH.pct(a[k], f[k]),
+              ok = d < 0 === (good === 'down') || d === 0;
+            return `<div class="kpi"><div class="lbl">${l}</div><div class="v ${ok ? 'good' : 'hot'}">${d > 0 ? '+' : ''}${d.toFixed(0)}%</div><div class="vs"><span>fixed ${f[k]}${u === 'veh' ? '' : u === 's' ? ' s' : u}</span><span>adaptive ${a[k]}${u === 'veh' ? '' : u === 's' ? ' s' : u}</span></div></div>`;
+          }).join('')
+        );
+        const wins = M.filter(([k, , , g]) => (g === 'down' ? a[k] < f[k] : a[k] > f[k])).length;
+        GW.html(
+          $('verdict'),
+          `<b>Adaptive wins on ${wins} of ${M.length} metrics.</b> Average wait ${f.avg_wait} s → ${a.avg_wait} s and P95 queue ${f.p95_queue} → ${a.p95_queue} vehicles, serving ${a.served - f.served >= 0 ? a.served - f.served + ' more' : f.served - a.served + ' fewer'} vehicles in ${e.duration_s / 60} min. Both modes saw identical arrivals (seed ${e.seed}).`
+        );
+
+        const labels = f.series.map(
+          (_, i) => `${Math.floor((i * 15) / 60)}:${String((i * 15) % 60).padStart(2, '0')}`
+        );
+        const qcfg = (c) => ({
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'fixed',
+                data: f.series,
+                borderColor: CH.mode.fixed,
+                backgroundColor: CH.alpha(CH.mode.fixed, 0.12),
+                fill: true,
+                pointRadius: 0,
+                borderWidth: 2,
+                tension: 0.25,
+              },
+              {
+                label: 'adaptive',
+                data: a.series,
+                borderColor: CH.mode.actuated,
+                backgroundColor: CH.alpha(CH.mode.actuated, 0.14),
+                fill: true,
+                pointRadius: 0,
+                borderWidth: 2,
+                tension: 0.25,
+              },
+            ],
+          },
+          options: {
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { position: 'top', align: 'end' } },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { maxTicksLimit: 8, maxRotation: 0 },
+                title: { display: true, text: 'min:s' },
+              },
+              y: { beginAtZero: true, grid: { color: c.rule2 } },
+            },
+          },
+        });
+        // scorecard: each metric scaled so the better of the two is 100
+        const score = (k, g, v) => {
+          const best = g === 'down' ? Math.min(f[k], a[k]) : Math.max(f[k], a[k]);
+          return Math.round(g === 'down' ? (best / Math.max(v, 1e-6)) * 100 : (v / best) * 100);
+        };
+        const rcfg = (c) => ({
+          type: 'radar',
+          data: {
+            labels: M.map((m) => m[1]),
+            datasets: [
+              {
+                label: 'fixed',
+                data: M.map(([k, , , g]) => score(k, g, f[k])),
+                borderColor: CH.mode.fixed,
+                backgroundColor: CH.alpha(CH.mode.fixed, 0.18),
+                pointRadius: 3,
+                borderWidth: 2,
+              },
+              {
+                label: 'adaptive',
+                data: M.map(([k, , , g]) => score(k, g, a[k])),
+                borderColor: CH.mode.actuated,
+                backgroundColor: CH.alpha(CH.mode.actuated, 0.22),
+                pointRadius: 3,
+                borderWidth: 2,
+              },
+            ],
+          },
+          options: {
+            plugins: { legend: { position: 'top', align: 'end' } },
+            scales: {
+              r: {
+                min: 0,
+                max: 100,
+                ticks: { display: false, stepSize: 25 },
+                grid: { color: c.rule2 },
+                angleLines: { color: c.rule2 },
+                pointLabels: { color: c.ink2, font: { size: 11 } },
+              },
+            },
+          },
+        });
+        const scfg = (c) => ({
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'fixed',
+                data: f.servedSeries,
+                borderColor: CH.mode.fixed,
+                pointRadius: 0,
+                borderWidth: 2,
+                stepped: false,
+              },
+              {
+                label: 'adaptive',
+                data: a.servedSeries,
+                borderColor: CH.mode.actuated,
+                pointRadius: 0,
+                borderWidth: 2,
+              },
+            ],
+          },
+          options: {
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { position: 'top', align: 'end' } },
+            scales: {
+              x: { grid: { display: false }, ticks: { maxTicksLimit: 10, maxRotation: 0 } },
+              y: { beginAtZero: true, grid: { color: c.rule2 } },
+            },
+          },
+        });
+        if (ql) {
+          ql.build = qcfg;
+          CH.rebuild(ql);
+          rd.build = rcfg;
+          CH.rebuild(rd);
+          sv.build = scfg;
+          CH.rebuild(sv);
+        } else {
+          ql = CH.make($('qline'), qcfg);
+          rd = CH.make($('radar'), rcfg);
+          sv = CH.make($('served'), scfg);
+        }
+      }
+
+      // ---------- builder ----------
+      const JUNCS = [...new Map(E.map((e) => [e.code, e])).values()];
+      $('nJ').innerHTML = JUNCS.map(
+        (e) => `<option value="${e.code}">${e.code} · ${e.jname}</option>`
+      ).join('');
+      $('nModes').innerHTML = [
+        ['fixed', true],
+        ['actuated', true],
+        ['ai', false],
+      ]
+        .map(
+          ([m, on]) =>
+            `<button class="chip-tog" data-mode="${m}" aria-pressed="${on}"><i style="background:${CH.mode[m]}"></i>${m}</button>`
+        )
+        .join('');
+      $('nModes')
+        .querySelectorAll('button')
+        .forEach(
+          (b) =>
+            (b.onclick = () =>
+              b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'))
+        );
+      function renderDemand() {
+        const e = JUNCS.find((x) => x.code === $('nJ').value);
+        GW.html(
+          $('dems'),
+          e.legs
+            .map(
+              (l, i) =>
+                `<label class="dem"><span>${l}</span><input type="range" min="0" max="60" value="${e.demand_profile[i]}" data-i="${i}" aria-label="${l} approach demand" /><span class="v">${e.demand_profile[i]}</span></label>`
+            )
+            .join('')
+        );
+        $('dems')
+          .querySelectorAll('input')
+          .forEach(
+            (i) =>
+              (i.oninput = () => {
+                i.nextElementSibling.textContent = i.value;
+                renderLoad();
+              })
+          );
+        renderLoad();
+      }
+      function renderLoad() {
+        // split phasing: one approach at a time, a lane discharges ~0.8 veh/s, minus lost time
+        const vals = [...$('dems').querySelectorAll('input')].map((i) => +i.value),
+          n = vals.length;
+        const demand = vals.reduce((a, v) => a + v / 150, 0),
+          cap = 0.8 * (1 - (n * 7) / 90);
+        const load = demand / cap,
+          pct = Math.round(load * 100);
+        $('loadTxt').textContent = `${pct}% of capacity`;
+        $('loadBar').style.width = Math.min(100, pct) + '%';
+        $('loadBar').style.background =
+          load > 1 ? 'var(--jam)' : load > 0.85 ? 'var(--busy)' : 'var(--free)';
+        $('loadNote').textContent =
+          load > 1
+            ? 'Over capacity: queues will grow under any controller. Results compare how fast they grow.'
+            : load > 0.85
+              ? 'Near capacity: expect long queues and a clear difference between modes.'
+              : `${(demand * 3600).toFixed(0)} veh/h in total; within what this junction can carry.`;
+      }
+      $('nJ').onchange = renderDemand;
+      $('dice').onclick = () => ($('nSeed').value = Math.floor(Math.random() * 9e3) + 1000);
+      $('run').onclick = () => {
+        $('runStatus').hidden = false;
+        let p = 0;
+        $('run').disabled = true;
+        const t = setInterval(() => {
+          p += 7;
+          $('runBar').style.width = Math.min(100, p) + '%';
+          $('runTxt').textContent =
+            p < 100
+              ? `Running ${[...$('nModes').querySelectorAll('[aria-pressed=true]')].map((b) => b.dataset.mode).join(' vs ')} on ${$('nJ').value}… ${Math.min(100, p)}%`
+              : 'Done — in the real app the server runs it and the result appears in the list.';
+          if (p >= 100) {
+            clearInterval(t);
+            $('run').disabled = false;
+          }
+        }, 120);
+      };
+
+      renderList();
+      renderDetail();
+      renderDemand();
+    </script>
+  </body>
+</html>
