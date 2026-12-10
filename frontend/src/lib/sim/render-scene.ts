@@ -474,6 +474,100 @@ function drawVehicle(
   g.restore();
 }
 
+const HEAD_W = 12;
+const HEAD_H = 32;
+const LAMP = 8;
+const ARROW_W = 10;
+const ARROW_H = 12;
+const UNLIT: Record<SceneTheme, string> = { dark: '#232a5e', light: '#3a4278' };
+
+function lamp(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  lit: string | null,
+  unlit: string
+): void {
+  if (lit) {
+    // soft glow ring behind the lit aspect
+    g.fillStyle = lit;
+    g.globalAlpha = 0.28;
+    g.beginPath();
+    g.arc(x + size / 2, y + size / 2, size * 0.95, 0, 7);
+    g.fill();
+    g.globalAlpha = 1;
+  }
+  g.fillStyle = lit ?? unlit;
+  rrect(g, x, y, size, size, size * 0.3);
+  g.fill();
+}
+
+/**
+ * One upright three-aspect head, drawn in screen space so it keeps a constant
+ * readable size whatever the zoom. Red on top, amber, green at the bottom; all
+ * three are always present, and only the lit one is bright.
+ */
+function drawSignalHead(
+  g: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  theme: SceneTheme,
+  main: 'G' | 'Y' | 'R',
+  hasArrow: boolean,
+  arrowLit: 'G' | 'Y' | null
+): void {
+  const unlit = UNLIT[theme];
+  const w = HEAD_W * scale;
+  const h = HEAD_H * scale;
+  const x = cx - w / 2;
+  const y = cy - h / 2;
+
+  g.fillStyle = '#0b1036';
+  rrect(g, x, y, w, h, 3 * scale);
+  g.fill();
+  g.strokeStyle = 'rgba(231,234,255,.7)';
+  g.lineWidth = 1;
+  rrect(g, x + 0.5, y + 0.5, w - 1, h - 1, 3 * scale);
+  g.stroke();
+
+  const lx = x + 2 * scale;
+  const lit = { R: SIGC.R, Y: SIGC.Y, G: SIGC.G } as const;
+  lamp(g, lx, y + 2 * scale, LAMP * scale, main === 'R' ? lit.R : null, unlit);
+  lamp(g, lx, y + 12 * scale, LAMP * scale, main === 'Y' ? lit.Y : null, unlit);
+  lamp(g, lx, y + 22 * scale, LAMP * scale, main === 'G' ? lit.G : null, unlit);
+
+  // The right-turn aspect only exists while the protected RIGHT phase is
+  // running. An unlit fourth slot read as a broken lamp, so nothing is drawn
+  // beside the head until there is something to show.
+  if (!hasArrow || !arrowLit) return;
+
+  const ax = x + w + 2 * scale;
+  const ay = cy - (ARROW_H * scale) / 2;
+  const s = scale;
+  g.fillStyle = '#0b1036';
+  rrect(g, ax, ay, ARROW_W * s, ARROW_H * s, 3 * s);
+  g.fill();
+  g.strokeStyle = 'rgba(231,234,255,.7)';
+  g.lineWidth = 1;
+  rrect(g, ax + 0.5, ay + 0.5, ARROW_W * s - 1, ARROW_H * s - 1, 3 * s);
+  g.stroke();
+  lamp(g, ax + 1 * s, ay + 1 * s, (ARROW_W - 2) * s, lit[arrowLit], unlit);
+
+  const midY = ay + (ARROW_H * s) / 2;
+  g.strokeStyle = '#0b1036';
+  g.lineWidth = 1.4 * s;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(ax + 2.5 * s, midY);
+  g.lineTo(ax + 7 * s, midY);
+  g.moveTo(ax + 5 * s, midY - 2 * s);
+  g.lineTo(ax + 7 * s, midY);
+  g.lineTo(ax + 5 * s, midY + 2 * s);
+  g.stroke();
+}
+
 function drawPedestrian(
   g: CanvasRenderingContext2D,
   x: number,
@@ -502,6 +596,47 @@ function drawPedestrian(
   g.moveTo(x, y + 1.4 * K);
   g.lineTo(x + swing, y + 4.6 * K);
   g.stroke();
+}
+
+export interface HeadSignal {
+  leg: number;
+  name: string;
+  /** Which of the three main lamps is lit. */
+  main: 'G' | 'Y' | 'R';
+  /** False when the approach has no right-turn movement, so no fourth lamp. */
+  hasArrow: boolean;
+  /** The right-turn aspect: lit green or amber, otherwise dark. */
+  arrowLit: 'G' | 'Y' | null;
+}
+
+/**
+ * What every signal head on the junction shows for one controller state.
+ *
+ * The stop bar, the head and the right-hand panel all read this, so they can
+ * never disagree. An approach's three-aspect head follows its through/left
+ * movement; the right-turn lamp is only ever lit while the protected RIGHT
+ * phase is running, and stays dark otherwise rather than showing red.
+ */
+export function headSignals(
+  def: JunctionDef,
+  G: JunctionGeometry,
+  phase: number,
+  interval: string
+): HeadSignal[] {
+  return G.legs.map((L) => {
+    const throughLeft =
+      G.moves.find((m) => m.a === L.i && m.mv !== 'R') ?? G.moves.find((m) => m.a === L.i);
+    const right = G.moves.find((m) => m.a === L.i && m.mv === 'R');
+    const main = throughLeft ? signalFor(def, phase, interval, throughLeft) : 'R';
+    const rightSignal = right ? signalFor(def, phase, interval, right) : 'R';
+    return {
+      leg: L.i,
+      name: L.name,
+      main,
+      hasArrow: Boolean(right),
+      arrowLit: rightSignal === 'G' || rightSignal === 'Y' ? rightSignal : null,
+    };
+  });
 }
 
 /** The signal a movement is showing, from the database phases and the controller. */
@@ -544,11 +679,11 @@ export function drawScene(
   g.setTransform(sc, 0, 0, sc, tx, ty);
   drawStaticScene(g, G, opts.theme, def.code);
 
+  // One source for the stop bar, the heads and the panel, so they cannot disagree.
+  const heads = headSignals(def, G, S.phase, S.interval);
+
   for (const L of G.legs) {
-    const throughLeft =
-      G.moves.find((m) => m.a === L.i && m.mv !== 'R') ?? G.moves.find((m) => m.a === L.i);
-    const right = G.moves.find((m) => m.a === L.i && m.mv === 'R');
-    const sig = throughLeft ? signalFor(def, S.phase, S.interval, throughLeft) : 'R';
+    const sig = heads[L.i].main;
     const n = cw(L.u);
 
     // stop bar across the inbound lanes, coloured by the through/left signal
@@ -561,26 +696,6 @@ export function drawScene(
     g.moveTo(a[0], a[1]);
     g.lineTo(b[0], b[1]);
     g.stroke();
-
-    // signal head on the left kerb, with a second lamp for the protected right
-    const h = add(add(G.cen, mul(L.u, L.stop + 2 * K)), mul(n, G.w + SW / 2 + K));
-    g.save();
-    g.translate(h[0], h[1]);
-    g.rotate(L.th + Math.PI / 2);
-    g.fillStyle = '#0b1036';
-    rrect(g, -4.5 * K, -3.5 * K, (right ? 14 : 9) * K, 7 * K, 1.5 * K);
-    g.fill();
-    g.fillStyle = SIGC[sig];
-    g.beginPath();
-    g.arc(0, 0, 2.3 * K, 0, 7);
-    g.fill();
-    if (right) {
-      g.fillStyle = SIGC[signalFor(def, S.phase, S.interval, right)];
-      g.beginPath();
-      g.arc(5.5 * K, 0, 1.8 * K, 0, 7);
-      g.fill();
-    }
-    g.restore();
 
     if (opts.detectors) {
       for (let k = 0; k < G.lanes; k++) {
@@ -650,6 +765,27 @@ export function drawScene(
   // screen-space overlays keep a fixed size while the scene zooms
   g.setTransform(base, 0, 0, base, 0, 0);
   const toScreen = (p: Vec): Vec => [(p[0] * sc + tx) / base, (p[1] * sc + ty) / base];
+
+  // Signal heads: upright, constant size, anchored on the left kerb beside the
+  // stop line and pushed outward so they never sit on the carriageway.
+  const headScale = 1 + 0.5 * Math.max(0, Math.min(1, (v.z - 1) / 5));
+  for (const L of G.legs) {
+    const head = heads[L.i];
+    const n = cw(L.u);
+    const anchor = add(add(G.cen, mul(L.u, L.stop + 2 * K)), mul(n, G.w + SW * 0.3));
+    const as = toScreen(anchor);
+    // Push the head off the carriageway by exactly its own half-extent in the
+    // outward direction, so it sits against the kerb without overlapping the road.
+    const nsx = n[0];
+    const nsy = n[1];
+    const halfW = (HEAD_W * headScale) / 2;
+    const halfH = (HEAD_H * headScale) / 2;
+    const push = halfW * Math.abs(nsx) + halfH * Math.abs(nsy);
+    const cx = as[0] + nsx * push;
+    const cy = as[1] + nsy * push;
+
+    drawSignalHead(g, cx, cy, headScale, opts.theme, head.main, head.hasArrow, head.arrowLit);
+  }
 
   if (opts.labels) {
     for (const L of G.legs) {
