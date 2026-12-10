@@ -12,6 +12,9 @@ import { step } from './sim/step';
 import { encodeSnapshot, type WireSnapshot } from './sim/serialize';
 import { adaptiveGreen, isAdaptive, planDur } from './sim/controller';
 import { SimulatedController } from './simulatedController';
+import { EventWriter } from './eventWriter';
+import { EventLogModel } from '../models/eventLog.model';
+import { windowedDelta, type CounterSample } from './sim/windowed';
 import type { ControllerAdapter } from './controllerAdapter';
 import { DEFAULT_DURATIONS } from './sim/constants';
 import type { JunctionDef, Mode, SimState } from './sim/types';
@@ -54,6 +57,11 @@ export class SimServer {
   /** Guards against a slow provider call overlapping the next sweep. */
   private reviewing = false;
   private readonly lastMetricsAt = new Map<string, number>();
+  /** Cumulative counters as of the last written snapshot, per junction. */
+  private readonly lastCounters = new Map<string, CounterSample>();
+  private readonly events = new EventWriter((rows) =>
+    EventLogModel.insertMany(rows).then(() => undefined)
+  );
   private onBroadcast: ((snapshot: WireSnapshot) => void) | null = null;
   private onLog: ((id: string, entries: SimState['logs']) => void) | null = null;
   private readonly lastLogFingerprint = new Map<string, string>();
@@ -76,10 +84,34 @@ export class SimServer {
         // Seeded from the junction id so a restart replays the same traffic.
         seed: hashSeed(row.id),
       });
+      this.attachLogSink(row.id, state);
       this.states.set(row.id, state);
       this.adapters.set(row.id, new SimulatedController(row.id, state));
     }
+
+    // The restart marker every chart annotation and History event stream is
+    // built from. One row per junction, so a junction-scoped view still sees
+    // its own restart.
+    try {
+      await EventLogModel.insertMany(
+        rows.map((row) => ({
+          junctionId: row.id,
+          simT: 0,
+          tag: 'sys' as const,
+          msg: 'Simulator started (counters reset)',
+        }))
+      );
+    } catch (err) {
+      logger.error({ err }, 'failed to record simulator start');
+    }
+
+    this.events.start();
     logger.info({ junctions: this.defs.size }, 'simulation server initialised');
+  }
+
+  /** Routes the controller's log entries into the batched `event_log` writer. */
+  private attachLogSink(id: string, state: SimState): void {
+    state.onLog = (entry) => this.events.push(id, entry);
   }
 
   setBroadcaster(fn: (snapshot: WireSnapshot) => void): void {
@@ -103,6 +135,7 @@ export class SimServer {
     this.reviewTimer = null;
     if (this.alertTimer) clearInterval(this.alertTimer);
     this.alertTimer = null;
+    void this.events.stop();
   }
 
   /** Evaluates the alert rules. Far below the tick rate; alerts are not urgent. */
@@ -288,6 +321,15 @@ export class SimServer {
       (_, leg) => S.vehs.filter((v) => v.path.legA === leg && v.s < v.path.stopS).length
     );
 
+    // The stored `served` and `wait_avg` are cumulative since start, so the
+    // interval that actually happened is the difference from the last snapshot.
+    const counters: CounterSample = { served: S.stats.served, waitSum: S.stats.waitSum };
+    const { servedDelta, waitInterval } = windowedDelta(
+      this.lastCounters.get(id) ?? null,
+      counters
+    );
+    this.lastCounters.set(id, counters);
+
     void MetricsModel.insertSnapshot({
       junctionId: id,
       mode: S.ctl.mode,
@@ -298,6 +340,8 @@ export class SimServer {
       waitAvg: S.stats.served > 0 ? S.stats.waitSum / S.stats.served : 0,
       waitMax: S.stats.waitMax,
       served: S.stats.served,
+      servedDelta,
+      waitInterval,
       pedActive: S.ctl.pedActive || S.ctl.pedPending,
       preemptActive: S.ctl.preempt !== null,
     }).catch((err) => {
@@ -424,8 +468,12 @@ export class SimServer {
           demand: [],
           seed: hashSeed(id),
         });
+        this.attachLogSink(id, fresh);
         this.states.set(id, fresh);
         this.adapters.set(id, new SimulatedController(id, fresh));
+        // The fresh state starts its counters again, so the next snapshot has
+        // no interval to report.
+        this.lastCounters.delete(id);
         return { ok: true, status: {} };
       }
 

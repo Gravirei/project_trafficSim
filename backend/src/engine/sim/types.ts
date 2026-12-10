@@ -190,4 +190,7 @@ export interface SimState {
   pending: number[];
   // UI hooks (set by useDeskController)
   onToast?: (msg: string) => void;
+  /** Called for every controller log entry as it is produced, so the server
+   *  can persist the ones worth keeping without polling `logs`. */
+  onLog?: (entry: { simT: number; tag: LogTag; msg: string }) => void;
 }

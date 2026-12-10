@@ -21,6 +21,8 @@ export interface MetricsRow {
   wait_avg: number;
   wait_max: number;
   served: number;
+  served_delta: number | null;
+  wait_interval: number | null;
   ped_active: boolean;
   preempt_active: boolean;
 }
@@ -57,6 +59,13 @@ function num(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** null-preserving counterpart of `num`, for the nullable windowed columns. */
+function numOrNull(v: unknown): number | null {
+  if (v === null || v === undefined) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
 /** Convert a DB row to the public shape, coercing int8/bigint strings. */
 function toPublicRow(row: Record<string, unknown>): MetricsRow {
   const queues = row.queues;
@@ -74,6 +83,8 @@ function toPublicRow(row: Record<string, unknown>): MetricsRow {
     wait_avg: num(row.wait_avg),
     wait_max: num(row.wait_max),
     served: num(row.served),
+    served_delta: numOrNull(row.served_delta),
+    wait_interval: numOrNull(row.wait_interval),
     ped_active: row.ped_active === true,
     preempt_active: row.preempt_active === true,
   };
@@ -90,6 +101,10 @@ export interface MetricsSnapshot {
   waitAvg: number;
   waitMax: number;
   served: number;
+  /** Vehicles served since the previous snapshot; null when unknown. */
+  servedDelta: number | null;
+  /** Mean wait of those vehicles; null when unknown or none served. */
+  waitInterval: number | null;
   pedActive: boolean;
   preemptActive: boolean;
 }
@@ -104,8 +119,8 @@ export const MetricsModel = {
     await pool.query(
       `INSERT INTO metrics_snapshots
          (junction_id, mode, sim_t, phase, "interval", queues, queue_max, queue_avg,
-          wait_avg, wait_max, served, ped_active, preempt_active)
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13)`,
+          wait_avg, wait_max, served, served_delta, wait_interval, ped_active, preempt_active)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
       [
         snap.junctionId,
         snap.mode,
@@ -118,6 +133,8 @@ export const MetricsModel = {
         snap.waitAvg,
         snap.waitMax,
         snap.served,
+        snap.servedDelta,
+        snap.waitInterval,
         snap.pedActive,
         snap.preemptActive,
       ]
@@ -238,7 +255,7 @@ export const MetricsModel = {
     const result = await pool.query<Record<string, unknown>>(
       `SELECT id, junction_id, mode, recorded_at, sim_t, phase, "interval", queues,
               queue_max, queue_avg, wait_avg, wait_max, served,
-              ped_active, preempt_active
+              served_delta, wait_interval, ped_active, preempt_active
          FROM metrics_snapshots
         WHERE ($1::text IS NULL OR junction_id = $1)
           AND recorded_at >= $2

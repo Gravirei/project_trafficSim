@@ -34,7 +34,7 @@
 import { clamp, fmtClock } from './helpers';
 import { CONTROL } from './constants';
 import { makeVeh } from './vehicles';
-import type { LogEntry, Move, Phase, SimState } from './types';
+import type { LogEntry, LogTag, Move, Phase, SimState } from './types';
 
 /** The fixed plan for a phase: the "thru" or "left" timing from the database. */
 export function planDur(S: SimState, pIdx: number = S.ctl.phase): number {
@@ -195,6 +195,12 @@ function pushLog(S: SimState, tag: 'phase' | 'ev' | 'ped' | 'mode' | 'sys', msg:
   const entry: LogEntry = { t: fmtClock(7 * 3600 + S.simT), tag, msg };
   S.logs.push(entry);
   if (S.logs.length > 70) S.logs.shift();
+  S.onLog?.({ simT: S.simT, tag, msg });
+}
+
+/** Adds an entry to the controller log from outside the step loop. */
+export function logEvent(S: SimState, tag: LogTag, msg: string): void {
+  pushLog(S, tag, msg);
 }
 
 export function termGreen(S: SimState): void {

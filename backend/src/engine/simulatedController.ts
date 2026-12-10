@@ -1,5 +1,5 @@
 import type { JunctionDef, Mode, SimState } from './sim/types';
-import { preemptFor, requestPhase, termGreen } from './sim/controller';
+import { logEvent, preemptFor, requestPhase, termGreen } from './sim/controller';
 import type { ControllerAdapter, ControllerState, TimingPatch } from './controllerAdapter';
 
 /**
@@ -37,7 +37,15 @@ export class SimulatedController implements ControllerAdapter {
   }
 
   setMode(mode: Mode): { ok: true } | { ok: false; reason: string } {
+    const previous = this.state.ctl.mode;
     this.state.ctl.mode = mode;
+    if (mode !== previous) {
+      logEvent(
+        this.state,
+        'mode',
+        `MODE CHANGED — ${previous.toUpperCase()} → ${mode.toUpperCase()}`
+      );
+    }
     return { ok: true };
   }
 

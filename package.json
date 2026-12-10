@@ -15,6 +15,8 @@
     "db:up": "docker compose -f postgres-setup/docker-compose.yml up -d",
     "db:down": "docker compose -f postgres-setup/docker-compose.yml down",
     "db:up:wait": "docker compose -f postgres-setup/docker-compose.yml up -d --wait",
+    "db:test:prepare": "npm run db:test:prepare --workspace=backend",
+    "db:clean-test-experiments": "npm run db:clean-test-experiments --workspace=backend --",
     "start:backend": "npm run dev --workspace=backend",
     "start:frontend": "npm run dev --workspace=frontend",
     "dev": "node scripts/dev.mjs",
