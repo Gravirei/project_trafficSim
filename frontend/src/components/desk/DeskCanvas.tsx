@@ -9,6 +9,15 @@ import {
   type SceneVehicle,
   type SceneView,
 } from '@/lib/sim/render-scene';
+import {
+  advanceClock,
+  createBuffer,
+  createClock,
+  interpolate,
+  pushSnapshot,
+  type InterpSnapshot,
+  type InterpVehicle,
+} from '@/lib/sim/interpolate';
 import type { JunctionDef } from '@/lib/sim/types';
 import type { WireSnapshot } from '@/lib/junction/socket';
 import { useAppearance } from '@/components/appearance/AppearanceProvider';
@@ -22,23 +31,6 @@ interface DeskCanvasProps {
   labels: boolean;
   detectors: boolean;
   paths: boolean;
-}
-
-function toSceneVehicles(rows: (number | string)[][]): SceneVehicle[] {
-  return rows.map((r) => ({
-    x: r[1] as number,
-    v: r[4] as number,
-    y: r[2] as number,
-    ang: r[3] as number,
-    len: r[6] as number,
-    w: r[7] as number,
-    type: r[8] as SceneVehicle['type'],
-    color: r[9] as string,
-    brk: r[5] === 1,
-    legA: r[10] as number,
-    laneId: r[11] as number,
-    s: r[12] as number,
-  }));
 }
 
 /**
@@ -63,25 +55,38 @@ export function DeskCanvas({ def, snapshot, labels, detectors, paths }: DeskCanv
     [def.legs, def.hw]
   );
 
-  const state = useMemo<SceneState>(() => {
-    const tick = snapshot;
-    return {
-      vehicles: tick ? toSceneVehicles(tick.vehicles) : [],
-      peds: (tick?.peds ?? []).map((r) => ({
-        leg: r[0],
-        dir: (r[1] === -1 ? -1 : 1) as 1 | -1,
-        t: r[2],
-        off: r[3],
-      })),
-      phase: tick?.phase ?? 0,
-      interval: tick?.interval ?? 'G',
-      simT: tick?.simT ?? 0,
-      queues: tick?.queues ?? def.legs.map(() => 0),
-      pedActive: tick?.pedActive ?? false,
-      pedSide: tick?.pedSide ?? 0,
-      pedPending: tick?.pedPending ?? false,
+  // The snapshots live in a ref, not in React state: the animation loop must
+  // not be torn down and rebuilt ten times a second.
+  const bufferRef = useRef(createBuffer());
+  const clockRef = useRef(createClock());
+
+  useEffect(() => {
+    if (!snapshot) return;
+    const vehicles: InterpVehicle[] = snapshot.vehicles.map((r) => ({
+      id: r[0] as number,
+      x: r[1] as number,
+      y: r[2] as number,
+      ang: r[3] as number,
+      v: r[4] as number,
+      brk: r[5] as number,
+      len: r[6] as number,
+      w: r[7] as number,
+      type: r[8] as string,
+      color: r[9] as string,
+      legA: r[10] as number,
+      laneId: r[11] as number,
+      s: r[12] as number,
+    }));
+    const next: InterpSnapshot = {
+      id: snapshot.id,
+      simT: snapshot.simT,
+      receivedAt: performance.now(),
+      vehicles,
+      peds: snapshot.peds.map((r) => ({ leg: r[0], dir: r[1], t: r[2], off: r[3] })),
+      source: snapshot,
     };
-  }, [snapshot, def.legs]);
+    pushSnapshot(bufferRef.current, next);
+  }, [snapshot]);
 
   const cssBase = useCallback(() => {
     const el = canvasRef.current;
@@ -148,25 +153,61 @@ export function DeskCanvas({ def, snapshot, labels, detectors, paths }: DeskCanv
     return () => observer.disconnect();
   }, [fit]);
 
-  // One frame per animation frame; the scene is redrawn through the transform.
+  // One long-lived animation loop. It reads the snapshot buffer from a ref, so
+  // a new snapshot never restarts it.
   useEffect(() => {
     let id = 0;
     const frame = () => {
       const el = canvasRef.current;
-      if (el) {
-        drawScene(el, geometry, def, state, {
-          theme: mode === 'light' ? 'light' : 'dark',
-          view: viewRef.current,
-          labels,
-          detectors,
-          paths,
-        });
+      const buffer = bufferRef.current;
+      if (el && buffer.snapshots.length > 0) {
+        const renderSimT = advanceClock(clockRef.current, buffer, performance.now());
+        const frameData = interpolate(buffer, renderSimT);
+        if (frameData) {
+          const base = frameData.base.source as WireSnapshot;
+          const state: SceneState = {
+            vehicles: frameData.vehicles.map((v): SceneVehicle => ({
+              x: v.x,
+              y: v.y,
+              ang: v.ang,
+              v: v.v,
+              len: v.len,
+              w: v.w,
+              type: v.type as SceneVehicle['type'],
+              color: v.color,
+              brk: v.brk === 1,
+              legA: v.legA,
+              laneId: v.laneId,
+              s: v.s,
+            })),
+            peds: frameData.peds.map((p) => ({
+              leg: p.leg,
+              dir: (p.dir === -1 ? -1 : 1) as 1 | -1,
+              t: p.t,
+              off: p.off,
+            })),
+            phase: base.phase,
+            interval: base.interval,
+            simT: frameData.simT,
+            queues: base.queues,
+            pedActive: base.pedActive,
+            pedSide: base.pedSide,
+            pedPending: base.pedPending,
+          };
+          drawScene(el, geometry, def, state, {
+            theme: mode === 'light' ? 'light' : 'dark',
+            view: viewRef.current,
+            labels,
+            detectors,
+            paths,
+          });
+        }
       }
       id = requestAnimationFrame(frame);
     };
     id = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(id);
-  }, [geometry, def, state, mode, labels, detectors, paths]);
+  }, [geometry, def, mode, labels, detectors, paths]);
 
   // wheel / trackpad zoom around the pointer
   useEffect(() => {
