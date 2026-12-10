@@ -297,6 +297,7 @@ export function AiControlView() {
           counts={counts}
           performance={performance}
           spend={state.spend}
+          spendBySource={state.spendBySource}
           stopped={stopped}
           onStop={() => void stop()}
         />
@@ -319,7 +320,12 @@ export function AiControlView() {
       </section>
 
       <section className="aipane" hidden={tab !== 'budget'}>
-        <BudgetPane {...pane} spend={state.spend} catalogue={catalogue} />
+        <BudgetPane
+          {...pane}
+          spend={state.spend}
+          spendBySource={state.spendBySource}
+          catalogue={catalogue}
+        />
       </section>
 
       <section className="aipane" hidden={tab !== 'safety'}>

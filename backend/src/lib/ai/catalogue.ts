@@ -46,6 +46,22 @@ interface CacheEntry {
 
 const cache = new Map<string, CacheEntry>();
 
+/** The last catalogue per host and model id, for the context window. */
+const KNOWN_MODELS = new Map<string, ModelInfo>();
+
+function hostOf(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).host;
+  } catch {
+    return baseUrl;
+  }
+}
+
+/** What the last catalogue fetch said about a model, if it has been fetched. */
+export function catalogueModel(baseUrl: string, id: string): ModelInfo | null {
+  return KNOWN_MODELS.get(`${hostOf(baseUrl)} ${id}`) ?? null;
+}
+
 function keyOf(provider: string, baseUrl: string): string {
   return `${provider}|${baseUrl.replace(/\/$/, '')}`;
 }
@@ -224,14 +240,18 @@ export async function getCatalogue(opts: {
 
   try {
     const models = await load(opts);
-    cache.set(key, { models, fetchedAt: Date.now() });
+    const fetchedAt = Date.now();
+    cache.set(key, { models, fetchedAt });
+    const host = hostOf(opts.baseUrl);
+    for (const model of models) KNOWN_MODELS.set(`${host} ${model.id}`, model);
     // The provider's prices are what the cost of a call is worked out from.
     registerModelPrices(opts.baseUrl, models);
     return {
       provider: opts.provider,
       baseUrl: opts.baseUrl,
       models,
-      fetchedAt: new Date().toISOString(),
+      // The moment the list was fetched, so a later cached read agrees.
+      fetchedAt: new Date(fetchedAt).toISOString(),
       error: null,
       stale: false,
     };
@@ -251,4 +271,5 @@ export async function getCatalogue(opts: {
 /** Drops every cached list. Used by tests. */
 export function clearCatalogueCache(): void {
   cache.clear();
+  KNOWN_MODELS.clear();
 }

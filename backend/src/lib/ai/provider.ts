@@ -1,3 +1,5 @@
+import type { ModelMeta, ModelPrice } from './agentConfig';
+
 /**
  * OpenAI-compatible chat adapter.
  *
@@ -34,6 +36,10 @@ export interface ChatRequest {
   /** Null for a local model server, which needs no credential. */
   apiKey: string | null;
   model: string;
+  /** What the operator entered for this model: its list price and context. */
+  modelMeta?: ModelMeta;
+  /** When the call is made, for off-peak pricing. Tests pass their own. */
+  now?: Date;
   /** The single-turn form. Omit both when `messages` is given. */
   system?: string;
   user?: string;
@@ -47,16 +53,20 @@ export interface ChatRequest {
   timeoutMs?: number;
 }
 
+export type CostSource = 'provider' | 'list_price' | 'catalogue' | 'estimate';
+
 export interface ChatResponse {
   content: string;
   toolCalls: ChatToolCall[];
   promptTokens: number;
   outputTokens: number;
   latencyMs: number;
-  /** What the call cost, in USD. The provider's own figure when it gives one. */
+  /** What the call cost, in USD. */
   costUsd: number;
-  /** True when the cost is a guess rather than the provider's own figure. */
+  /** True only when the cost is a guess: no provider figure, list price or catalogue. */
   costEstimated: boolean;
+  /** Where the cost came from, so the console can label it honestly. */
+  costSource: CostSource;
   finishReason: string | null;
 }
 
@@ -195,6 +205,45 @@ function describeStatus(
   return { kind: 'http', message: `provider returned ${status}: ${detail}` };
 }
 
+/** Tokens the provider served from its cache, whichever field it used. */
+export function cachedTokens(usage: {
+  prompt_cache_hit_tokens?: number;
+  prompt_tokens_details?: { cached_tokens?: number };
+}): number {
+  const hit = usage.prompt_cache_hit_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? 0;
+  const n = Number(hit);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** Whether a call at this moment falls outside the peak windows. */
+export function isOffPeak(offPeak: ModelPrice['offPeak'], at: Date): boolean {
+  if (!offPeak) return false;
+  const day = at.getUTCDay();
+  if (offPeak.weekdaysOnly && (day === 0 || day === 6)) return true;
+
+  const clock = at.toISOString().slice(11, 16);
+  const inPeak = offPeak.windowsUtc.some(([from, to]) =>
+    from <= to ? clock >= from && clock < to : clock >= from || clock < to
+  );
+  return !inPeak;
+}
+
+/** What a call costs at a list price, with the cache and the off-peak discount. */
+export function listPriceCost(
+  price: ModelPrice,
+  usage: { promptTokens: number; outputTokens: number; cachedTokens: number },
+  at: Date
+): number {
+  const uncached = Math.max(0, usage.promptTokens - usage.cachedTokens);
+  const cachedRate = price.cachedInputPerM ?? price.inputPerM;
+  const base =
+    (uncached * price.inputPerM +
+      usage.cachedTokens * cachedRate +
+      usage.outputTokens * price.outputPerM) /
+    1_000_000;
+  return isOffPeak(price.offPeak, at) ? base * price.offPeak!.factor : base;
+}
+
 function parseToolCalls(raw: unknown): ChatToolCall[] {
   if (!Array.isArray(raw)) return [];
   const calls: ChatToolCall[] = [];
@@ -275,6 +324,8 @@ export async function chat(request: ChatRequest): Promise<ChatResponse> {
       completion_tokens?: number;
       cost?: number;
       total_cost?: number;
+      prompt_cache_hit_tokens?: number;
+      prompt_tokens_details?: { cached_tokens?: number };
     };
   };
   try {
@@ -319,21 +370,31 @@ export async function chat(request: ChatRequest): Promise<ChatResponse> {
   const promptTokens = payload.usage?.prompt_tokens ?? 0;
   const outputTokens = payload.usage?.completion_tokens ?? 0;
 
-  // What the call cost: the provider's own figure, then the catalogue, then a
-  // guess that is flagged as one.
+  // What the call cost, in order of how much it can be trusted: the provider's
+  // own figure, then the list price an operator entered, then the provider's
+  // catalogue, then a guess that is labelled as one.
   const reported = payload.usage?.cost ?? payload.usage?.total_cost;
   let costUsd: number;
-  let costEstimated = false;
+  let costSource: CostSource;
   if (typeof reported === 'number' && Number.isFinite(reported)) {
     costUsd = reported;
+    costSource = 'provider';
+  } else if (request.modelMeta?.price) {
+    costUsd = listPriceCost(
+      request.modelMeta.price,
+      { promptTokens, outputTokens, cachedTokens: cachedTokens(payload.usage ?? {}) },
+      request.now ?? new Date()
+    );
+    costSource = 'list_price';
   } else {
     const price = cataloguePrice(request.baseUrl, request.model);
     if (price) {
       costUsd =
         (promptTokens / 1_000_000) * price.input + (outputTokens / 1_000_000) * price.output;
+      costSource = 'catalogue';
     } else {
       costUsd = estimateCostUsd(request.model, promptTokens, outputTokens, !request.apiKey);
-      costEstimated = true;
+      costSource = 'estimate';
     }
   }
 
@@ -344,7 +405,8 @@ export async function chat(request: ChatRequest): Promise<ChatResponse> {
     outputTokens,
     latencyMs: Date.now() - started,
     costUsd,
-    costEstimated,
+    costEstimated: costSource === 'estimate',
+    costSource,
     finishReason,
   };
 }

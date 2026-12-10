@@ -11,6 +11,7 @@ import {
 import { dataBlock, systemPrompt } from './prompt';
 import { callTool, shortArgs, toolSpecs } from './tools';
 import { findJunctionByCode } from './tools/lookup';
+import { catalogueModel } from './catalogue';
 import type { ToolContext } from './tools/types';
 
 /**
@@ -77,6 +78,72 @@ function parseArgs(raw: string): Record<string, unknown> {
   }
 }
 
+/** Roughly how many characters a model sees as one token. */
+const CHARS_PER_TOKEN = 4;
+/** The share of the context window a prompt may use before it is trimmed. */
+const CONTEXT_SHARE = 0.9;
+/** What a model is assumed to take when nothing says otherwise. */
+const DEFAULT_CONTEXT = 128_000;
+/** A tool result is never cut below this many characters. */
+const MIN_TOOL_RESULT = 200;
+
+function promptChars(messages: ChatMessage[]): number {
+  return messages.reduce(
+    (sum, message) => sum + (typeof message.content === 'string' ? message.content.length : 0),
+    0
+  );
+}
+
+/**
+ * Makes a prompt fit the model's context window.
+ *
+ * The oldest history turns go first, because they are the least likely to
+ * matter to the question being asked; the system message and the question
+ * itself always stay. If that is not enough, the longest tool result is cut
+ * down, because one big result is what usually blows a prompt past the limit.
+ */
+function fitToContext(
+  messages: ChatMessage[],
+  contextLength: number
+): { messages: ChatMessage[]; dropped: number; trimmed: number } {
+  const limit = Math.floor(contextLength * CONTEXT_SHARE * CHARS_PER_TOKEN);
+  if (promptChars(messages) <= limit) return { messages, dropped: 0, trimmed: 0 };
+
+  const list = [...messages];
+  let dropped = 0;
+  let trimmed = 0;
+
+  while (promptChars(list) > limit) {
+    const question = list.map((message) => message.role).lastIndexOf('user');
+    const index = list.findIndex(
+      (message, i) => i > 0 && i < question && message.role !== 'system'
+    );
+    if (index === -1) break;
+    list.splice(index, 1);
+    dropped++;
+  }
+
+  while (promptChars(list) > limit) {
+    let longest = -1;
+    let longestLength = 0;
+    list.forEach((message, i) => {
+      if (message.role === 'tool' && message.content.length > longestLength) {
+        longest = i;
+        longestLength = message.content.length;
+      }
+    });
+    if (longest === -1 || longestLength <= MIN_TOOL_RESULT) break;
+    const keep = Math.max(MIN_TOOL_RESULT, Math.floor(longestLength / 2));
+    list[longest] = {
+      ...list[longest],
+      content: `${list[longest].content.slice(0, keep)}\n… (trimmed to fit the context window)`,
+    };
+    trimmed++;
+  }
+
+  return { messages: list, dropped, trimmed };
+}
+
 /** Tells the inbox once that today's spend has passed the warning level. */
 async function budgetNotice(spent: number, cap: number, warnPct: number): Promise<void> {
   const day = new Date().toISOString().slice(0, 10);
@@ -130,7 +197,12 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
 
     await AiModel.recordDecision({
       junctionId,
-      inputState: { question: opts.message, route: opts.route },
+      inputState: {
+        question: opts.message,
+        route: opts.route,
+        // Only the call that produced the answer can have been cut short.
+        truncated: response.toolCalls.length === 0 && response.finishReason === 'length',
+      },
       proposed,
       applied: null,
       accepted: true,
@@ -138,6 +210,7 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
       outputTokens: response.outputTokens,
       costUsd,
       costEstimated: response.costEstimated,
+      costSource: response.costSource,
       latencyMs: response.latencyMs,
       source: 'assistant',
     });
@@ -151,14 +224,30 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
     }
   };
 
+  const modelMeta = config.modelMeta[opts.connection.model];
+  const contextLength =
+    modelMeta?.contextLength ??
+    catalogueModel(opts.connection.baseUrl, opts.connection.model)?.contextLength ??
+    DEFAULT_CONTEXT;
+
   /** One model call, with the spend cap in front of it. */
   const ask = async (messages: ChatMessage[], tools: ReturnType<typeof toolSpecs> | undefined) => {
     if (Number((await AiModel.spendToday()).spent_usd) >= config.dailyCapUsd) return null;
+
+    const fitted = fitToContext(messages, contextLength);
+    if (fitted.dropped > 0 || fitted.trimmed > 0) {
+      logger.info(
+        { dropped: fitted.dropped, trimmed: fitted.trimmed, contextLength },
+        'trimmed the prompt to fit the context window'
+      );
+    }
+
     const response = await send({
       baseUrl: opts.connection.baseUrl,
       apiKey: opts.connection.apiKey,
       model: opts.connection.model,
-      messages,
+      modelMeta,
+      messages: fitted.messages,
       tools,
       maxTokens: config.maxTokens,
       timeoutMs: 30_000,
@@ -244,6 +333,10 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
         result.answer = 'The AI reached its spend cap while answering. Try again tomorrow.';
       } else {
         result.answer = response.content;
+        if (response.finishReason === 'length') {
+          result.answer +=
+            '\n\n(The answer was cut short — raise Max tokens in AI control → Budget.)';
+        }
       }
       await stream(result.answer);
       return result;
@@ -269,6 +362,10 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
 
       if (response.toolCalls.length === 0) {
         result.answer = response.content;
+        if (response.finishReason === 'length') {
+          result.answer +=
+            '\n\n(The answer was cut short — raise Max tokens in AI control → Budget.)';
+        }
         break;
       }
       if (calls >= MAX_TOOL_CALLS) {

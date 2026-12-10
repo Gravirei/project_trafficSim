@@ -98,12 +98,13 @@ function isTestModel(baseUrl: string): boolean {
 
 /** The key is never returned, only whether one is set and its last four characters. */
 async function publicConfig() {
-  const [config, key, spend] = await Promise.all([
+  const [config, key, spend, spendBySource] = await Promise.all([
     AiModel.getPublicConfig(),
     AiModel.keyStatus(),
     AiModel.spendToday(),
+    AiModel.spendBySource(),
   ]);
-  return { config, ...key, spend };
+  return { config, ...key, spend, spendBySource };
 }
 
 router.get(

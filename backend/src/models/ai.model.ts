@@ -1,4 +1,5 @@
 import pool from '../config/db';
+import type { ModelMeta } from '../lib/ai/agentConfig';
 import {
   DEFAULT_CAPABILITIES,
   DEFAULT_LIMITS,
@@ -46,6 +47,8 @@ export interface AgentConfig {
   dailyCapUsd: number;
   /** Whether the last connection test found the model able to call tools. */
   toolsSupported: boolean;
+  /** What an operator entered for models the provider does not describe. */
+  modelMeta: Record<string, ModelMeta>;
   updatedAt: string;
 }
 
@@ -88,7 +91,7 @@ export interface AppliedRow {
 
 const COLUMNS = `autonomy, action_policy, capabilities, limits, junction_scope, privacy,
                  warn_pct, max_tokens, fallback_model, provider, base_url, model,
-                 review_interval_s, daily_cap_usd, tools_supported, updated_at`;
+                 review_interval_s, daily_cap_usd, tools_supported, model_meta, updated_at`;
 
 interface ConfigRow {
   autonomy: Autonomy;
@@ -106,6 +109,7 @@ interface ConfigRow {
   review_interval_s: number;
   daily_cap_usd: string;
   tools_supported: boolean;
+  model_meta: Record<string, ModelMeta> | null;
   updated_at: Date;
 }
 
@@ -126,6 +130,7 @@ function toConfig(row: ConfigRow): AgentConfig {
     reviewIntervalS: Number(row.review_interval_s),
     dailyCapUsd: Number(row.daily_cap_usd),
     toolsSupported: row.tools_supported !== false,
+    modelMeta: row.model_meta ?? {},
     updatedAt: row.updated_at.toISOString(),
   };
 }
@@ -212,6 +217,8 @@ export const AiModel = {
       put('capabilities', JSON.stringify(patch.capabilities), '::jsonb');
     if (patch.limits !== undefined) put('limits', JSON.stringify(patch.limits), '::jsonb');
     if (patch.junctionScope !== undefined) put('junction_scope', patch.junctionScope);
+    if (patch.modelMeta !== undefined)
+      put('model_meta', JSON.stringify(patch.modelMeta), '::jsonb');
     if (patch.privacy !== undefined) put('privacy', JSON.stringify(patch.privacy), '::jsonb');
     if (patch.warnPct !== undefined) put('warn_pct', patch.warnPct);
     if (patch.maxTokens !== undefined) put('max_tokens', patch.maxTokens);
@@ -251,6 +258,19 @@ export const AiModel = {
     return result.rows[0] ?? { spent_usd: '0', reviews: 0 };
   },
 
+  /** Today's spend split by where each decision's cost came from. */
+  async spendBySource(): Promise<Record<string, number>> {
+    const result = await pool.query<{ cost_source: string | null; total: string }>(
+      `SELECT cost_source, COALESCE(SUM(cost_usd), 0)::numeric(10,6)::text AS total
+         FROM ai_decision
+        WHERE decided_at >= date_trunc('day', NOW())
+        GROUP BY cost_source`
+    );
+    const bySource: Record<string, number> = {};
+    for (const row of result.rows) bySource[row.cost_source ?? 'unknown'] = Number(row.total);
+    return bySource;
+  },
+
   async recordDecision(entry: {
     /** Null for a decision about the network rather than one junction. */
     junctionId: string | null;
@@ -265,6 +285,8 @@ export const AiModel = {
     costUsd: number;
     /** True when the cost was worked out rather than reported by the provider. */
     costEstimated?: boolean;
+    /** Where the cost came from: the provider, a list price, the catalogue, or a guess. */
+    costSource?: 'provider' | 'list_price' | 'catalogue' | 'estimate';
     latencyMs?: number | null;
     source?: 'review' | 'assistant' | 'briefing' | 'suggestion' | 'test';
     suggestionId?: string | null;
@@ -272,8 +294,9 @@ export const AiModel = {
     const result = await pool.query<{ id: string }>(
       `INSERT INTO ai_decision
          (junction_id, input_state, proposed, applied, accepted, reject_reason,
-          reasoning, prompt_tokens, output_tokens, cost_usd, cost_estimated, latency_ms, source, suggestion_id)
-       VALUES ($1,$2::jsonb,$3::jsonb,$4::jsonb,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+          reasoning, prompt_tokens, output_tokens, cost_usd, cost_estimated, cost_source,
+          latency_ms, source, suggestion_id)
+       VALUES ($1,$2::jsonb,$3::jsonb,$4::jsonb,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
        RETURNING id`,
       [
         entry.junctionId,
@@ -287,6 +310,7 @@ export const AiModel = {
         entry.outputTokens ?? null,
         entry.costUsd,
         entry.costEstimated ?? false,
+        entry.costSource ?? null,
         entry.latencyMs ?? null,
         entry.source ?? 'review',
         entry.suggestionId ?? null,

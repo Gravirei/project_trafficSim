@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import type { ApiAiModel } from '@/lib/api/types';
+import type { ApiAiModel, ApiAiModelMeta } from '@/lib/api/types';
 
 /**
  * The model picker: the provider's own catalogue, searchable and filtered.
@@ -16,25 +16,37 @@ const MAX_ROWS = 100;
 
 type Sort = 'price' | 'context' | 'name';
 
-function contextLabel(tokens: number | null): string {
-  if (tokens === null) return '—';
+function contextLabel(tokens: number | null | undefined): string {
+  if (tokens === null || tokens === undefined) return '—';
   if (tokens >= 1_000_000) return `${Math.round(tokens / 1_000_000)}M`;
   return `${Math.round(tokens / 1000)}k`;
 }
 
-function priceLabel(value: number | null): string {
-  if (value === null) return '—';
+function priceLabel(value: number | null | undefined): string {
+  if (value === null || value === undefined) return '—';
   if (value === 0) return '$0';
   if (value < 0.01) return `$${value.toFixed(4)}`;
   if (value < 1) return `$${value.toFixed(3)}`;
   return `$${value.toFixed(2)}`;
 }
 
-function costLabel(model: ApiAiModel): string {
-  if (model.local) return 'local';
-  if (model.priceVaries) return 'price varies';
-  if (model.free) return 'free';
-  return `${priceLabel(model.priceInPerM)} in · ${priceLabel(model.priceOutPerM)} out`;
+/** What a row says about cost: the provider's price, or the entered list price. */
+function costLabel(model: ApiAiModel, meta?: ApiAiModelMeta): string {
+  if (model.priceInPerM !== null && model.priceOutPerM !== null) {
+    if (model.local) return 'local';
+    if (model.priceVaries) return 'price varies';
+    if (model.free) return 'free';
+    return `${priceLabel(model.priceInPerM)} in · ${priceLabel(model.priceOutPerM)} out`;
+  }
+  if (meta?.price) {
+    return `list price ${priceLabel(meta.price.inputPerM)} in · ${priceLabel(meta.price.outputPerM)} out`;
+  }
+  return 'no price';
+}
+
+/** The context window: the provider's, or the one the operator entered. */
+function contextOf(model: ApiAiModel, meta?: ApiAiModelMeta): number | null {
+  return model.contextLength ?? meta?.contextLength ?? null;
 }
 
 function minutesAgo(iso: string): string {
@@ -46,6 +58,8 @@ function minutesAgo(iso: string): string {
 
 interface ModelPickerProps {
   models: ApiAiModel[];
+  /** What the operator entered, per model id. */
+  modelMeta: Record<string, ApiAiModelMeta>;
   value: string;
   onChange: (id: string) => void;
   loading: boolean;
@@ -58,6 +72,7 @@ interface ModelPickerProps {
 
 export function ModelPicker({
   models,
+  modelMeta,
   value,
   onChange,
   loading,
@@ -74,6 +89,7 @@ export function ModelPicker({
   const [sort, setSort] = useState<Sort>('price');
 
   const chosen = models.find((model) => model.id === value) ?? null;
+  const chosenMeta = modelMeta[value];
   const needle = search.trim().toLowerCase();
 
   const matches = useMemo(() => {
@@ -171,8 +187,12 @@ export function ModelPicker({
             <span className="mp-id" title={value}>
               {value}
             </span>
-            <span className="mp-cost">{chosen ? costLabel(chosen) : 'not in the list'}</span>
-            <span className="mp-ctx">{chosen ? contextLabel(chosen.contextLength) : '—'}</span>
+            <span className="mp-cost">
+              {chosen ? costLabel(chosen, chosenMeta) : 'not in the list'}
+            </span>
+            <span className="mp-ctx">
+              {chosen ? contextLabel(contextOf(chosen, chosenMeta)) : '—'}
+            </span>
             <span className="mp-badges">
               {chosen?.tools && <i className="mp-badge">tools</i>}
               {chosen?.structuredOutput && <i className="mp-badge">JSON</i>}
@@ -196,8 +216,8 @@ export function ModelPicker({
             <span className="mp-id" title={model.id}>
               {model.id}
             </span>
-            <span className="mp-cost">{costLabel(model)}</span>
-            <span className="mp-ctx">{contextLabel(model.contextLength)}</span>
+            <span className="mp-cost">{costLabel(model, modelMeta[model.id])}</span>
+            <span className="mp-ctx">{contextLabel(contextOf(model, modelMeta[model.id]))}</span>
             <span className="mp-badges">
               {model.tools && <i className="mp-badge">tools</i>}
               {model.structuredOutput && <i className="mp-badge">JSON</i>}
@@ -237,7 +257,7 @@ export function ModelPicker({
 
       {error && <div className="hint mp-error">{error}</div>}
 
-      {chosen && !chosen.tools && (
+      {chosen && !chosen.tools && !modelMeta[value]?.price && (
         <div className="hint mp-warn">
           The assistant will run in simple mode (no live data lookups).
         </div>

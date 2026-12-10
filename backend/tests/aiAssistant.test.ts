@@ -51,6 +51,7 @@ const mockModel = async (request: ChatRequest): Promise<ChatResponse> => {
     latencyMs: 1,
     costUsd: 0,
     costEstimated: false,
+    costSource: 'provider' as const,
     finishReason: null,
   };
 };
@@ -150,6 +151,76 @@ async function ask(
 }
 
 describe('the assistant', () => {
+  const reply = (extra: Record<string, unknown> = {}) => ({
+    content: 'ok',
+    toolCalls: [],
+    promptTokens: 10,
+    outputTokens: 10,
+    latencyMs: 1,
+    costUsd: 0,
+    costEstimated: false,
+    costSource: 'provider' as const,
+    finishReason: 'stop',
+    ...extra,
+  });
+
+  it('drops the oldest history turns when the prompt would not fit', async () => {
+    const base = await AiModel.getPublicConfig();
+    const ctx: ToolContext = {
+      ...adminCtx,
+      config: { ...base!, modelMeta: { mock: { contextLength: 1000 } } },
+    };
+    const history = Array.from({ length: 10 }, (_, i) => ({
+      role: 'user' as const,
+      content: `${i} ${'x'.repeat(400)}`,
+    }));
+
+    const seen: ChatRequest[] = [];
+    const send = async (request: ChatRequest) => {
+      seen.push(request);
+      return reply();
+    };
+
+    await runAssistant({
+      ctx,
+      message: 'the question',
+      history,
+      route: '/app',
+      toolSupport: true,
+      connection: { baseUrl: 'http://localhost:4599/v1', apiKey: null, model: 'mock', free: true },
+      emit: () => {},
+      send,
+      chunkDelayMs: 0,
+    });
+
+    const sent = seen[0].messages!;
+    expect(sent[0].role).toBe('system');
+    expect(sent[sent.length - 1].content).toBe('the question');
+    // Some history went, and what is left is the newest of it.
+    const turns = sent.filter((message) => message.role === 'user');
+    expect(turns.length).toBeLessThan(history.length);
+    expect(turns[turns.length - 2]?.content).toContain('9 ');
+  });
+
+  it('says when the answer was cut short, and records it', async () => {
+    const { result } = await ask(adminCtx, 'A long question', async () =>
+      reply({ content: 'The answer so far', finishReason: 'length' })
+    );
+
+    expect(result.answer).toContain('The answer so far');
+    expect(result.answer).toContain('cut short');
+    expect(result.answer).toContain('raise Max tokens');
+
+    const decision = await pool.query<{
+      input_state: { truncated?: boolean };
+      cost_source: string;
+    }>(
+      "SELECT input_state, cost_source FROM ai_decision WHERE source = 'assistant' ORDER BY id DESC LIMIT 1"
+    );
+    expect(decision.rows[0].input_state.truncated).toBe(true);
+    expect(decision.rows[0].cost_source).toBe('provider');
+  });
+
   it('answers through a tool round trip and records the model call', async () => {
     const { result, events } = await ask(adminCtx, 'Why is T14 slow?');
 
@@ -208,6 +279,7 @@ describe('the assistant', () => {
           latencyMs: 1,
           costUsd: 0,
           costEstimated: false,
+          costSource: 'provider' as const,
           finishReason: null,
         };
       }
@@ -222,6 +294,7 @@ describe('the assistant', () => {
         latencyMs: 1,
         costUsd: 0,
         costEstimated: false,
+        costSource: 'provider' as const,
         finishReason: null,
       };
     };
@@ -259,6 +332,7 @@ describe('the assistant', () => {
           latencyMs: 1,
           costUsd: 0,
           costEstimated: false,
+          costSource: 'provider' as const,
           finishReason: null,
         };
       }
@@ -270,6 +344,7 @@ describe('the assistant', () => {
         latencyMs: 1,
         costUsd: 0,
         costEstimated: false,
+        costSource: 'provider' as const,
         finishReason: null,
       };
     };
@@ -300,6 +375,7 @@ describe('the assistant', () => {
         latencyMs: 1,
         costUsd: 0,
         costEstimated: false,
+        costSource: 'provider' as const,
         finishReason: null,
       };
     };
@@ -325,6 +401,7 @@ describe('the assistant', () => {
           latencyMs: 1,
           costUsd: 0,
           costEstimated: false,
+          costSource: 'provider' as const,
           finishReason: null,
         };
       }
@@ -348,6 +425,7 @@ describe('the assistant', () => {
         latencyMs: 1,
         costUsd: 0,
         costEstimated: false,
+        costSource: 'provider' as const,
         finishReason: null,
       };
     };
@@ -399,6 +477,7 @@ describe('the assistant', () => {
         latencyMs: 1,
         costUsd: 0,
         costEstimated: false,
+        costSource: 'provider' as const,
         finishReason: null,
       };
     };

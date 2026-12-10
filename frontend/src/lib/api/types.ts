@@ -346,6 +346,26 @@ export interface ApiAiLimits {
   aiModeMax: number;
 }
 
+export interface ApiAiModelPrice {
+  inputPerM: number;
+  cachedInputPerM?: number;
+  outputPerM: number;
+  offPeak?: {
+    factor: number;
+    /** Peak windows in UTC, as [from, to) pairs. */
+    windowsUtc: Array<[string, string]>;
+    weekdaysOnly: boolean;
+  };
+}
+
+/** What an operator entered for a model the provider does not describe. */
+export interface ApiAiModelMeta {
+  contextLength?: number;
+  maxOutput?: number;
+  price?: ApiAiModelPrice;
+  source?: string;
+}
+
 export interface ApiAiConfig {
   autonomy: ApiAutonomy;
   actionPolicy: Record<ApiAiAction, ApiAiPolicy>;
@@ -363,6 +383,7 @@ export interface ApiAiConfig {
   dailyCapUsd: number;
   /** Whether the last connection test found the model able to call tools. */
   toolsSupported?: boolean;
+  modelMeta: Record<string, ApiAiModelMeta>;
   updatedAt: string;
 }
 
@@ -372,9 +393,12 @@ export interface ApiAiConfigResponse {
   keyHint: string | null;
   secretConfigured: boolean;
   spend: { spent_usd: string; reviews: number };
+  /** Today's spend split by where each decision's cost came from. */
+  spendBySource: Record<string, number>;
 }
 
 export interface ApiAiConfigPatch {
+  modelMeta?: Record<string, ApiAiModelMeta>;
   autonomy?: ApiAutonomy;
   actionPolicy?: Record<ApiAiAction, ApiAiPolicy>;
   capabilities?: Record<ApiAiCapability, boolean>;

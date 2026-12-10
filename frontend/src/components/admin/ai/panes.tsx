@@ -19,8 +19,9 @@ import type {
   ApiJunctionStat,
 } from '@/lib/api/types';
 import { ModelPicker } from './ModelPicker';
+import { ModelDetails } from './ModelDetails';
 import { ACTIONS, CAPABILITIES, LEVELS, PRIVACY, PROVIDERS, type AiDraft } from './types';
-import type { ApiAiCatalogue } from '@/lib/api/types';
+import type { ApiAiCatalogue, ApiAiModelMeta } from '@/lib/api/types';
 
 /**
  * The eight tabs of AI control. Each one is a single column; the state and the
@@ -37,6 +38,20 @@ export interface PaneProps {
 }
 
 /* ------------------------------------------------------------------ shared */
+
+/**
+ * How today's spend should be labelled: a guess gets "≈", a list price the
+ * operator entered gets "list price", and a figure the provider reported gets
+ * nothing.
+ */
+function spendQualifier(bySource: Record<string, number> | undefined): string | null {
+  if (!bySource) return null;
+  const total = Object.values(bySource).reduce((sum, value) => sum + value, 0);
+  if (total <= 0) return null;
+  if ((bySource.estimate ?? 0) >= total / 2) return '≈';
+  if ((bySource.list_price ?? 0) >= total / 2) return 'list price';
+  return null;
+}
 
 function Slider({
   name,
@@ -123,6 +138,7 @@ export function OverviewPane({
   counts,
   performance,
   spend,
+  spendBySource,
   stopped,
   onStop,
   busy,
@@ -130,6 +146,7 @@ export function OverviewPane({
   counts: ApiInboxCounts | null;
   performance: ApiAiPerformance | null;
   spend: { spent_usd: string; reviews: number };
+  spendBySource: Record<string, number>;
   stopped: { at: string; reverted: number } | null;
   onStop: () => void;
 }) {
@@ -252,10 +269,13 @@ export function OverviewPane({
         </Link>
         <div className="stat">
           <span className="lbl">Spend today</span>
-          <span className="v">${Number(spend.spent_usd).toFixed(2)}</span>
+          <span className="v">
+            {spendQualifier(spendBySource) === '≈' ? '≈ ' : ''}${Number(spend.spent_usd).toFixed(2)}
+          </span>
           <span className="s">
             of ${saved.dailyCapUsd.toFixed(2)} cap (
             {Math.round((Number(spend.spent_usd) / saved.dailyCapUsd) * 100)}%)
+            {spendQualifier(spendBySource) === 'list price' ? ' · at list price' : ''}
           </span>
         </div>
         <div className="stat">
@@ -440,6 +460,8 @@ export function ModelPane({
   catalogueLoading: boolean;
   onRefresh: () => void;
 }) {
+  const chosen = catalogue?.models.find((model) => model.id === draft.model) ?? null;
+  const hasCataloguePrice = chosen !== null && chosen.priceInPerM !== null;
   return (
     <>
       <header>
@@ -481,6 +503,7 @@ export function ModelPane({
         <span className="lbl">Model</span>
         <ModelPicker
           models={catalogue?.models ?? []}
+          modelMeta={draft.modelMeta}
           value={draft.model}
           onChange={(id) => patch({ model: id })}
           loading={catalogueLoading}
@@ -491,6 +514,21 @@ export function ModelPane({
           disabled={busy}
         />
       </div>
+
+      {(draft.provider === 'custom' || !hasCataloguePrice) && (
+        <ModelDetails
+          modelId={draft.model}
+          meta={draft.modelMeta[draft.model]}
+          catalogue={catalogue?.models.find((model) => model.id === draft.model) ?? null}
+          onChange={(meta: ApiAiModelMeta | null) => {
+            const next = { ...draft.modelMeta };
+            if (meta) next[draft.model] = meta;
+            else delete next[draft.model];
+            patch({ modelMeta: next });
+          }}
+          disabled={busy}
+        />
+      )}
 
       <label className="fld">
         <span className="lbl">
@@ -568,15 +606,25 @@ export function BudgetPane({
   draft,
   patch,
   spend,
+  spendBySource,
   catalogue,
-}: PaneProps & { spend: { spent_usd: string }; catalogue: ApiAiCatalogue | null }) {
+}: PaneProps & {
+  spend: { spent_usd: string };
+  spendBySource: Record<string, number>;
+  catalogue: ApiAiCatalogue | null;
+}) {
   const spent = Number(spend.spent_usd);
   const chosen = catalogue?.models.find((model) => model.id === draft.model) ?? null;
+  const entered = draft.modelMeta[draft.model]?.price;
+  // The provider's price when it has one, otherwise the list price entered in
+  // Model details.
+  const inputPerM = chosen?.priceInPerM ?? entered?.inputPerM ?? null;
+  const outputPerM = chosen?.priceOutPerM ?? entered?.outputPerM ?? null;
   // What one review costs at this model's price: the junction state in, a short
   // proposal out.
   const perReview =
-    chosen && chosen.priceInPerM !== null && chosen.priceOutPerM !== null
-      ? (chosen.priceInPerM * 1200 + chosen.priceOutPerM * 200) / 1_000_000
+    inputPerM !== null && outputPerM !== null
+      ? (inputPerM * 1200 + outputPerM * 200) / 1_000_000
       : null;
   const reviewsPerDay =
     perReview && perReview > 0 ? Math.floor(draft.dailyCapUsd / perReview) : null;
@@ -595,7 +643,9 @@ export function BudgetPane({
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
           <span>Spent today</span>
           <span className="num">
-            ${spent.toFixed(2)} of ${draft.dailyCapUsd.toFixed(2)}
+            {spendQualifier(spendBySource) === '≈' ? '≈ ' : ''}${spent.toFixed(2)} of $
+            {draft.dailyCapUsd.toFixed(2)}
+            {spendQualifier(spendBySource) === 'list price' ? ' · at list price' : ''}
           </span>
         </div>
         <div className="meter">

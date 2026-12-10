@@ -111,6 +111,7 @@ jest.mock('../src/models/ai.model', () => ({
       .fn()
       .mockResolvedValue({ hasKey: true, keyHint: '7890', secretConfigured: true }),
     spendToday: jest.fn().mockResolvedValue({ spent_usd: '1.37', reviews: 12 }),
+    spendBySource: jest.fn().mockResolvedValue({ provider: 1.37 }),
     updateConfig: jest.fn().mockResolvedValue({}),
     performance: jest.fn().mockResolvedValue({
       hours: ['2026-12-10T08:00:00.000Z'],

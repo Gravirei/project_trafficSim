@@ -1,4 +1,13 @@
-import { chat, cataloguePrice, registerModelPrices, ProviderError } from '../src/lib/ai/provider';
+import {
+  chat,
+  cachedTokens,
+  cataloguePrice,
+  isOffPeak,
+  listPriceCost,
+  registerModelPrices,
+  ProviderError,
+} from '../src/lib/ai/provider';
+import type { ModelMeta } from '../src/lib/ai/agentConfig';
 import type { ChatResponse } from '../src/lib/ai/provider';
 
 /**
@@ -169,6 +178,129 @@ describe('what a call costs', () => {
   it('charges nothing for a model that needs no key', async () => {
     const result = await cost(ok('hi'), { ...ask, apiKey: null, model: 'llama3.1:8b' });
     expect(result.costUsd).toBe(0);
+  });
+});
+
+const LIST_PRICE: ModelMeta = {
+  contextLength: 1_000_000,
+  maxOutput: 384_000,
+  price: {
+    inputPerM: 0.3,
+    cachedInputPerM: 0.006,
+    outputPerM: 1.2,
+    offPeak: {
+      factor: 0.5,
+      windowsUtc: [
+        ['01:00', '04:00'],
+        ['06:00', '10:00'],
+      ],
+      weekdaysOnly: true,
+    },
+  },
+};
+
+describe('the list price an operator entered', () => {
+  const usage = (extra: Record<string, unknown> = {}) =>
+    respond({
+      choices: [{ message: { content: 'hi' }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 20_079, completion_tokens: 1_265, ...extra },
+    });
+
+  it('prices a call with no cached tokens', async () => {
+    fetchMock.mockResolvedValue(usage());
+    const result = await chat({
+      ...ask,
+      modelMeta: LIST_PRICE,
+      now: new Date('2026-12-10T12:00:00Z'),
+    });
+
+    // 20,079 in at $0.30/M plus 1,265 out at $1.20/M, at the off-peak factor.
+    const full = (20_079 * 0.3 + 1_265 * 1.2) / 1_000_000;
+    expect(result.costSource).toBe('list_price');
+    expect(result.costEstimated).toBe(false);
+    expect(result.costUsd).toBeCloseTo(full * 0.5, 10);
+  });
+
+  it('prices cached tokens at the cached rate', async () => {
+    fetchMock.mockResolvedValue(usage({ prompt_cache_hit_tokens: 16_000 }));
+    const result = await chat({
+      ...ask,
+      modelMeta: LIST_PRICE,
+      now: new Date('2026-12-10T12:00:00Z'),
+    });
+
+    const expected = ((20_079 - 16_000) * 0.3 + 16_000 * 0.006 + 1_265 * 1.2) / 1_000_000;
+    expect(result.costUsd).toBeCloseTo(expected * 0.5, 10);
+    // Cheaper than the same call with nothing cached.
+    expect(result.costUsd).toBeLessThan((20_079 * 0.3 + 1_265 * 1.2) / 1_000_000);
+  });
+
+  it('reads cached tokens from either field a provider uses', () => {
+    expect(cachedTokens({ prompt_cache_hit_tokens: 120 })).toBe(120);
+    expect(cachedTokens({ prompt_tokens_details: { cached_tokens: 80 } })).toBe(80);
+    expect(cachedTokens({})).toBe(0);
+  });
+
+  it('charges full price in a peak window and half outside it', () => {
+    const peak = listPriceCost(
+      LIST_PRICE.price!,
+      { promptTokens: 20_079, outputTokens: 1_265, cachedTokens: 0 },
+      new Date('2026-12-10T02:00:00Z') // a Thursday, inside 01:00-04:00
+    );
+    const offPeak = listPriceCost(
+      LIST_PRICE.price!,
+      { promptTokens: 20_079, outputTokens: 1_265, cachedTokens: 0 },
+      new Date('2026-12-10T12:00:00Z') // the same Thursday, outside both windows
+    );
+    expect(peak).toBeCloseTo(offPeak * 2, 10);
+  });
+
+  it('treats the whole weekend as off-peak', () => {
+    const saturday = listPriceCost(
+      LIST_PRICE.price!,
+      { promptTokens: 1000, outputTokens: 100, cachedTokens: 0 },
+      new Date('2026-12-12T02:00:00Z') // a Saturday, inside a peak window
+    );
+    const weekday = listPriceCost(
+      LIST_PRICE.price!,
+      { promptTokens: 1000, outputTokens: 100, cachedTokens: 0 },
+      new Date('2026-12-10T02:00:00Z') // a Thursday, the same clock time
+    );
+    expect(saturday).toBeCloseTo(weekday * 0.5, 10);
+    expect(isOffPeak(LIST_PRICE.price!.offPeak, new Date('2026-12-12T02:00:00Z'))).toBe(true);
+  });
+
+  it('leaves the provider figure first, then the list price, then the catalogue', async () => {
+    registerModelPrices(OPENROUTER, [
+      { id: 'openai/gpt-4o-mini', priceInPerM: 0.15, priceOutPerM: 0.6 },
+    ]);
+
+    fetchMock.mockResolvedValue(
+      respond({
+        choices: [{ message: { content: 'hi' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 1000, completion_tokens: 100, cost: 0.00042 },
+      })
+    );
+    const reported = await chat({ ...ask, modelMeta: LIST_PRICE });
+    expect(reported.costSource).toBe('provider');
+    expect(reported.costUsd).toBe(0.00042);
+
+    fetchMock.mockResolvedValue(usage());
+    const listed = await chat({
+      ...ask,
+      modelMeta: LIST_PRICE,
+      now: new Date('2026-12-10T12:00:00Z'),
+    });
+    expect(listed.costSource).toBe('list_price');
+
+    fetchMock.mockResolvedValue(usage());
+    const catalogued = await chat({ ...ask });
+    expect(catalogued.costSource).toBe('catalogue');
+
+    fetchMock.mockResolvedValue(usage());
+    const guessed = await chat({ ...ask, model: 'someone/unknown' });
+    expect(guessed.costSource).toBe('estimate');
+    expect(guessed.costEstimated).toBe(true);
   });
 });
 

@@ -196,12 +196,14 @@ export async function reviewJunction(
   let latencyMs = 0;
   let costUsd = 0;
   let costEstimated = false;
+  let costSource: 'provider' | 'list_price' | 'catalogue' | 'estimate' | undefined;
 
   try {
     const response = await chat({
       baseUrl: config.baseUrl,
       apiKey: config.apiKey,
       model: config.model,
+      modelMeta: config.modelMeta[config.model],
       system: SYSTEM_PROMPT,
       user: JSON.stringify(inputState),
     });
@@ -211,6 +213,7 @@ export async function reviewJunction(
     latencyMs = response.latencyMs;
     costUsd = response.costUsd;
     costEstimated = response.costEstimated;
+    costSource = response.costSource;
   } catch (err) {
     const reason = err instanceof ProviderError ? `${err.kind}: ${err.message}` : 'provider error';
     await AiModel.recordDecision({
@@ -241,6 +244,7 @@ export async function reviewJunction(
       outputTokens,
       costUsd,
       costEstimated,
+      costSource,
       latencyMs,
     });
     return { ...empty, reason: 'malformed response', costUsd };
@@ -263,6 +267,7 @@ export async function reviewJunction(
       outputTokens,
       costUsd,
       costEstimated,
+      costSource,
       latencyMs,
     });
     return { ...empty, reason: validation.reason, costUsd };
@@ -296,6 +301,7 @@ export async function reviewJunction(
       outputTokens,
       costUsd,
       costEstimated,
+      costSource,
       latencyMs,
     });
     return { junctionId, accepted: true, proposal, applied: {}, costUsd, decisionId };
@@ -316,6 +322,7 @@ export async function reviewJunction(
       outputTokens,
       costUsd,
       costEstimated,
+      costSource,
       latencyMs,
     });
     return { junctionId, accepted: false, proposal, applied: {}, costUsd, reason: 'proposed only' };
@@ -338,6 +345,7 @@ export async function reviewJunction(
       outputTokens,
       costUsd,
       costEstimated,
+      costSource,
       latencyMs,
     });
     return { ...empty, proposal, reason: 'cooldown', costUsd };

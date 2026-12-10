@@ -138,6 +138,44 @@ export const privacySchema = z
 
 export const junctionIdSchema = z.string().regex(/^[a-z0-9_-]{1,32}$/);
 
+/** A 24-hour time, zero padded, so string order is chronological order. */
+const clockSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+/** The list price an operator entered for a model the provider does not price. */
+export const modelPriceSchema = z
+  .object({
+    inputPerM: z.number().min(0).max(100_000),
+    cachedInputPerM: z.number().min(0).max(100_000).optional(),
+    outputPerM: z.number().min(0).max(100_000),
+    offPeak: z
+      .object({
+        /** Multiplier applied outside the peak windows, e.g. 0.5 for half price. */
+        factor: z.number().gt(0).max(1),
+        /** The peak windows, in UTC, as [from, to) pairs. */
+        windowsUtc: z.array(z.tuple([clockSchema, clockSchema])).max(8),
+        /** True when the weekend is off-peak all day. */
+        weekdaysOnly: z.boolean().default(false),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+export const modelMetaSchema = z
+  .object({
+    contextLength: z.number().int().min(1000).max(10_000_000).optional(),
+    maxOutput: z.number().int().min(1).max(10_000_000).optional(),
+    price: modelPriceSchema.optional(),
+    source: z.string().max(400).optional(),
+  })
+  .strict();
+
+export type ModelPrice = z.infer<typeof modelPriceSchema>;
+export type ModelMeta = z.infer<typeof modelMetaSchema>;
+
+/** What is known about each model id, for the providers that say nothing. */
+export const modelMetaMapSchema = z.record(z.string().min(1).max(160), modelMetaSchema);
+
 /** The whole patch a `PUT /api/ai/config` accepts. Every field is optional. */
 export const configPatchSchema = z
   .object({
@@ -146,9 +184,12 @@ export const configPatchSchema = z
     capabilities: capabilitiesSchema.optional(),
     limits: limitsSchema.optional(),
     junctionScope: z.array(junctionIdSchema).max(64).optional(),
+    modelMeta: modelMetaMapSchema.optional(),
     privacy: privacySchema.optional(),
     warnPct: z.number().int().min(1).max(100).optional(),
-    maxTokens: z.number().int().min(64).max(8192).optional(),
+    // Reasoning models spend tokens before they answer, so the ceiling has to
+    // leave room for that as well as for the answer.
+    maxTokens: z.number().int().min(64).max(32_768).optional(),
     fallbackModel: z.string().min(1).max(80).nullable().optional(),
     provider: z.enum(PROVIDERS).optional(),
     baseUrl: z.string().url().max(200).optional(),

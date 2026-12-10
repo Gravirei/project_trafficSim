@@ -742,3 +742,31 @@
 .gw-console .mp-warn {
   color: var(--warn-ink);
 }
+
+/* ---------- model details ---------- */
+
+.gw-console .md {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 2px dashed var(--rule);
+  background: var(--surface);
+}
+.gw-console .md-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.gw-console .md-grid.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.gw-console .md-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.gw-console .md-check input {
+  width: auto;
+}

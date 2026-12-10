@@ -2,6 +2,7 @@ import type {
   ApiAiAction,
   ApiAiCapability,
   ApiAiConfig,
+  ApiAiModelMeta,
   ApiAiPolicy,
   ApiAiProvider,
   ApiAutonomy,
@@ -40,6 +41,8 @@ export interface AiDraft {
   model: string;
   reviewIntervalS: number;
   dailyCapUsd: number;
+  /** What the operator entered for models the provider does not describe. */
+  modelMeta: Record<string, ApiAiModelMeta>;
   /** Only ever set when the operator pastes a new one; never read back. */
   apiKey: string;
 }
@@ -60,6 +63,7 @@ export function draftFrom(config: ApiAiConfig): AiDraft {
     model: config.model,
     reviewIntervalS: config.reviewIntervalS,
     dailyCapUsd: config.dailyCapUsd,
+    modelMeta: { ...config.modelMeta },
     apiKey: '',
   };
 }
@@ -78,6 +82,7 @@ export const SECTION: Record<keyof AiDraft, string> = {
   reviewIntervalS: 'budget',
   maxTokens: 'budget',
   limits: 'safety limits',
+  modelMeta: 'model details',
   junctionScope: 'junctions',
   privacy: 'data',
   capabilities: 'data',
