@@ -165,8 +165,12 @@ export function ModelPicker({
             aria-selected
             onClick={() => onChange(value)}
           >
-            <span className="mp-name">{chosen?.name ?? value}</span>
-            <span className="mp-id">{value}</span>
+            <span className="mp-name" title={chosen?.name ?? value}>
+              {chosen?.name ?? value}
+            </span>
+            <span className="mp-id" title={value}>
+              {value}
+            </span>
             <span className="mp-cost">{chosen ? costLabel(chosen) : 'not in the list'}</span>
             <span className="mp-ctx">{chosen ? contextLabel(chosen.contextLength) : '—'}</span>
             <span className="mp-badges">
@@ -186,8 +190,12 @@ export function ModelPicker({
             onClick={() => onChange(model.id)}
             disabled={disabled}
           >
-            <span className="mp-name">{model.name}</span>
-            <span className="mp-id">{model.id}</span>
+            <span className="mp-name" title={model.name}>
+              {model.name}
+            </span>
+            <span className="mp-id" title={model.id}>
+              {model.id}
+            </span>
             <span className="mp-cost">{costLabel(model)}</span>
             <span className="mp-ctx">{contextLabel(model.contextLength)}</span>
             <span className="mp-badges">

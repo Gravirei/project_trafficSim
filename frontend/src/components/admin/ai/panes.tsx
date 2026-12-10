@@ -466,29 +466,30 @@ export function ModelPane({
         ))}
       </div>
 
-      <div className="two">
-        <label className="fld">
-          <span className="lbl">Base URL</span>
-          <input
-            className="mono"
-            value={draft.baseUrl}
-            onChange={(event) => patch({ baseUrl: event.target.value })}
-          />
-        </label>
-        <div className="fld">
-          <span className="lbl">Model</span>
-          <ModelPicker
-            models={catalogue?.models ?? []}
-            value={draft.model}
-            onChange={(id) => patch({ model: id })}
-            loading={catalogueLoading}
-            error={catalogue?.error ?? null}
-            stale={catalogue?.stale ?? false}
-            fetchedAt={catalogue?.fetchedAt ?? null}
-            onRefresh={onRefresh}
-            disabled={busy}
-          />
-        </div>
+      <label className="fld">
+        <span className="lbl">Base URL</span>
+        <input
+          className="mono"
+          value={draft.baseUrl}
+          onChange={(event) => patch({ baseUrl: event.target.value })}
+        />
+      </label>
+
+      {/* The picker needs the full width: a row carries a name, an id, a price,
+          a context and its badges. */}
+      <div className="fld">
+        <span className="lbl">Model</span>
+        <ModelPicker
+          models={catalogue?.models ?? []}
+          value={draft.model}
+          onChange={(id) => patch({ model: id })}
+          loading={catalogueLoading}
+          error={catalogue?.error ?? null}
+          stale={catalogue?.stale ?? false}
+          fetchedAt={catalogue?.fetchedAt ?? null}
+          onRefresh={onRefresh}
+          disabled={busy}
+        />
       </div>
 
       <label className="fld">
