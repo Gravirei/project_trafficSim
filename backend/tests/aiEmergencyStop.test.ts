@@ -3,6 +3,10 @@ import { AiModel } from '../src/models/ai.model';
 import { emergencyStop } from '../src/lib/ai/emergencyStop';
 import { simServer } from '../src/engine/simServer';
 import { DEFAULT_GREEN_BOUNDS } from '../src/engine/sim/constants';
+import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
+
+/** These suites write to the tables the inbox reads, so they take the lock too. */
+jest.setTimeout(120_000);
 
 /**
  * The emergency stop against a real database and a real simulation, because
@@ -15,6 +19,7 @@ let junctionId = '';
 let originalAutonomy = 'off';
 
 beforeAll(async () => {
+  await acquireDbLock();
   const rows = await pool.query<{ id: string }>('SELECT id FROM junction_def WHERE id = $1', [
     JUNCTION,
   ]);
@@ -37,6 +42,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  releaseDbLock();
   simServer.stop();
   await pool.end();
 });

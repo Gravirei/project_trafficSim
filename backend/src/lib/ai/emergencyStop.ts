@@ -4,6 +4,7 @@ import { AuditModel } from '../../models/audit.model';
 import { simServer } from '../../engine/simServer';
 import { DEFAULT_DURATIONS } from '../../engine/sim/constants';
 import { logger } from '../../config/logger';
+import { revertApplied } from './revert';
 
 /**
  * The emergency stop.
@@ -26,7 +27,15 @@ export async function emergencyStop(actor: {
 }): Promise<StopResult> {
   const open = await AiModel.openApplied();
   const junctions = [...new Set(open.map((row) => row.junction_id))];
+  // A stop can be triggered by the system as well as by a person; the audit
+  // entry keeps the real actor, and the revert runs as an administrator so it
+  // is never refused for want of a junction assignment.
+  const revertAs = { id: actor.id ?? 0, role: 'ADMIN' as const };
 
+  // Every applied parameter goes back the way it came: timings to the
+  // junction's configured durations, green bounds to the controller defaults,
+  // and a mode change to the mode it replaced.
+  const reverted = await revertApplied(open, revertAs, 'emergency-stop');
   for (const junctionId of junctions) {
     if (!simServer.has(junctionId)) continue;
     const durations = await PhaseDurationModel.getByJunctionId(junctionId);
@@ -38,7 +47,6 @@ export async function emergencyStop(actor: {
     simServer.resetGreenBounds(junctionId);
   }
 
-  const reverted = await AiModel.markUndone(open.map((row) => row.id));
   await AiModel.updateConfig({ autonomy: 'off' });
 
   await AuditModel.append({

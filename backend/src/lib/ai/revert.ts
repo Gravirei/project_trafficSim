@@ -17,7 +17,19 @@ export async function revertApplied(
   via: string
 ): Promise<number> {
   for (const row of rows) {
-    if (row.param === 'thru' || row.param === 'left') {
+    if (row.param === 'mode') {
+      await executeCommand({
+        actorId: actor.id,
+        actorRole: actor.role,
+        junctionId: row.junction_id,
+        action: 'setMode',
+        command: {
+          kind: 'setMode',
+          mode: String(row.before) as 'fixed' | 'actuated' | 'manual' | 'ai',
+        },
+        via,
+      });
+    } else if (row.param === 'thru' || row.param === 'left') {
       await executeCommand({
         actorId: actor.id,
         actorRole: actor.role,

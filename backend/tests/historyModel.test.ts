@@ -1,5 +1,9 @@
 import pool from '../src/config/db';
 import { HistoryModel } from '../src/models/history.model';
+import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
+
+/** These suites write to the tables the inbox reads, so they take the lock too. */
+jest.setTimeout(120_000);
 
 /**
  * The History queries against a real database. The merge of two very different
@@ -22,6 +26,7 @@ const prevHour = Math.floor(now / 3_600_000) * 3_600_000 - 3_600_000;
 const inPrevHour = (minutes: number) => new Date(prevHour + minutes * 60_000);
 
 beforeAll(async () => {
+  await acquireDbLock();
   const rows = await pool.query<{ id: string }>('SELECT id FROM junction_def WHERE id = $1', [
     JUNCTION,
   ]);
@@ -41,6 +46,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  releaseDbLock();
   await pool.query('DELETE FROM alerts WHERE junction_id = ANY($1::text[])', [BOTH]);
   await pool.end();
 });

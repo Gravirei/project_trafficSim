@@ -72,10 +72,17 @@ function num(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** Scope for a column holding an array of junction ids. */
+/**
+ * Scope for a column holding an array of junction ids.
+ *
+ * An item is in scope only when every junction it touches is one the caller
+ * controls, and an item that touches no junction at all — a network-wide rule
+ * change — is never in a maintainer's scope. Overlap would show a maintainer a
+ * corridor plan for junctions they do not control.
+ */
 function scopeOverlap(params: unknown[], junctionIds: string[] | null, column: string): string {
   if (junctionIds === null) return '';
-  return ` AND ${column} && $${params.push(junctionIds)}::text[]`;
+  return ` AND ${column} <@ $${params.push(junctionIds)}::text[] AND ${column} <> '{}'`;
 }
 
 /** Scope for a column holding one junction id. */
@@ -524,7 +531,7 @@ export const InboxDetailModel = {
       return ids.map((id) => map.get(id) ?? id);
     };
     const inScope = (ids: string[]): boolean =>
-      junctionIds === null || ids.some((id) => junctionIds.includes(id));
+      junctionIds === null || (ids.length > 0 && ids.every((id) => junctionIds.includes(id)));
 
     if (kind === 'suggestion') {
       const row = await InboxModel.getSuggestion(numericId);

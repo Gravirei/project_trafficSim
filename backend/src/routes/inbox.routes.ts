@@ -159,6 +159,7 @@ async function applyAction(
   }
 
   if (typeof action.mode === 'string') {
+    const before = simServer.snapshot(junctionId)?.mode ?? null;
     const result = await executeCommand({
       actorId: actor.id,
       actorRole: actor.role,
@@ -169,6 +170,16 @@ async function applyAction(
     });
     if (!result.ok) return { ok: false, reason: result.reason };
     applied.mode = action.mode;
+    // A mode change is undone the same way a timing change is, so it is
+    // recorded with what it replaced.
+    await AiModel.recordApplied({
+      junctionId,
+      param: 'mode',
+      before,
+      after: action.mode,
+      decisionId,
+      suggestionId: suggestion.id,
+    });
   }
 
   const timing: Record<string, number> = {};

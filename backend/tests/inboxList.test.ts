@@ -8,6 +8,9 @@ import { InboxModel } from '../src/models/inbox.model';
 import { InboxListModel } from '../src/models/inboxList.model';
 import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
 
+/** The suites that share the database take a lock, so a hook may wait for another suite. */
+jest.setTimeout(120_000);
+
 /**
  * The Agent inbox against a real database: the merged list, the folder counts,
  * scoping, and the read state.
@@ -194,6 +197,38 @@ describe('the merged inbox list', () => {
 
     const counts = await InboxListModel.counts([t01], maintainerId);
     expect(counts.total.alert).toBe(2);
+  });
+
+  it('hides an item that touches a junction outside the caller’s scope', async () => {
+    const { suggestionId } = await seed();
+    // The same suggestion, now also touching T02, which this maintainer does
+    // not control.
+    await pool.query('UPDATE suggestion SET junction_ids = $2 WHERE id = $1', [
+      suggestionId,
+      [t01, t02],
+    ]);
+
+    const scoped = await InboxListModel.list({
+      junctionIds: [t01],
+      folder: 'need',
+      query: '',
+      cursor: 0,
+      limit: 20,
+      read: noRead,
+    });
+    expect(scoped.items).toHaveLength(0);
+
+    // A network-wide item touches no junction at all, so it is not theirs either.
+    await pool.query("UPDATE suggestion SET junction_ids = '{}' WHERE id = $1", [suggestionId]);
+    const networkWide = await InboxListModel.list({
+      junctionIds: [t01],
+      folder: 'need',
+      query: '',
+      cursor: 0,
+      limit: 20,
+      read: noRead,
+    });
+    expect(networkWide.items).toHaveLength(0);
   });
 
   it('hides a snoozed suggestion until its hour has passed', async () => {
