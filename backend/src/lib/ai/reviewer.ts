@@ -1,5 +1,5 @@
 import { AiModel } from '../../models/ai.model';
-import { chat, estimateCostUsd, ProviderError } from './provider';
+import { chat, ProviderError } from './provider';
 import {
   boundsFromLimits,
   cooldownRemaining,
@@ -194,6 +194,8 @@ export async function reviewJunction(
   let promptTokens = 0;
   let outputTokens = 0;
   let latencyMs = 0;
+  let costUsd = 0;
+  let costEstimated = false;
 
   try {
     const response = await chat({
@@ -207,6 +209,8 @@ export async function reviewJunction(
     promptTokens = response.promptTokens;
     outputTokens = response.outputTokens;
     latencyMs = response.latencyMs;
+    costUsd = response.costUsd;
+    costEstimated = response.costEstimated;
   } catch (err) {
     const reason = err instanceof ProviderError ? `${err.kind}: ${err.message}` : 'provider error';
     await AiModel.recordDecision({
@@ -222,7 +226,6 @@ export async function reviewJunction(
     return { ...empty, reason };
   }
 
-  const costUsd = estimateCostUsd(config.model, promptTokens, outputTokens);
   const parsed = parseJson(content);
 
   if (parsed === null) {
@@ -237,6 +240,7 @@ export async function reviewJunction(
       promptTokens,
       outputTokens,
       costUsd,
+      costEstimated,
       latencyMs,
     });
     return { ...empty, reason: 'malformed response', costUsd };
@@ -258,6 +262,7 @@ export async function reviewJunction(
       promptTokens,
       outputTokens,
       costUsd,
+      costEstimated,
       latencyMs,
     });
     return { ...empty, reason: validation.reason, costUsd };
@@ -290,6 +295,7 @@ export async function reviewJunction(
       promptTokens,
       outputTokens,
       costUsd,
+      costEstimated,
       latencyMs,
     });
     return { junctionId, accepted: true, proposal, applied: {}, costUsd, decisionId };
@@ -309,6 +315,7 @@ export async function reviewJunction(
       promptTokens,
       outputTokens,
       costUsd,
+      costEstimated,
       latencyMs,
     });
     return { junctionId, accepted: false, proposal, applied: {}, costUsd, reason: 'proposed only' };
@@ -330,6 +337,7 @@ export async function reviewJunction(
       promptTokens,
       outputTokens,
       costUsd,
+      costEstimated,
       latencyMs,
     });
     return { ...empty, proposal, reason: 'cooldown', costUsd };

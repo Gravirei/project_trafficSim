@@ -263,6 +263,8 @@ export const AiModel = {
     promptTokens?: number | null;
     outputTokens?: number | null;
     costUsd: number;
+    /** True when the cost was worked out rather than reported by the provider. */
+    costEstimated?: boolean;
     latencyMs?: number | null;
     source?: 'review' | 'assistant' | 'briefing' | 'suggestion' | 'test';
     suggestionId?: string | null;
@@ -270,8 +272,8 @@ export const AiModel = {
     const result = await pool.query<{ id: string }>(
       `INSERT INTO ai_decision
          (junction_id, input_state, proposed, applied, accepted, reject_reason,
-          reasoning, prompt_tokens, output_tokens, cost_usd, latency_ms, source, suggestion_id)
-       VALUES ($1,$2::jsonb,$3::jsonb,$4::jsonb,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+          reasoning, prompt_tokens, output_tokens, cost_usd, cost_estimated, latency_ms, source, suggestion_id)
+       VALUES ($1,$2::jsonb,$3::jsonb,$4::jsonb,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
        RETURNING id`,
       [
         entry.junctionId,
@@ -284,6 +286,7 @@ export const AiModel = {
         entry.promptTokens ?? null,
         entry.outputTokens ?? null,
         entry.costUsd,
+        entry.costEstimated ?? false,
         entry.latencyMs ?? null,
         entry.source ?? 'review',
         entry.suggestionId ?? null,

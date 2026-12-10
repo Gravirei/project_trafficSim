@@ -3,7 +3,6 @@ import { InboxModel } from '../../models/inbox.model';
 import { logger } from '../../config/logger';
 import {
   chat as providerChat,
-  estimateCostUsd,
   ProviderError,
   type ChatMessage,
   type ChatRequest,
@@ -124,12 +123,7 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
   let warned = spendBefore >= threshold;
 
   const record = async (response: ChatResponse, proposed: unknown): Promise<void> => {
-    const costUsd = estimateCostUsd(
-      opts.connection.model,
-      response.promptTokens,
-      response.outputTokens,
-      opts.connection.free
-    );
+    const costUsd = response.costUsd;
     result.costUsd += costUsd;
     result.promptTokens += response.promptTokens;
     result.outputTokens += response.outputTokens;
@@ -143,6 +137,7 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
       promptTokens: response.promptTokens,
       outputTokens: response.outputTokens,
       costUsd,
+      costEstimated: response.costEstimated,
       latencyMs: response.latencyMs,
       source: 'assistant',
     });

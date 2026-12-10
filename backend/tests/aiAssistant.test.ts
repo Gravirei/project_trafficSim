@@ -49,6 +49,9 @@ const mockModel = async (request: ChatRequest): Promise<ChatResponse> => {
     promptTokens: payload.usage.prompt_tokens,
     outputTokens: payload.usage.completion_tokens,
     latencyMs: 1,
+    costUsd: 0,
+    costEstimated: false,
+    finishReason: null,
   };
 };
 
@@ -203,6 +206,9 @@ describe('the assistant', () => {
           promptTokens: 10,
           outputTokens: 10,
           latencyMs: 1,
+          costUsd: 0,
+          costEstimated: false,
+          finishReason: null,
         };
       }
       return {
@@ -214,6 +220,9 @@ describe('the assistant', () => {
         promptTokens: 10,
         outputTokens: 10,
         latencyMs: 1,
+        costUsd: 0,
+        costEstimated: false,
+        finishReason: null,
       };
     };
 
@@ -248,6 +257,9 @@ describe('the assistant', () => {
           promptTokens: 10,
           outputTokens: 10,
           latencyMs: 1,
+          costUsd: 0,
+          costEstimated: false,
+          finishReason: null,
         };
       }
       return {
@@ -256,6 +268,9 @@ describe('the assistant', () => {
         promptTokens: 10,
         outputTokens: 10,
         latencyMs: 1,
+        costUsd: 0,
+        costEstimated: false,
+        finishReason: null,
       };
     };
 
@@ -277,7 +292,16 @@ describe('the assistant', () => {
     let called = 0;
     const counting = async (): Promise<ChatResponse> => {
       called++;
-      return { content: 'x', toolCalls: [], promptTokens: 1, outputTokens: 1, latencyMs: 1 };
+      return {
+        content: 'x',
+        toolCalls: [],
+        promptTokens: 1,
+        outputTokens: 1,
+        latencyMs: 1,
+        costUsd: 0,
+        costEstimated: false,
+        finishReason: null,
+      };
     };
 
     const { result, events } = await ask(await contextFor(1, 'ADMIN', null), 'Anything?', counting);
@@ -299,6 +323,9 @@ describe('the assistant', () => {
           promptTokens: 10,
           outputTokens: 10,
           latencyMs: 1,
+          costUsd: 0,
+          costEstimated: false,
+          finishReason: null,
         };
       }
       return {
@@ -319,6 +346,9 @@ describe('the assistant', () => {
         promptTokens: 10,
         outputTokens: 10,
         latencyMs: 1,
+        costUsd: 0,
+        costEstimated: false,
+        finishReason: null,
       };
     };
 
@@ -367,6 +397,9 @@ describe('the assistant', () => {
         promptTokens: 10,
         outputTokens: 10,
         latencyMs: 1,
+        costUsd: 0,
+        costEstimated: false,
+        finishReason: null,
       };
     };
 

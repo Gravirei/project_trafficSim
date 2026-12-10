@@ -2,7 +2,8 @@
  * OpenAI-compatible chat adapter.
  *
  * Deliberately small: one request, one response, no SDK. The base URL and key
- * come from configuration and the key never leaves the server.
+ * come from configuration and the key never leaves the server — and never
+ * appears in an error, a log line or a response.
  *
  * `tools` is supported because the assistant needs it, and because the
  * connection test has to be able to say whether a model can call tools at all
@@ -52,18 +53,41 @@ export interface ChatResponse {
   promptTokens: number;
   outputTokens: number;
   latencyMs: number;
+  /** What the call cost, in USD. The provider's own figure when it gives one. */
+  costUsd: number;
+  /** True when the cost is a guess rather than the provider's own figure. */
+  costEstimated: boolean;
+  finishReason: string | null;
 }
+
+/**
+ * What went wrong, in the words an operator can act on.
+ *
+ * `auth`, `credits` and `model` are the ones the assistant turns into a link to
+ * AI control; `rate` is common on `:free` models and clears on its own.
+ */
+export type ProviderErrorKind =
+  | 'timeout'
+  | 'malformed'
+  | 'auth'
+  | 'credits'
+  | 'model'
+  | 'rate'
+  | 'request'
+  | 'provider'
+  | 'length'
+  | 'http';
 
 export class ProviderError extends Error {
   constructor(
     message: string,
-    public readonly kind: 'timeout' | 'http' | 'malformed'
+    public readonly kind: ProviderErrorKind
   ) {
     super(message);
   }
 }
 
-/** USD per million tokens, used only to estimate spend against the cap. */
+/** USD per million tokens, used only as the last fallback for a plain OpenAI id. */
 const PRICES: Record<string, { input: number; output: number }> = {
   'gpt-4o-mini': { input: 0.15, output: 0.6 },
   'gpt-4o': { input: 2.5, output: 10 },
@@ -81,6 +105,94 @@ export function estimateCostUsd(
   if (free) return 0;
   const price = PRICES[model] ?? FALLBACK_PRICE;
   return (promptTokens / 1_000_000) * price.input + (outputTokens / 1_000_000) * price.output;
+}
+
+/**
+ * Prices the provider's own catalogue gave us, per host and model id, so an
+ * OpenRouter id is not mistaken for a plain OpenAI one.
+ */
+const CATALOGUE_PRICES = new Map<string, { input: number; output: number }>();
+
+function hostOf(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).host;
+  } catch {
+    return baseUrl;
+  }
+}
+
+/** Records what a provider's catalogue says a model costs, per million tokens. */
+export function registerModelPrices(
+  baseUrl: string,
+  models: Array<{ id: string; priceInPerM: number | null; priceOutPerM: number | null }>
+): void {
+  const host = hostOf(baseUrl);
+  for (const model of models) {
+    if (model.priceInPerM === null || model.priceOutPerM === null) continue;
+    CATALOGUE_PRICES.set(`${host} ${model.id}`, {
+      input: model.priceInPerM,
+      output: model.priceOutPerM,
+    });
+  }
+}
+
+/** What the catalogue says this model costs, if it has been fetched. */
+export function cataloguePrice(
+  baseUrl: string,
+  model: string
+): { input: number; output: number } | null {
+  return CATALOGUE_PRICES.get(`${hostOf(baseUrl)} ${model}`) ?? null;
+}
+
+const MAX_DETAIL = 300;
+
+function clip(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > MAX_DETAIL ? `${flat.slice(0, MAX_DETAIL - 1)}…` : flat;
+}
+
+/** The provider's own explanation, from whatever shape it used. */
+function explain(body: string): string {
+  const trimmed = body.trim();
+  if (trimmed === '') return 'no explanation given';
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object') {
+      const error = (parsed as { error?: unknown }).error;
+      if (typeof error === 'string') return clip(error);
+      if (error && typeof error === 'object') {
+        const message = (error as { message?: unknown }).message;
+        if (typeof message === 'string') return clip(message);
+      }
+      const message = (parsed as { message?: unknown }).message;
+      if (typeof message === 'string') return clip(message);
+    }
+  } catch {
+    // Not JSON: the raw text is the explanation.
+  }
+  return clip(trimmed);
+}
+
+/** The numeric code a provider put inside a 200 body, when it did. */
+function codeOf(error: unknown): number | null {
+  if (!error || typeof error !== 'object') return null;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'number' ? code : null;
+}
+
+function describeStatus(
+  status: number,
+  detail: string
+): { kind: ProviderErrorKind; message: string } {
+  if (status === 401)
+    return { kind: 'auth', message: `The provider rejected the API key: ${detail}` };
+  if (status === 402)
+    return { kind: 'credits', message: `Out of credits on the provider: ${detail}` };
+  if (status === 404) return { kind: 'model', message: detail };
+  if (status === 429) return { kind: 'rate', message: `Rate limited: ${detail}` };
+  if (status === 400) return { kind: 'request', message: detail };
+  if (status >= 500) return { kind: 'provider', message: detail };
+  return { kind: 'http', message: `provider returned ${status}: ${detail}` };
 }
 
 function parseToolCalls(raw: unknown): ChatToolCall[] {
@@ -109,6 +221,8 @@ export async function chat(request: ChatRequest): Promise<ChatResponse> {
     { role: 'user' as const, content: request.user ?? '' },
   ];
 
+  const isOpenRouter = hostOf(request.baseUrl).endsWith('openrouter.ai');
+
   const body: Record<string, unknown> = {
     model: request.model,
     temperature: 0,
@@ -120,17 +234,23 @@ export async function chat(request: ChatRequest): Promise<ChatResponse> {
     body.tools = request.tools;
     body.tool_choice = 'auto';
   }
+  // OpenRouter reports what the call cost only when asked.
+  if (isOpenRouter) body.usage = { include: true };
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   // A local model server needs no credential, so no header is sent for one.
   if (request.apiKey) headers.Authorization = `Bearer ${request.apiKey}`;
+  if (isOpenRouter) {
+    headers['HTTP-Referer'] = 'https://greenwave.local';
+    headers['X-Title'] = 'GREENWAVE';
+  }
 
   try {
     response = await fetch(`${request.baseUrl.replace(/\/$/, '')}/chat/completions`, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(request.timeoutMs ?? 15_000),
+      signal: AbortSignal.timeout(request.timeoutMs ?? 30_000),
     });
   } catch (err) {
     const timedOut = err instanceof Error && err.name === 'TimeoutError';
@@ -138,12 +258,24 @@ export async function chat(request: ChatRequest): Promise<ChatResponse> {
   }
 
   if (!response.ok) {
-    throw new ProviderError(`provider returned ${response.status}`, 'http');
+    const detail = explain(await response.text().catch(() => ''));
+    const { kind, message } = describeStatus(response.status, detail);
+    throw new ProviderError(message, kind);
   }
 
   let payload: {
-    choices?: Array<{ message?: { content?: string; tool_calls?: unknown } }>;
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
+    error?: unknown;
+    choices?: Array<{
+      message?: { content?: string; tool_calls?: unknown };
+      finish_reason?: string;
+      error?: unknown;
+    }>;
+    usage?: {
+      prompt_tokens?: number;
+      completion_tokens?: number;
+      cost?: number;
+      total_cost?: number;
+    };
   };
   try {
     payload = (await response.json()) as typeof payload;
@@ -151,18 +283,66 @@ export async function chat(request: ChatRequest): Promise<ChatResponse> {
     throw new ProviderError('provider returned invalid JSON', 'malformed');
   }
 
-  const message = payload.choices?.[0]?.message;
-  const content = message?.content;
-  const toolCalls = parseToolCalls(message?.tool_calls);
+  // A provider can answer 200 and still report a failure in the body.
+  if (payload.error) {
+    const code = codeOf(payload.error);
+    const detail = explain(JSON.stringify(payload.error));
+    const { kind, message } =
+      code === null ? { kind: 'provider' as const, message: detail } : describeStatus(code, detail);
+    throw new ProviderError(message, kind);
+  }
+
+  const choice = payload.choices?.[0];
+  if (choice?.finish_reason === 'error') {
+    throw new ProviderError(
+      explain(JSON.stringify(choice.error ?? 'the provider reported an error')),
+      'provider'
+    );
+  }
+
+  const content = choice?.message?.content;
+  const toolCalls = parseToolCalls(choice?.message?.tool_calls);
+  const finishReason = choice?.finish_reason ?? null;
+
   if (typeof content !== 'string' && toolCalls.length === 0) {
+    if (finishReason === 'length') {
+      throw new ProviderError(
+        'The model used all its tokens before answering; raise Max tokens',
+        'length'
+      );
+    }
     throw new ProviderError('provider response had no content', 'malformed');
+  }
+
+  const promptTokens = payload.usage?.prompt_tokens ?? 0;
+  const outputTokens = payload.usage?.completion_tokens ?? 0;
+
+  // What the call cost: the provider's own figure, then the catalogue, then a
+  // guess that is flagged as one.
+  const reported = payload.usage?.cost ?? payload.usage?.total_cost;
+  let costUsd: number;
+  let costEstimated = false;
+  if (typeof reported === 'number' && Number.isFinite(reported)) {
+    costUsd = reported;
+  } else {
+    const price = cataloguePrice(request.baseUrl, request.model);
+    if (price) {
+      costUsd =
+        (promptTokens / 1_000_000) * price.input + (outputTokens / 1_000_000) * price.output;
+    } else {
+      costUsd = estimateCostUsd(request.model, promptTokens, outputTokens, !request.apiKey);
+      costEstimated = true;
+    }
   }
 
   return {
     content: typeof content === 'string' ? content : '',
     toolCalls,
-    promptTokens: payload.usage?.prompt_tokens ?? 0,
-    outputTokens: payload.usage?.completion_tokens ?? 0,
+    promptTokens,
+    outputTokens,
     latencyMs: Date.now() - started,
+    costUsd,
+    costEstimated,
+    finishReason,
   };
 }
