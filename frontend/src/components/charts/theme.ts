@@ -94,6 +94,13 @@ export function applyChartDefaults(ChartCtor: typeof Chart, colors: ChartColors)
   defaults.plugins.tooltip.padding = 8;
   defaults.elements.bar.borderRadius = 0;
   defaults.elements.point.pointStyle = 'rect';
-  defaults.animation = { duration: 350 };
+  // Mutated, never replaced. `Animations.configure` reads
+  // `Object.keys(Chart.defaults.animation)` to decide which options every
+  // animated property inherits, so a replacement would drop `type` — the
+  // option that picks the interpolator — and leave `Animation._fn` undefined
+  // for any colour property.
+  if (defaults.animation && typeof defaults.animation === 'object') {
+    defaults.animation.duration = 350;
+  }
   defaults.maintainAspectRatio = false;
 }

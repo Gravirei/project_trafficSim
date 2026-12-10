@@ -1,5 +1,32 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MODE_COLORS, RULE_COLORS, alpha, chartColors } from './theme';
+import type { Chart } from 'chart.js';
+import { MODE_COLORS, RULE_COLORS, alpha, applyChartDefaults, chartColors } from './theme';
+
+/** A stand-in for Chart.js's global defaults, with the real animation keys. */
+function fakeChart(): typeof Chart {
+  const defaults = {
+    font: { family: '', size: 0 },
+    color: '',
+    borderColor: '',
+    plugins: {
+      legend: { labels: { boxWidth: 0, boxHeight: 0 } },
+      tooltip: { titleFont: {}, bodyFont: {} },
+    },
+    elements: { bar: { borderRadius: 0 }, point: { pointStyle: 'circle' } },
+    animation: {
+      delay: undefined,
+      duration: 1000,
+      easing: 'easeOutQuart',
+      fn: undefined,
+      from: undefined,
+      loop: undefined,
+      to: undefined,
+      type: undefined,
+    },
+    maintainAspectRatio: true,
+  };
+  return { defaults } as unknown as typeof Chart;
+}
 
 describe('alpha', () => {
   it('turns a hex colour into rgba', () => {
@@ -44,6 +71,36 @@ describe('series palettes', () => {
     for (const rule of ['detector_fault', 'comms_loss', 'long_wait', 'queue_overflow']) {
       expect(RULE_COLORS[rule]).toMatch(/^#[0-9a-f]{6}$/);
     }
+  });
+});
+
+describe('applyChartDefaults', () => {
+  it('shortens the animation without dropping an option', () => {
+    const chart = fakeChart();
+    const before = Object.keys(chart.defaults.animation as object).sort();
+
+    applyChartDefaults(chart, chartColors(document.documentElement));
+
+    // `Animations.configure` copies exactly these keys onto every animated
+    // property, so losing one silently changes how that property animates.
+    expect(Object.keys(chart.defaults.animation as object).sort()).toEqual(before);
+    expect((chart.defaults.animation as { duration: number }).duration).toBe(350);
+  });
+
+  it('keeps `type`, which is what picks the interpolator', () => {
+    const chart = fakeChart();
+    applyChartDefaults(chart, chartColors(document.documentElement));
+    // Without it, a colour property resolves `interpolators['string']`, which
+    // does not exist, and Chart.js throws "this._fn is not a function".
+    expect('type' in (chart.defaults.animation as object)).toBe(true);
+  });
+
+  it('applies the theme fonts and tooltip style', () => {
+    const chart = fakeChart();
+    applyChartDefaults(chart, chartColors(document.documentElement));
+    expect(chart.defaults.font.family).toContain('DM Sans');
+    expect(chart.defaults.plugins.tooltip.cornerRadius).toBe(0);
+    expect(chart.defaults.maintainAspectRatio).toBe(false);
   });
 });
 
