@@ -304,7 +304,9 @@ export async function chat(request: ChatRequest): Promise<ChatResponse> {
   const toolCalls = parseToolCalls(choice?.message?.tool_calls);
   const finishReason = choice?.finish_reason ?? null;
 
-  if (typeof content !== 'string' && toolCalls.length === 0) {
+  // An empty reply with nothing to say for itself is a failure, and a model
+  // that ran out of tokens while thinking says so rather than looking broken.
+  if ((typeof content !== 'string' || content.trim() === '') && toolCalls.length === 0) {
     if (finishReason === 'length') {
       throw new ProviderError(
         'The model used all its tokens before answering; raise Max tokens',
