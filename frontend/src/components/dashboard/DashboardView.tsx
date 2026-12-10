@@ -42,6 +42,7 @@ function QueueBar({ queue, blocks = 10 }: { queue: number; blocks?: number }) {
 
 export function DashboardView() {
   const t = useTranslations('dashboard');
+  const tm = useTranslations('map');
   const router = useRouter();
   const params = useSearchParams();
   const { junctions, links, alerts, loading } = useNetworkData();
@@ -51,6 +52,8 @@ export function DashboardView() {
   const [queueHistory, setQueueHistory] = useState<number[]>([]);
   const [waitHistory, setWaitHistory] = useState<number[]>([]);
   const mapSection = useRef<HTMLElement | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [resizeToken, setResizeToken] = useState(0);
 
   const live = useMemo(() => junctions.filter((j) => !isOffline(j)), [junctions]);
   const queued = useMemo(() => live.reduce((sum, j) => sum + totalQueue(j), 0), [live]);
@@ -121,6 +124,23 @@ export function DashboardView() {
     [junctions, selected]
   );
 
+  // Full screen is a layout mode, not the Fullscreen API: the console sidebar
+  // and the window's title bar stay, the canvas grows to fill the page, and the
+  // panels below are pushed out of the viewport but stay reachable by scrolling.
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setExpanded(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [expanded]);
+
+  // The map keeps its centre and zoom; it only needs re-measuring.
+  useEffect(() => {
+    setResizeToken((n) => n + 1);
+  }, [expanded]);
+
   const select = useCallback((id: string | null) => {
     setSelected(id);
     if (id) {
@@ -183,7 +203,7 @@ export function DashboardView() {
         {/* 1 — network map */}
         <section
           className="win"
-          style={{ height: 'min(62vh, 640px)', minHeight: 420 }}
+          style={{ height: expanded ? 'calc(100vh - 20px)' : 'min(62vh, 640px)', minHeight: 420 }}
           ref={mapSection}
         >
           <div className="win-bar">
@@ -214,6 +234,15 @@ export function DashboardView() {
                 onSelect={setSelected}
                 padding={60}
                 visible={!deskId}
+                cooperativeGestures={!expanded}
+                resizeToken={resizeToken}
+                zoomInLabel={tm('zoomIn')}
+                zoomOutLabel={tm('zoomOut')}
+                fullscreen={{
+                  active: expanded,
+                  label: expanded ? t('exitFullScreen') : t('fullScreen'),
+                  onToggle: () => setExpanded((v) => !v),
+                }}
               />
             )}
 

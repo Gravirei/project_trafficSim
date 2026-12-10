@@ -580,7 +580,9 @@
     "legendNoData": "无数据",
     "criticalAlert": "严重告警",
     "offlineNoData": "离线 · 无数据",
-    "backToMap": "返回地图"
+    "backToMap": "返回地图",
+    "zoomIn": "放大",
+    "zoomOut": "缩小"
   },
   "ai": {
     "title": "管理",
@@ -742,6 +744,8 @@
     "green": "绿灯",
     "yellow": "黄灯",
     "allRed": "全红",
-    "backToDashboard": "返回仪表板"
+    "backToDashboard": "返回仪表板",
+    "fullScreen": "全屏",
+    "exitFullScreen": "退出全屏"
   }
 }

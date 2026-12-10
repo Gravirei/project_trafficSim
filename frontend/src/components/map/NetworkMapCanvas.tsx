@@ -63,6 +63,17 @@ interface NetworkMapCanvasProps {
    * becomes visible again.
    */
   visible?: boolean;
+  /**
+   * False while the map is full screen: plain wheel and trackpad zoom instead
+   * of the page-friendly cooperative gesture.
+   */
+  cooperativeGestures?: boolean;
+  /** Bumped by the host when the map's box changes size. */
+  resizeToken?: number;
+  /** Renders a third control under + and − when provided. */
+  fullscreen?: { active: boolean; label: string; onToggle: () => void };
+  zoomInLabel: string;
+  zoomOutLabel: string;
 }
 
 /**
@@ -80,6 +91,11 @@ export function NetworkMapCanvas({
   filter,
   flyToSelected = false,
   visible = true,
+  cooperativeGestures,
+  resizeToken = 0,
+  fullscreen,
+  zoomInLabel,
+  zoomOutLabel,
 }: NetworkMapCanvasProps) {
   const { mode } = useAppearance();
   const container = useRef<HTMLDivElement | null>(null);
@@ -100,11 +116,10 @@ export function NetworkMapCanvas({
       bounds: junctionBounds(junctions),
       fitBoundsOptions: { padding },
       attributionControl: { compact: true },
-      cooperativeGestures: embedded,
+      cooperativeGestures: cooperativeGestures ?? embedded,
       dragRotate: false,
       pitchWithRotate: false,
     });
-    instance.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
     instance.on('click', () => onSelectRef.current(null));
     map.current = instance;
     const owned = markers.current;
@@ -265,9 +280,24 @@ export function NetworkMapCanvas({
 
   useEffect(() => {
     const instance = map.current;
-    if (!instance || !visible) return;
+    if (!instance) return;
     instance.resize();
-  }, [visible]);
+  }, [visible, resizeToken]);
+
+  // Cooperative gestures have no runtime setter on the map, only on the handler.
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance) return;
+    const on = cooperativeGestures ?? embedded;
+    if (on) instance.cooperativeGestures.enable();
+    else instance.cooperativeGestures.disable();
+  }, [cooperativeGestures, embedded]);
+
+  const zoomBy = (factor: number) => {
+    const instance = map.current;
+    if (!instance) return;
+    instance.zoomTo(instance.getZoom() + Math.log2(factor), { duration: 200 });
+  };
 
   // Selecting from a list flies the map to the junction.
   useEffect(() => {
@@ -283,5 +313,50 @@ export function NetworkMapCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, flyToSelected]);
 
-  return <div ref={container} className="ml" />;
+  return (
+    <div className="mapview">
+      <div ref={container} className="ml" />
+      <div className="mapctl" role="group" aria-label="Zoom">
+        <button
+          type="button"
+          aria-label={zoomInLabel}
+          title={zoomInLabel}
+          onClick={() => zoomBy(1.5)}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          aria-label={zoomOutLabel}
+          title={zoomOutLabel}
+          onClick={() => zoomBy(1 / 1.5)}
+        >
+          −
+        </button>
+        {fullscreen && (
+          <button
+            type="button"
+            aria-label={fullscreen.label}
+            title={fullscreen.label}
+            aria-pressed={fullscreen.active}
+            onClick={fullscreen.onToggle}
+          >
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              aria-hidden="true"
+            >
+              {fullscreen.active ? (
+                <path d="M6 2v4H2M10 2v4h4M14 10h-4v4M2 10h4v4" />
+              ) : (
+                <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+              )}
+            </svg>
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }

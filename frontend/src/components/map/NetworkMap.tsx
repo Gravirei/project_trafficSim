@@ -168,6 +168,8 @@ export function NetworkMap() {
               filter={matches}
               flyToSelected
               visible={!deskId}
+              zoomInLabel={t('zoomIn')}
+              zoomOutLabel={t('zoomOut')}
             />
           )}
         </div>

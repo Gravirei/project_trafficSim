@@ -1054,3 +1054,56 @@
   border-color: var(--mint-2);
   color: var(--navy-1);
 }
+
+/* ---------- map control group ----------
+ * One group for + / − / full screen, square with a hard offset shadow, sitting
+ * just above the attribution strip.
+ */
+
+.gw-console .mapview {
+  position: absolute;
+  inset: 0;
+}
+.gw-console .mapctl {
+  position: absolute;
+  right: 12px;
+  bottom: 44px;
+  z-index: 3;
+  display: grid;
+  background: var(--surface);
+  border: 2px solid var(--rule);
+  box-shadow: 3px 3px 0 var(--shadow);
+}
+.gw-console .mapctl button {
+  width: 32px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-bottom: 1.5px solid var(--rule-2);
+  background: transparent;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1;
+}
+.gw-console .mapctl button:last-child {
+  border-bottom: 0;
+}
+.gw-console .mapctl button:hover {
+  background: var(--surface-2);
+}
+.gw-console .mapctl button[aria-pressed='true'] {
+  background: var(--mint);
+  color: var(--navy-1);
+}
+.gw-console .mapctl svg {
+  width: 16px;
+  height: 16px;
+  shape-rendering: crispEdges;
+}
+
+/* ---------- full screen ----------
+ * The whole window frame goes full screen, so the title bar and every overlay
+ * come with it. The inline height the dashboard sets has to be overridden.
+ */

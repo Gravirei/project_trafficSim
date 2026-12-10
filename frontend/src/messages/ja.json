@@ -580,7 +580,9 @@
     "legendNoData": "データなし",
     "criticalAlert": "重大警報",
     "offlineNoData": "オフライン · データなし",
-    "backToMap": "地図に戻る"
+    "backToMap": "地図に戻る",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小"
   },
   "ai": {
     "title": "管理",
@@ -742,6 +744,8 @@
     "green": "青",
     "yellow": "黄",
     "allRed": "全赤",
-    "backToDashboard": "ダッシュボードに戻る"
+    "backToDashboard": "ダッシュボードに戻る",
+    "fullScreen": "全画面",
+    "exitFullScreen": "全画面を終了"
   }
 }

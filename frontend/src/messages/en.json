@@ -580,7 +580,9 @@
     "legendNoData": "No data",
     "criticalAlert": "Critical alert",
     "offlineNoData": "offline · no data",
-    "backToMap": "Back to map"
+    "backToMap": "Back to map",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out"
   },
   "ai": {
     "title": "Administration",
@@ -742,6 +744,8 @@
     "green": "green",
     "yellow": "yellow",
     "allRed": "all-red",
-    "backToDashboard": "Back to dashboard"
+    "backToDashboard": "Back to dashboard",
+    "fullScreen": "Full screen",
+    "exitFullScreen": "Exit full screen"
   }
 }
