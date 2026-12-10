@@ -37,6 +37,7 @@ details and `archive/` for superseded plans.
 
 ## Reference material
 
+- [Signal control: adaptive cyclic controller (stage 9)](stages/09-signal-control.md)
 - [Backend integration and API notes](reference/backend_integration.md)
 - [Database migrations](reference/database_migrations.md)
 - [Legacy canvas prototype](reference/legacy-canvas-demo.html)
