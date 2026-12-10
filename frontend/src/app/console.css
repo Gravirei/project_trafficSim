@@ -1107,3 +1107,821 @@
  * The whole window frame goes full screen, so the title bar and every overlay
  * come with it. The inline height the dashboard sets has to be overridden.
  */
+
+/* ========================================================================
+ * Analytics, History and Experiments
+ *
+ * Ported from prototypes/console/analytics.css and the two page-level style
+ * blocks in the demos. Class names differ where a demo name would collide
+ * with something the console already uses (`.row`, `.pill`), but the result is
+ * the same picture in both themes.
+ *
+ * Big numbers here are JetBrains Mono, not the pixel face: Pixelify Sans
+ * renders "2" so close to "8" that a KPI cannot be read at a glance.
+ * ====================================================================== */
+
+.gw-console .content {
+  height: 100%;
+  overflow: auto;
+  padding: 20px 22px 40px;
+  min-height: 0;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.gw-console .pagehead {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.gw-console .pagehead .crumb {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.gw-console .pagehead h1 {
+  margin: 2px 0 0;
+  font-size: 22px;
+}
+
+/* ---------- filter bar ---------- */
+
+.gw-console .filterbar {
+  position: sticky;
+  top: -20px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 2px solid var(--rule);
+  box-shadow: 4px 4px 0 var(--shadow);
+}
+.gw-console .filterbar .sp {
+  flex: 1;
+}
+.gw-console .fld {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gw-console .fld select,
+.gw-console .fld input {
+  height: 30px;
+  border: 2px solid var(--rule);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 12px;
+  padding: 0 8px;
+}
+.gw-console .fld input[type='search'] {
+  width: 220px;
+}
+.gw-console .seg {
+  display: inline-flex;
+  border: 2px solid var(--rule);
+}
+.gw-console .seg button {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-right: 1.5px solid var(--rule);
+  background: transparent;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.gw-console .seg button:last-child {
+  border-right: 0;
+}
+.gw-console .seg button[aria-pressed='true'] {
+  background: var(--mint);
+  color: var(--navy-1);
+}
+.gw-console .seg.sm button {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 9.5px;
+}
+.gw-console .chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.gw-console .chip-tog {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1.5px solid var(--rule);
+  background: transparent;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.gw-console .chip-tog i {
+  width: 9px;
+  height: 9px;
+  display: block;
+  opacity: 0.35;
+}
+.gw-console .chip-tog[aria-pressed='true'] {
+  color: var(--ink);
+  border-color: var(--ink-2);
+}
+.gw-console .chip-tog[aria-pressed='true'] i {
+  opacity: 1;
+}
+.gw-console .chip-tog:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.gw-console .tog {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.gw-console .tog input {
+  accent-color: var(--mint-2);
+}
+
+/* ---------- KPI strip ---------- */
+
+.gw-console .content .kpis {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.gw-console .content .kpi .v {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+.gw-console .content .kpi .spark {
+  position: static;
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin-top: 6px;
+}
+.gw-console .content .kpi .stack {
+  height: 10px;
+  margin: 8px 0 6px;
+  display: flex;
+}
+.gw-console .stack i {
+  display: block;
+  height: 100%;
+}
+.gw-console .delta {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 11px;
+  margin-right: 6px;
+}
+.gw-console .delta.good {
+  color: var(--good-ink);
+}
+.gw-console .delta.bad {
+  color: var(--hot-ink);
+}
+
+/* ---------- layout rows ---------- */
+
+.gw-console .gridrow {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.gw-console .r-2-1 {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.gw-console .r-1-1 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.gw-console .r-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.gw-console .r-1-2 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+.gw-console .stackcol {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+.gw-console .panel-h .seg {
+  margin-left: 4px;
+}
+.gw-console .chartbox {
+  position: relative;
+  width: 100%;
+}
+.gw-console .h200 {
+  height: 200px;
+}
+.gw-console .h240 {
+  height: 240px;
+}
+.gw-console .h300 {
+  height: 300px;
+}
+.gw-console .h360 {
+  height: 360px;
+}
+.gw-console .note-line {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.gw-console .empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.gw-console .datanote {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  max-width: 900px;
+  line-height: 1.5;
+}
+.gw-console .datanote code {
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+.gw-console .skeleton {
+  height: 100%;
+  min-height: 60px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--surface-2) 0 24px,
+    color-mix(in srgb, var(--surface-2) 60%, transparent) 24px 48px
+  );
+}
+
+/* ---------- insights ---------- */
+
+.gw-console .insights {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.gw-console .ins {
+  text-align: left;
+  border: 2px solid var(--rule-2);
+  border-left-width: 5px;
+  background: var(--surface-2);
+  padding: 8px 10px;
+  display: grid;
+  gap: 3px;
+}
+.gw-console .ins b {
+  font-size: 12.5px;
+}
+.gw-console .ins span {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  line-height: 1.4;
+}
+.gw-console .ins em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.gw-console .ins.good {
+  border-left-color: var(--free);
+}
+.gw-console .ins.bad {
+  border-left-color: var(--jam);
+}
+.gw-console .ins.warn {
+  border-left-color: var(--busy);
+}
+.gw-console .ins.info {
+  border-left-color: var(--frame-2);
+}
+.gw-console .ins[data-code] {
+  cursor: pointer;
+}
+.gw-console .ins[data-code]:hover {
+  background: var(--surface);
+}
+
+/* ---------- heatmap ---------- */
+
+.gw-console .heat {
+  display: grid;
+  gap: 2px;
+  overflow-x: auto;
+}
+.gw-console .hrow {
+  display: grid;
+  grid-template-columns: 210px repeat(var(--cols, 24), minmax(14px, 1fr));
+  gap: 2px;
+  align-items: center;
+  cursor: pointer;
+}
+.gw-console .hrow.head {
+  cursor: default;
+}
+.gw-console .hrow .hl {
+  font-size: 11px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 8px;
+}
+.gw-console .hrow .hl b {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  color: var(--ink);
+  margin-right: 4px;
+}
+.gw-console .hrow .hc {
+  height: 16px;
+  display: block;
+}
+.gw-console .hrow.head .hc {
+  height: auto;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  color: var(--ink-3);
+}
+.gw-console .hrow:not(.head):hover .hl,
+.gw-console .hrow.focus .hl {
+  color: var(--ink);
+}
+.gw-console .hrow.focus {
+  outline: 2px solid var(--mint);
+  outline-offset: 1px;
+}
+.gw-console .heat-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.gw-console .heat-legend .grad {
+  width: 160px;
+  height: 10px;
+  display: block;
+  background: linear-gradient(90deg, #3fcfb6, #f2c14b, #e2588f);
+}
+.gw-console .heat-legend .sp {
+  flex: 1;
+}
+
+/* ---------- tables ---------- */
+
+.gw-console table.grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.gw-console table.grid th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  text-align: left;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  padding: 8px 10px;
+  border-bottom: 2px solid var(--rule-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gw-console table.grid th[aria-sort] {
+  color: var(--ink);
+}
+.gw-console table.grid td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--rule-2);
+  white-space: nowrap;
+}
+.gw-console table.grid tbody tr {
+  cursor: pointer;
+}
+.gw-console table.grid tbody tr:hover td {
+  background: var(--surface-2);
+}
+.gw-console table.grid tr.sel td {
+  background: color-mix(in srgb, var(--mint) 14%, transparent);
+}
+.gw-console .tablewrap {
+  max-height: 460px;
+  overflow: auto;
+}
+.gw-console .sigpill {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border: 1.5px solid var(--rule);
+}
+.gw-console .sigpill.G {
+  border-color: var(--free);
+  color: var(--good-ink);
+}
+.gw-console .sigpill.Y {
+  border-color: var(--busy);
+  color: var(--warn-ink);
+}
+.gw-console .sigpill.R {
+  border-color: var(--jam);
+  color: var(--hot-ink);
+}
+.gw-console .qcells {
+  display: inline-flex;
+  gap: 3px;
+}
+.gw-console .qcells span {
+  display: inline-block;
+  min-width: 22px;
+  text-align: right;
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+.gw-console .colpick {
+  position: relative;
+}
+.gw-console .colpick .menu {
+  position: absolute;
+  right: 0;
+  top: 34px;
+  z-index: 6;
+  background: var(--surface);
+  border: 2px solid var(--rule);
+  box-shadow: 4px 4px 0 var(--shadow);
+  padding: 8px 10px;
+  display: grid;
+  gap: 6px;
+  min-width: 170px;
+}
+.gw-console .colpick label {
+  font-size: 12px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+
+/* ---------- history: signal timeline ---------- */
+
+.gw-console .ribbon {
+  position: relative;
+  height: 54px;
+  border: 2px solid var(--rule-2);
+  background: var(--surface-2);
+  overflow: hidden;
+  cursor: crosshair;
+}
+.gw-console .ribbon .rs {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-right: 1px solid rgba(10, 14, 44, 0.35);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 9.5px;
+  color: #0b1030;
+  display: flex;
+  align-items: center;
+  padding-left: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.gw-console .ribbon .lab {
+  position: absolute;
+  left: 6px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.gw-console .playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ink);
+  pointer-events: none;
+  z-index: 3;
+}
+.gw-console .playhead::after {
+  content: attr(data-t);
+  position: absolute;
+  top: -1px;
+  left: 4px;
+  background: var(--ink);
+  color: var(--surface);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 10px;
+  padding: 1px 4px;
+  white-space: nowrap;
+}
+.gw-console .replay {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+  margin-top: 10px;
+}
+.gw-console .replay input[type='range'] {
+  width: 100%;
+  accent-color: var(--mint-2);
+}
+.gw-console .snapshot {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 16px;
+  align-items: center;
+}
+.gw-console .mini-j {
+  position: relative;
+  width: 150px;
+  height: 150px;
+  background: var(--surface-2);
+  border: 2px solid var(--rule-2);
+}
+.gw-console .mini-j canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.gw-console .snap-facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.gw-console .snap-facts > div {
+  border: 2px solid var(--rule-2);
+  padding: 6px 8px;
+  min-width: 0;
+}
+.gw-console .snap-facts .v {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 18px;
+  margin-top: 2px;
+}
+
+/* ---------- history: event stream ---------- */
+
+.gw-console .events {
+  max-height: 640px;
+  overflow: auto;
+  display: grid;
+  gap: 0;
+  align-content: start;
+}
+.gw-console .ev {
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  gap: 10px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--rule-2);
+  cursor: pointer;
+  text-align: left;
+  background: none;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  width: 100%;
+}
+.gw-console .ev:hover {
+  background: var(--surface-2);
+}
+.gw-console .ev .tm {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.gw-console .ev b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.gw-console .ev span.d {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+.gw-console .ev .day {
+  grid-column: 1 / -1;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  padding-top: 6px;
+}
+
+/* ---------- experiments ---------- */
+
+.gw-console .builder .panel-b {
+  display: grid;
+  gap: 12px;
+}
+.gw-console .builder .fld {
+  display: grid;
+  gap: 5px;
+}
+.gw-console .builder .fld select,
+.gw-console .builder .fld input {
+  width: 100%;
+}
+.gw-console .dem {
+  display: grid;
+  grid-template-columns: 34px 1fr 40px;
+  gap: 8px;
+  align-items: center;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+}
+.gw-console .dem input {
+  accent-color: var(--mint-2);
+  width: 100%;
+}
+.gw-console .gauge {
+  height: 12px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--rule);
+  position: relative;
+}
+.gw-console .gauge i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: block;
+}
+.gw-console .gauge b {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--ink);
+  left: 85%;
+}
+.gw-console .modepick {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.gw-console .runbar {
+  height: 8px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--rule);
+  margin-top: 6px;
+  overflow: hidden;
+}
+.gw-console .runbar i {
+  display: block;
+  height: 100%;
+  width: 30%;
+  background: var(--mint);
+  animation: gw-indeterminate 1.1s steps(8, end) infinite;
+}
+@keyframes gw-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+.gw-console .exlist .r-item {
+  grid-template-columns: 1fr auto;
+  cursor: pointer;
+  padding: 9px 6px;
+  text-align: left;
+  width: 100%;
+}
+.gw-console .exlist .r-item.sel {
+  background: var(--surface-2);
+  box-shadow: inset 4px 0 0 var(--mint-2);
+}
+.gw-console .exlist .nm {
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.gw-console .exlist .meta {
+  font-size: 11px;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+.gw-console .win-badge {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 11px;
+  padding: 3px 6px;
+  background: color-mix(in srgb, var(--mint) 22%, transparent);
+  color: var(--good-ink);
+  border: 1.5px solid var(--mint-2);
+  white-space: nowrap;
+}
+.gw-console .win-badge.lose {
+  background: color-mix(in srgb, var(--pink) 18%, transparent);
+  color: var(--hot-ink);
+  border-color: var(--pink-2);
+}
+.gw-console .dhead {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.gw-console .dhead h2 {
+  margin: 0;
+  font-family: var(--font-pixel), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 22px;
+}
+.gw-console .dhead .meta {
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-top: 4px;
+}
+.gw-console .dhead .sp {
+  flex: 1;
+}
+.gw-console .demand-mini {
+  display: flex;
+  gap: 4px;
+  align-items: flex-end;
+  height: 34px;
+}
+.gw-console .demand-mini div {
+  width: 22px;
+  background: var(--frame-2);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 9px;
+  color: #fff;
+}
+.gw-console .cmp {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.gw-console .cmp .kpi .v {
+  font-size: 22px;
+}
+.gw-console .cmp .kpi .vs {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--ink-2);
+  margin-top: 4px;
+}
+.gw-console .verdict {
+  border: 2px solid var(--mint-2);
+  background: color-mix(in srgb, var(--mint) 10%, transparent);
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.gw-console .verdict b {
+  color: var(--good-ink);
+}
+
+@media (max-width: 1280px) {
+  .gw-console .content .kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .gw-console .r-2-1,
+  .gw-console .r-3,
+  .gw-console .r-1-2 {
+    grid-template-columns: 1fr;
+  }
+  .gw-console .cmp {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
