@@ -23,5 +23,6 @@ COMMENT ON COLUMN metrics_snapshots.wait_interval IS
 -- scan in the order the window wants; it empties out as the legacy rows age
 -- past the seven-day retention.
 CREATE INDEX IF NOT EXISTS idx_metrics_legacy_steps
-  ON metrics_snapshots (junction_id, recorded_at) INCLUDE (served)
+  ON metrics_snapshots (junction_id, recorded_at)
+  INCLUDE (served, queue_max, queue_avg, wait_avg, mode)
   WHERE served_delta IS NULL;

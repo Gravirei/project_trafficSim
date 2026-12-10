@@ -140,8 +140,103 @@ export interface ApiSparkPoint {
 }
 
 // ── Analytics + history (authenticated read-only) ─────────────────────────
-export type AnalyticsWindow = '15m' | '1h' | '24h' | '7d';
+export type AnalyticsWindow = '15m' | '1h' | '6h' | '24h' | '7d';
 export type AnalyticsBucket = '1' | '5' | '15' | '60';
+export type ControlMode = 'fixed' | 'actuated' | 'ai' | 'manual';
+
+export interface ApiAnalyticsFilter {
+  window?: AnalyticsWindow;
+  junctionId?: string;
+  modes?: ControlMode[];
+}
+
+export interface ApiAnalyticsKpis {
+  avgWait: number;
+  avgQueue: number;
+  p95Queue: number;
+  peakQueue: number;
+  served: number;
+  /** Vehicles per hour across the whole window. */
+  throughput: number;
+  samples: number;
+  windowedSamples: number;
+  legacySamples: number;
+  /** False when the average wait fell back to the stored running average. */
+  windowed: boolean;
+  modes: Array<{ mode: string; samples: number }>;
+}
+
+export interface ApiTrendPoint {
+  t: string;
+  avgWait: number;
+  avgQueue: number;
+  peakQueue: number;
+  /** Vehicles per hour in this bucket. */
+  throughput: number;
+  samples: number;
+}
+
+export interface ApiRelease {
+  at: string;
+  label: string;
+}
+
+export interface ApiAnalyticsTrend {
+  points: ApiTrendPoint[];
+  annotations: { releases: ApiRelease[]; restarts: string[] };
+}
+
+export interface ApiAnalyticsTrendResponse {
+  data: ApiAnalyticsTrend;
+  meta: { window: AnalyticsWindow; bucketMinutes: number; junctionId: string | null };
+}
+
+export interface ApiHeatCell {
+  junctionId: string;
+  code: string;
+  name: string;
+  hour: string;
+  avgQueue: number;
+}
+
+export interface ApiAnalyticsHeatmap {
+  hours: string[];
+  cells: ApiHeatCell[];
+}
+
+export interface ApiModeWait {
+  mode: string;
+  samples: number;
+  windowedSamples: number;
+  legacySamples: number;
+  p10: number;
+  p25: number;
+  p50: number;
+  p75: number;
+  p90: number;
+}
+
+export interface ApiAnalyticsDistributions {
+  modeWait: ApiModeWait[];
+  queueHistogram: Array<{ bin: number; count: number }>;
+}
+
+export interface ApiJunctionStat {
+  junctionId: string;
+  code: string;
+  name: string;
+  avgWait: number;
+  avgQueue: number;
+  p95Queue: number;
+  peakQueue: number;
+  samples: number;
+}
+
+export interface ApiAlertsByHour {
+  hours: string[];
+  rules: Array<{ rule: string; counts: number[] }>;
+  total: number;
+}
 
 export interface ApiAnalyticsSummary {
   window: AnalyticsWindow;

@@ -5,7 +5,14 @@
  */
 import type {
   ApiAdminUser,
+  ApiAlertsByHour,
+  ApiAnalyticsDistributions,
+  ApiAnalyticsFilter,
+  ApiAnalyticsHeatmap,
+  ApiAnalyticsKpis,
+  ApiAnalyticsTrendResponse,
   ApiDemandRow,
+  ApiJunctionStat,
   ApiExperiment,
   ApiExperimentMode,
   ApiExperimentSummary,
@@ -107,6 +114,12 @@ export interface ApiClient {
   getEvents(id: string, sinceMs?: number, limit?: number): Promise<ApiEvent[]>;
   getSpark(id: string): Promise<ApiSparkPoint[]>;
   getAnalyticsSummary(window?: AnalyticsWindow, junctionId?: string): Promise<ApiAnalyticsSummary>;
+  getAnalyticsKpis(filter?: ApiAnalyticsFilter): Promise<ApiAnalyticsKpis>;
+  getAnalyticsTrend(filter?: ApiAnalyticsFilter): Promise<ApiAnalyticsTrendResponse>;
+  getAnalyticsHeatmap(filter?: ApiAnalyticsFilter): Promise<ApiAnalyticsHeatmap>;
+  getAnalyticsDistributions(filter?: ApiAnalyticsFilter): Promise<ApiAnalyticsDistributions>;
+  getAnalyticsJunctions(filter?: ApiAnalyticsFilter): Promise<ApiJunctionStat[]>;
+  getAnalyticsAlerts(window?: AnalyticsWindow, junctionId?: string): Promise<ApiAlertsByHour>;
   getAnalyticsSeries(
     window?: AnalyticsWindow,
     bucket?: AnalyticsBucket,
@@ -130,7 +143,8 @@ function makeHeaders(token: string | null, hasBody: boolean): Record<string, str
  * client-side as defence in depth; the server validates them again.
  */
 const SAFE_JUNCTION_ID = /^[a-z0-9_-]{1,32}$/;
-const SAFE_WINDOWS = ['15m', '1h', '24h', '7d'];
+const SAFE_WINDOWS = ['15m', '1h', '6h', '24h', '7d'];
+const SAFE_MODES = ['fixed', 'actuated', 'ai', 'manual'];
 const SAFE_BUCKETS = ['1', '5', '15', '60'];
 
 function safeQuery(params: Record<string, string | number | undefined>): string {
@@ -149,6 +163,10 @@ function safeQuery(params: Record<string, string | number | undefined>): string 
       if (key === 'page' && Number(value) > 200) continue;
     } else if (key === 'from' || key === 'to') {
       if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) continue;
+    } else if (key === 'modes') {
+      if (typeof value !== 'string') continue;
+      const list = value.split(',').filter(Boolean);
+      if (list.length === 0 || !list.every((mode) => SAFE_MODES.includes(mode))) continue;
     }
     p.set(key, String(value));
   }
@@ -333,6 +351,66 @@ export function createApi(opts: ApiClientOptions): ApiClient {
       const res = await call<{ data: ApiAnalyticsPoint[] }>(
         'GET',
         `/api/analytics/series${safeQuery({ window, bucket, junction_id: junctionId })}`
+      );
+      return res.data;
+    },
+    getAnalyticsKpis: async (filter = {}) => {
+      const res = await call<{ data: ApiAnalyticsKpis }>(
+        'GET',
+        `/api/analytics/kpis${safeQuery({
+          window: filter.window,
+          junction_id: filter.junctionId,
+          modes: filter.modes?.join(','),
+        })}`
+      );
+      return res.data;
+    },
+    getAnalyticsTrend: (filter = {}) =>
+      call<ApiAnalyticsTrendResponse>(
+        'GET',
+        `/api/analytics/trend${safeQuery({
+          window: filter.window,
+          junction_id: filter.junctionId,
+          modes: filter.modes?.join(','),
+        })}`
+      ),
+    getAnalyticsHeatmap: async (filter = {}) => {
+      const res = await call<{ data: ApiAnalyticsHeatmap }>(
+        'GET',
+        `/api/analytics/heatmap${safeQuery({
+          window: filter.window,
+          junction_id: filter.junctionId,
+          modes: filter.modes?.join(','),
+        })}`
+      );
+      return res.data;
+    },
+    getAnalyticsDistributions: async (filter = {}) => {
+      const res = await call<{ data: ApiAnalyticsDistributions }>(
+        'GET',
+        `/api/analytics/distributions${safeQuery({
+          window: filter.window,
+          junction_id: filter.junctionId,
+          modes: filter.modes?.join(','),
+        })}`
+      );
+      return res.data;
+    },
+    getAnalyticsJunctions: async (filter = {}) => {
+      const res = await call<{ data: ApiJunctionStat[] }>(
+        'GET',
+        `/api/analytics/junctions${safeQuery({
+          window: filter.window,
+          junction_id: filter.junctionId,
+          modes: filter.modes?.join(','),
+        })}`
+      );
+      return res.data;
+    },
+    getAnalyticsAlerts: async (window = '24h', junctionId) => {
+      const res = await call<{ data: ApiAlertsByHour }>(
+        'GET',
+        `/api/analytics/alerts${safeQuery({ window, junction_id: junctionId })}`
       );
       return res.data;
     },

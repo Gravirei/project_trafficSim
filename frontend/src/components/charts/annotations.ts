@@ -6,7 +6,7 @@
  * tick on the time axis, because 28 junctions restarting together is one event
  * and a label for each would bury the series.
  */
-import type { Plugin } from 'chart.js';
+import type { ChartType, Plugin } from 'chart.js';
 
 export interface AnnotationLine {
   /** Index of the category the line sits in. */
@@ -20,6 +20,15 @@ export interface AnnotationLine {
   row?: number;
   /** A minor event: a tick on the axis, no label. */
   tick?: boolean;
+}
+
+declare module 'chart.js' {
+  // The type parameter has to be declared for the merge to match Chart.js's
+  // own declaration, even though this plugin does not vary by chart type.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  interface PluginOptionsByType<TType extends ChartType> {
+    gwAnnotations?: { lines: AnnotationLine[] };
+  }
 }
 
 export const annotationsPlugin: Plugin = {

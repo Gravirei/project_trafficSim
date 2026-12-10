@@ -7,7 +7,15 @@ import { useEffect, useRef } from 'react';
  * than a smooth curve. Renders nothing until there are at least two points —
  * a single sample has no shape, and inventing history would be a lie.
  */
-export function Sparkline({ data, color }: { data: number[]; color: string }) {
+export function Sparkline({
+  data,
+  color,
+  className,
+}: {
+  data: number[];
+  color: string;
+  className?: string;
+}) {
   const ref = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -35,5 +43,5 @@ export function Sparkline({ data, color }: { data: number[]; color: string }) {
     });
   }, [data, color]);
 
-  return <canvas ref={ref} aria-hidden="true" />;
+  return <canvas ref={ref} className={className} aria-hidden="true" />;
 }
