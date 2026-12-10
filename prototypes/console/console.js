@@ -33,6 +33,8 @@
       '<circle cx="6" cy="5" r="2.5" fill="none"/><path d="M1.5 14c0-3 2-5 4.5-5s4.5 2 4.5 5M11 3a2 2 0 010 4M12 9c2 .5 3 2.5 3 5"/>',
     subs: '<circle cx="4" cy="4" r="2" fill="none"/><circle cx="12" cy="4" r="2" fill="none"/><circle cx="4" cy="12" r="2" fill="none"/><path d="M4 6v4M6 4h4"/>',
     ai: '<rect x="3" y="3" width="10" height="10" fill="none"/><rect x="6" y="6" width="4" height="4"/><path d="M6 1v2M10 1v2M6 13v2M10 13v2M1 6h2M1 10h2M13 6h2M13 10h2"/>',
+    inbox:
+      '<path d="M1.5 9l2-6.5h9l2 6.5v4.5h-13z" fill="none"/><path d="M1.5 9h4l1 2h3l1-2h4" fill="none"/>',
     audit: '<path d="M3 1.5h7l3 3v10H3z" fill="none"/><path d="M5.5 7h5M5.5 10h5"/>',
   };
   const icon = (k) =>
@@ -46,14 +48,14 @@
       <nav aria-label="Console">
         <div class="navgroup"><span class="lbl">Operations</span>
           ${item('dashboard', 'Dashboard', 'dashboard.html')}
+          ${item('inbox', 'Agent inbox', 'inbox.html', '<span class="badge">7</span>')}
           ${item('map', 'Network map', 'network-map.html')}
           ${item('analytics', 'Analytics', 'analytics.html')}
           ${item('experiments', 'Experiments', 'experiments.html')}
           ${item('history', 'History', 'history.html')}
-          ${item('alerts', 'Alerts', '#', `<span class="badge">${openAlerts}</span>`)}
         </div>
         <div class="navgroup"><span class="lbl">Administration</span>
-          ${item('maint', 'Maintainers', '#')}${item('subs', 'Subsystems', '#')}${item('ai', 'AI control', '#')}${item('audit', 'Audit log', '#')}
+          ${item('maint', 'Maintainers', '#')}${item('subs', 'Subsystems', '#')}${item('ai', 'AI control', 'ai-control.html')}${item('audit', 'Audit log', '#')}
         </div>
       </nav>
       <div class="me"><span class="av">A</span><div><div style="font-weight:600">Head administrator</div><div class="faint" style="font-size:11px">admin · all junctions</div></div></div>`;
@@ -69,6 +71,21 @@
         <svg class="moon" viewBox="0 0 16 16" fill="currentColor"><rect x="5" y="1" width="5" height="2"/><rect x="3" y="3" width="4" height="2"/><rect x="2" y="5" width="4" height="6"/><rect x="3" y="11" width="4" height="2"/><rect x="5" y="13" width="7" height="2"/><rect x="7" y="11" width="7" height="2"/></svg>
       </button>`;
     document.getElementById('themeBtn').onclick = GW.toggleTheme;
+    // The AI orb floats on every console page (orb.js builds it; see orb.css).
+    GW.page = { active, title };
+    if (!document.getElementById('orb-css')) {
+      const l = document.createElement('link');
+      l.id = 'orb-css';
+      l.rel = 'stylesheet';
+      l.href = 'orb.css';
+      document.head.appendChild(l);
+    }
+    if (!document.getElementById('orb-js')) {
+      const sc = document.createElement('script');
+      sc.id = 'orb-js';
+      sc.src = 'orb.js';
+      document.body.appendChild(sc);
+    }
     const clock = document.getElementById('clock');
     const tick = () =>
       (clock.textContent =

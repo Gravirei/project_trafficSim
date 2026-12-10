@@ -1,0 +1,1341 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI control — GREENWAVE console (demo)</title>
+    <script>
+      (function () {
+        var r = document.documentElement,
+          mode = 'dark';
+        try {
+          var s = JSON.parse(localStorage.getItem('greenwave-appearance') || '{}');
+          if (s.mode === 'light' || s.mode === 'dark') mode = s.mode;
+        } catch (e) {}
+        var q = new URLSearchParams(location.search).get('theme');
+        if (q === 'light' || q === 'dark') mode = q;
+        r.dataset.theme = mode;
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;600;700&family=Pixelify+Sans:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link href="console.css" rel="stylesheet" />
+    <link href="analytics.css" rel="stylesheet" />
+    <link href="orb.css" rel="stylesheet" id="orb-css" />
+    <style>
+      /* sub-tabs */
+      .subtabs {
+        flex: none;
+        min-height: 46px;
+        display: flex;
+        gap: 2px;
+        border-bottom: 2px solid var(--rule);
+        overflow-x: auto;
+      }
+      .subtabs button {
+        font: 700 11px var(--sans);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        padding: 14px 16px 12px;
+        background: none;
+        border: 0;
+        color: var(--ink-3);
+        cursor: pointer;
+        border-bottom: 3px solid transparent;
+        margin-bottom: -2px;
+        white-space: nowrap;
+      }
+      .subtabs button:hover {
+        color: var(--ink);
+      }
+      .subtabs button[aria-selected='true'] {
+        color: var(--ink);
+        border-bottom-color: var(--mint-2);
+      }
+      .pane[hidden] {
+        display: none !important;
+      }
+      .pane {
+        max-width: 860px;
+        display: grid;
+        gap: 28px;
+        padding: 8px 0 90px;
+      }
+      .pane > header h2 {
+        margin: 0 0 6px;
+        font: 700 22px var(--pixel);
+      }
+      .pane > header p {
+        margin: 0;
+        color: var(--ink-2);
+        font-size: 14px;
+        line-height: 1.6;
+        max-width: 640px;
+      }
+      .block {
+        display: grid;
+        gap: 12px;
+      }
+      .block > .lbl {
+        margin: 0;
+      }
+      .hint {
+        font-size: 12.5px;
+        color: var(--ink-3);
+        line-height: 1.55;
+      }
+      .num {
+        font-family: var(--mono);
+        font-weight: 600;
+      }
+
+      /* overview */
+      .hero {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 28px;
+        align-items: center;
+        padding: 26px 28px;
+        border: 2px solid var(--rule);
+        background: var(--surface);
+      }
+      .hero .gwbot {
+        margin: 6px 10px 10px 6px;
+      }
+      .hero h2 {
+        margin: 0;
+        font: 700 26px var(--pixel);
+      }
+      .hero .sub {
+        color: var(--ink-2);
+        font-size: 14px;
+        margin-top: 6px;
+      }
+      .hero .row {
+        display: flex;
+        gap: 10px;
+        margin-top: 16px;
+        flex-wrap: wrap;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .stat {
+        border: 2px solid var(--rule);
+        background: var(--surface);
+        padding: 14px 16px;
+        display: grid;
+        gap: 4px;
+        text-decoration: none;
+        color: var(--ink);
+      }
+      a.stat:hover {
+        border-color: var(--mint-2);
+      }
+      .stat .v {
+        font: 600 26px var(--mono);
+      }
+      .stat .s {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .check {
+        display: grid;
+        border: 2px solid var(--rule);
+        background: var(--surface);
+      }
+      .check button {
+        display: grid;
+        grid-template-columns: 26px 1fr auto;
+        gap: 10px;
+        align-items: center;
+        text-align: left;
+        padding: 13px 16px;
+        border: 0;
+        border-bottom: 1.5px solid var(--rule);
+        background: none;
+        color: var(--ink);
+        cursor: pointer;
+        font: 14px var(--sans);
+      }
+      .check button:last-child {
+        border-bottom: 0;
+      }
+      .check button:hover {
+        background: var(--surface-2);
+      }
+      .check .ok {
+        color: var(--good-ink);
+        font-weight: 700;
+      }
+      .check .todo {
+        color: #f2c14b;
+        font-weight: 700;
+      }
+      .check .r {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .estop {
+        border: 2px solid var(--pink-2);
+        padding: 16px 18px;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 14px;
+        align-items: center;
+      }
+      .estop b {
+        font-size: 15px;
+      }
+      .estop p {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: var(--ink-2);
+        line-height: 1.5;
+      }
+      .btn.danger {
+        background: var(--pink-2);
+        color: #fff;
+        border-color: var(--pink-2);
+      }
+
+      /* autonomy */
+      .levels {
+        display: grid;
+        gap: 10px;
+      }
+      .level {
+        display: grid;
+        grid-template-columns: 22px 1fr;
+        gap: 4px 14px;
+        padding: 16px 18px;
+        border: 2px solid var(--rule);
+        background: var(--surface);
+        text-align: left;
+        color: var(--ink);
+        cursor: pointer;
+      }
+      .level .rd {
+        width: 18px;
+        height: 18px;
+        border: 2px solid var(--rule);
+        border-radius: 50%;
+        margin-top: 2px;
+        grid-row: span 2;
+      }
+      .level[aria-pressed='true'] {
+        border-color: var(--mint-2);
+        box-shadow: 4px 4px 0 var(--mint-2);
+      }
+      .level[aria-pressed='true'] .rd {
+        border-color: var(--mint-2);
+        background: radial-gradient(circle, var(--mint-2) 0 45%, transparent 50%);
+      }
+      .level.warn[aria-pressed='true'] {
+        border-color: #f2c14b;
+        box-shadow: 4px 4px 0 #f2c14b;
+      }
+      .level.warn[aria-pressed='true'] .rd {
+        border-color: #f2c14b;
+        background: radial-gradient(circle, #f2c14b 0 45%, transparent 50%);
+      }
+      .level b {
+        font-size: 15px;
+      }
+      .level span.d {
+        font-size: 13px;
+        color: var(--ink-2);
+        line-height: 1.5;
+      }
+      .actions {
+        border: 2px solid var(--rule);
+        background: var(--surface);
+      }
+      .arow {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 14px;
+        align-items: center;
+        padding: 12px 16px;
+        border-bottom: 1.5px solid var(--rule);
+      }
+      .arow:last-child {
+        border-bottom: 0;
+      }
+      .arow .n {
+        font-size: 14px;
+      }
+      .arow .why {
+        font-size: 12px;
+        color: var(--ink-3);
+        margin-top: 2px;
+      }
+      .mini-seg {
+        display: inline-flex;
+        border: 2px solid var(--rule);
+      }
+      .mini-seg button {
+        font: 700 10.5px var(--sans);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        padding: 6px 10px;
+        border: 0;
+        background: none;
+        color: var(--ink-3);
+        cursor: pointer;
+      }
+      .mini-seg button + button {
+        border-left: 2px solid var(--rule);
+      }
+      .mini-seg button[aria-pressed='true'] {
+        background: var(--mint);
+        color: #0d1030;
+      }
+      .mini-seg button:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+      }
+
+      /* model */
+      .providers {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .prov {
+        border: 2px solid var(--rule);
+        background: var(--surface);
+        padding: 14px;
+        text-align: left;
+        color: var(--ink);
+        cursor: pointer;
+        display: grid;
+        gap: 4px;
+      }
+      .prov b {
+        font-size: 14px;
+      }
+      .prov span {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .prov[aria-pressed='true'] {
+        border-color: var(--mint-2);
+        box-shadow: 4px 4px 0 var(--mint-2);
+      }
+      .fld {
+        display: grid;
+        gap: 6px;
+      }
+      .fld input,
+      .fld select {
+        width: 100%;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .testres {
+        font: 12.5px var(--mono);
+        padding: 10px 12px;
+        border: 1.5px solid var(--rule);
+        background: var(--surface-2);
+      }
+      .testres.ok {
+        border-color: var(--mint-2);
+        color: var(--good-ink);
+      }
+
+      /* sliders */
+      .sl {
+        display: grid;
+        grid-template-columns: 1fr 260px 70px;
+        gap: 16px;
+        align-items: center;
+        padding: 14px 16px;
+        border-bottom: 1.5px solid var(--rule);
+      }
+      .sl:last-child {
+        border-bottom: 0;
+      }
+      .sl .n {
+        font-size: 14px;
+      }
+      .sl .d {
+        font-size: 12px;
+        color: var(--ink-3);
+        margin-top: 2px;
+      }
+      .sl input {
+        accent-color: var(--mint-2);
+        width: 100%;
+      }
+      .sl .v {
+        font: 600 14px var(--mono);
+        text-align: right;
+      }
+      .card {
+        border: 2px solid var(--rule);
+        background: var(--surface);
+      }
+      .meter {
+        height: 12px;
+        background: var(--surface-2);
+        border: 1.5px solid var(--rule);
+      }
+      .meter i {
+        display: block;
+        height: 100%;
+        background: var(--mint);
+      }
+
+      /* toggles */
+      .tg {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 14px;
+        align-items: center;
+        padding: 14px 16px;
+        border-bottom: 1.5px solid var(--rule);
+      }
+      .tg:last-child {
+        border-bottom: 0;
+      }
+      .tg .n {
+        font-size: 14px;
+      }
+      .tg .d {
+        font-size: 12px;
+        color: var(--ink-3);
+        margin-top: 2px;
+      }
+      .sw {
+        position: relative;
+        width: 42px;
+        height: 24px;
+        border: 2px solid var(--rule);
+        background: var(--surface-2);
+        cursor: pointer;
+        padding: 0;
+      }
+      .sw::after {
+        content: '';
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 14px;
+        height: 14px;
+        background: var(--ink-3);
+        transition: left 0.15s;
+      }
+      .sw[aria-checked='true'] {
+        background: color-mix(in srgb, var(--mint) 35%, transparent);
+        border-color: var(--mint-2);
+      }
+      .sw[aria-checked='true']::after {
+        left: 21px;
+        background: var(--mint-2);
+      }
+      .sw:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .lock {
+        font: 700 9.5px var(--sans);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+        border: 1.5px solid var(--rule);
+        padding: 1px 5px;
+        margin-left: 6px;
+      }
+
+      /* junctions */
+      .jgrid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .jt {
+        border: 2px solid var(--rule);
+        padding: 9px 10px;
+        cursor: pointer;
+        background: var(--surface);
+        color: var(--ink-2);
+        text-align: left;
+        font-size: 12px;
+        line-height: 1.3;
+      }
+      .jt b {
+        display: block;
+        font: 700 13px var(--mono);
+        color: var(--ink);
+      }
+      .jt[aria-pressed='true'] {
+        border-color: var(--mint-2);
+        background: color-mix(in srgb, var(--mint) 14%, transparent);
+      }
+      .quick {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+
+      /* change log */
+      .log {
+        border: 2px solid var(--rule);
+        background: var(--surface);
+      }
+      .log div {
+        display: grid;
+        grid-template-columns: 120px 1fr auto;
+        gap: 14px;
+        padding: 12px 16px;
+        border-bottom: 1.5px solid var(--rule);
+        font-size: 14px;
+      }
+      .log div:last-child {
+        border-bottom: 0;
+      }
+      .log .t {
+        font: 12px var(--mono);
+        color: var(--ink-3);
+      }
+      .log .u {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+
+      .savebar {
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: 22px;
+        z-index: 40;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 10px 12px 10px 18px;
+        border: 2px solid var(--mint-2);
+        background: var(--surface);
+        box-shadow: 5px 5px 0 var(--mint-2);
+      }
+      .savebar[hidden] {
+        display: none;
+      }
+      .toast {
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: 22px;
+        z-index: 50;
+        background: var(--frame-2);
+        color: #fff;
+        padding: 10px 16px;
+        font-size: 13px;
+        box-shadow: 4px 4px 0 var(--mint-2);
+      }
+      @media (max-width: 1280px) {
+        .providers {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .sl {
+          grid-template-columns: 1fr 180px 60px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="side" id="side"></aside>
+      <div class="main">
+        <header class="statusbar" id="statusbar"></header>
+        <main class="content">
+          <nav class="subtabs" role="tablist" id="tabs">
+            <button role="tab" data-t="overview">Overview</button>
+            <button role="tab" data-t="autonomy">Autonomy</button>
+            <button role="tab" data-t="model">Model</button>
+            <button role="tab" data-t="budget">Budget</button>
+            <button role="tab" data-t="safety">Safety limits</button>
+            <button role="tab" data-t="junctions">Junctions</button>
+            <button role="tab" data-t="data">Data &amp; privacy</button>
+            <button role="tab" data-t="log">Change log</button>
+          </nav>
+
+          <!-- OVERVIEW -->
+          <section class="pane" data-p="overview">
+            <div class="hero">
+              <span class="gwbot" id="ball" style="--sz: 112px"></span>
+              <div>
+                <h2 id="heroT"></h2>
+                <div class="sub" id="heroS"></div>
+                <div class="row">
+                  <a class="btn solid" href="inbox.html">Open agent inbox</a
+                  ><button class="btn ghost" id="talk">Talk to the AI</button>
+                </div>
+              </div>
+            </div>
+            <div class="stats">
+              <a class="stat" href="inbox.html"
+                ><span class="lbl">Waiting for you</span><span class="v">4</span
+                ><span class="s">suggestions in the inbox →</span></a
+              >
+              <div class="stat">
+                <span class="lbl">Spend today</span><span class="v" id="stSpend"></span
+                ><span class="s" id="stSpendS"></span>
+              </div>
+              <div class="stat">
+                <span class="lbl">AI-mode junctions</span><span class="v">4</span
+                ><span class="s">T01 · T04 · T14 · T20</span>
+              </div>
+            </div>
+            <div class="block">
+              <div class="lbl">Setup</div>
+              <div class="check" id="checklist"></div>
+            </div>
+            <div class="block">
+              <div class="lbl">Is the AI helping?</div>
+              <div class="card" style="padding: 16px">
+                <div class="chartbox h240"><canvas id="ab"></canvas></div>
+                <div class="hint" style="margin-top: 8px">
+                  Median wait at AI-mode junctions vs adaptive junctions with similar demand. If the
+                  pink line stops being lower, the AI isn't earning its cost.
+                </div>
+              </div>
+            </div>
+            <div class="estop">
+              <div>
+                <b>Emergency stop</b>
+                <p>
+                  Stops every model call, sets autonomy to Off and returns AI-changed timings to the
+                  controller defaults. Junctions keep running adaptively.
+                </p>
+              </div>
+              <button class="btn danger" id="stop">Stop AI now</button>
+            </div>
+          </section>
+
+          <!-- AUTONOMY -->
+          <section class="pane" data-p="autonomy" hidden>
+            <header>
+              <h2>How much may the AI do?</h2>
+              <p>
+                The AI never controls the lights directly — the adaptive controller does. The AI
+                watches, explains and proposes. Choose whether its proposals wait for a person.
+              </p>
+            </header>
+            <div class="levels" id="levels">
+              <button class="level" data-lv="off">
+                <span class="rd"></span><b>Off</b
+                ><span class="d"
+                  >No model calls. The assistant orb is hidden and AI-mode junctions run plain
+                  adaptive control.</span
+                >
+              </button>
+              <button class="level" data-lv="suggest">
+                <span class="rd"></span
+                ><b
+                  >Suggest only
+                  <span class="lock" style="color: var(--good-ink); border-color: var(--mint-2)"
+                    >recommended</span
+                  ></b
+                ><span class="d"
+                  >Everything the AI proposes goes to the Agent inbox. Nothing changes until an
+                  admin approves it.</span
+                >
+              </button>
+              <button class="level warn" data-lv="auto">
+                <span class="rd"></span><b>Auto within limits</b
+                ><span class="d"
+                  >The actions you mark Auto below are applied straight away, inside the safety
+                  limits. Each one is logged and can be undone for 24 h.</span
+                >
+              </button>
+            </div>
+            <div class="block">
+              <div class="lbl">Per action</div>
+              <div class="actions" id="actions"></div>
+              <div class="hint">
+                Mode switches, green waves and alert-rule changes always need a person.
+              </div>
+            </div>
+          </section>
+
+          <!-- MODEL -->
+          <section class="pane" data-p="model" hidden>
+            <header>
+              <h2>Model provider</h2>
+              <p>
+                Any service that speaks the OpenAI chat API works. Ollama runs a model on your own
+                machine: free, private, slower.
+              </p>
+            </header>
+            <div class="providers" id="providers"></div>
+            <div class="two">
+              <label class="fld"
+                ><span class="lbl">Base URL</span><input id="baseUrl" class="mono" /></label
+              ><label class="fld"
+                ><span class="lbl">Model</span
+                ><select id="model"></select
+              ></label>
+            </div>
+            <label class="fld"
+              ><span class="lbl"
+                >API key
+                <span
+                  class="hint"
+                  style="text-transform: none; letter-spacing: 0"
+                  id="keyHint"
+                ></span
+              ></span>
+              <input
+                id="apiKey"
+                type="password"
+                class="mono"
+                placeholder="Paste a new key to replace it — stored encrypted, never shown again"
+            /></label>
+            <div class="block">
+              <div><button class="btn" id="test">Test connection</button></div>
+              <div class="testres" id="testRes" hidden></div>
+            </div>
+            <label class="fld"
+              ><span class="lbl">If the model fails</span
+              ><select id="fallback">
+                <option>Keep adaptive control and retry next cycle</option>
+                <option>Try llama3.1:8b on Ollama, then keep adaptive control</option>
+              </select></label
+            >
+          </section>
+
+          <!-- BUDGET -->
+          <section class="pane" data-p="budget" hidden>
+            <header>
+              <h2>Budget &amp; schedule</h2>
+              <p>
+                At the daily cap the AI stops calling the model until midnight Rajshahi time.
+                Traffic control is not affected.
+              </p>
+            </header>
+            <div class="block">
+              <div style="display: flex; justify-content: space-between; font-size: 14px">
+                <span>Spent today</span><span class="num" id="spentTxt"></span>
+              </div>
+              <div class="meter"><i id="spentBar"></i></div>
+            </div>
+            <div class="card" id="budget"></div>
+          </section>
+
+          <!-- SAFETY -->
+          <section class="pane" data-p="safety" hidden>
+            <header>
+              <h2>Safety limits</h2>
+              <p>
+                The server checks every AI proposal against these and rejects anything outside — the
+                model can't argue its way past them. Clearance times, ring order and conflicting
+                movements can't be changed by the AI at all.
+              </p>
+            </header>
+            <div class="card" id="limits"></div>
+          </section>
+
+          <!-- JUNCTIONS -->
+          <section class="pane" data-p="junctions" hidden>
+            <header>
+              <h2>Junctions the AI may change</h2>
+              <p>
+                The assistant can still read every junction. This only limits where its proposals
+                may apply.
+              </p>
+            </header>
+            <div class="quick">
+              <button class="btn ghost" id="jAll">All</button
+              ><button class="btn ghost" id="jNone">None</button
+              ><button class="btn ghost" id="jWorst">Worst 8 by wait</button
+              ><span class="hint" id="jCount"></span>
+            </div>
+            <div class="jgrid" id="jgrid"></div>
+          </section>
+
+          <!-- DATA -->
+          <section class="pane" data-p="data" hidden>
+            <header>
+              <h2>Data &amp; privacy</h2>
+              <p>
+                What the AI may read. Everything it reads from the network is treated as data, never
+                as instructions.
+              </p>
+            </header>
+            <div class="card" id="privacy"></div>
+            <div class="card" id="caps"></div>
+          </section>
+
+          <!-- LOG -->
+          <section class="pane" data-p="log" hidden>
+            <header>
+              <h2>Change log</h2>
+              <p>Every change to these settings, from the audit log.</p>
+            </header>
+            <div class="log" id="log"></div>
+          </section>
+
+          <div class="savebar" id="savebar" hidden>
+            <b id="dirtyTxt"></b><span class="hint" id="dirtyList"></span
+            ><button class="btn ghost" id="discard">Discard</button
+            ><button class="btn solid" id="save">Save</button>
+          </div>
+          <p class="datanote">
+            Design demo. Junction names and waits are from the local database; spend, model calls
+            and the AI-vs-adaptive chart are illustrative — the AI layer hasn't run on this system
+            yet.
+          </p>
+        </main>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="network-data.js"></script>
+    <script src="console.js"></script>
+    <script src="charts.js"></script>
+    <script src="analytics-data.js"></script>
+    <script>
+      GW.shell({ active: 'ai', title: 'AI control', crumb: 'Administration · Rajshahi network' });
+      const $ = (id) => document.getElementById(id),
+        D = window.GW_ANALYTICS;
+      const toast = (m) => {
+        const t = document.createElement('div');
+        t.className = 'toast';
+        t.textContent = m;
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), 2600);
+      };
+      const SPENT = 1.37;
+      const PRESETS = {
+        openai: {
+          name: 'OpenAI',
+          d: 'Hosted · pay per use',
+          url: 'https://api.openai.com/v1',
+          models: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4.1'],
+        },
+        openrouter: {
+          name: 'OpenRouter',
+          d: 'Many models, one key',
+          url: 'https://openrouter.ai/api/v1',
+          models: ['openai/gpt-4o-mini', 'meta-llama/llama-3.1-70b-instruct'],
+        },
+        ollama: {
+          name: 'Ollama',
+          d: 'Local · free · private',
+          url: 'http://localhost:11434/v1',
+          models: ['llama3.1:8b', 'qwen2.5:14b'],
+        },
+        custom: {
+          name: 'Custom',
+          d: 'Any compatible API',
+          url: 'http://localhost:4599/v1',
+          models: ['gpt-4o-mini'],
+        },
+      };
+      const ACTIONS = [
+        { k: 'timing', n: 'Green times and max/min green', auto: true },
+        { k: 'prefer', n: 'Phase preference', auto: true },
+        { k: 'wo', n: 'Draft maintenance work orders', auto: true },
+        { k: 'mode', n: 'Switch a junction’s control mode', auto: false },
+        { k: 'wave', n: 'Green-wave offsets on a corridor', auto: false },
+        { k: 'rule', n: 'Alert-rule changes', auto: false },
+      ];
+      const BUDGET = [
+        {
+          k: 'cap',
+          n: 'Daily spending cap',
+          d: 'The AI pauses when it is reached.',
+          min: 1,
+          max: 50,
+          f: (v) => '$' + v,
+        },
+        {
+          k: 'warn',
+          n: 'Warn me at',
+          d: 'A notification in the inbox.',
+          min: 50,
+          max: 95,
+          step: 5,
+          f: (v) => v + '%',
+        },
+        {
+          k: 'ivl',
+          n: 'Review AI-mode junctions every',
+          d: 'Shorter = more responsive, more cost.',
+          min: 30,
+          max: 600,
+          step: 30,
+          f: (v) => v + ' s',
+        },
+        {
+          k: 'tok',
+          n: 'Max tokens per request',
+          d: 'Caps the size of one call.',
+          min: 500,
+          max: 8000,
+          step: 500,
+          f: (v) => CH.num(v),
+        },
+      ];
+      const LIMITS = [
+        {
+          k: 'minFloor',
+          n: 'Shortest green it may set',
+          d: 'Pedestrians and slow vehicles need time to clear.',
+          min: 3,
+          max: 15,
+          u: ' s',
+        },
+        {
+          k: 'maxCeil',
+          n: 'Longest green it may set',
+          d: 'Longer greens make the other approaches wait.',
+          min: 30,
+          max: 120,
+          u: ' s',
+        },
+        {
+          k: 'step',
+          n: 'Largest change in one step',
+          d: 'Bigger changes are split into steps.',
+          min: 5,
+          max: 50,
+          u: '%',
+        },
+        {
+          k: 'cool',
+          n: 'Wait between changes on one junction',
+          d: 'Lets traffic settle before the next change.',
+          min: 1,
+          max: 30,
+          u: ' min',
+        },
+        {
+          k: 'aiMax',
+          n: 'Junctions in AI mode at once',
+          d: 'Keeps most of the network on plain adaptive control.',
+          min: 1,
+          max: 28,
+          u: '',
+        },
+      ];
+      const PRIV = [
+        {
+          k: 'queues',
+          n: 'Live queues, phases and timings',
+          d: 'Needed for every review.',
+          lock: true,
+        },
+        { k: 'hist', n: 'History and analytics', d: 'For briefings and answering questions.' },
+        {
+          k: 'alerts',
+          n: 'Alert titles and descriptions',
+          d: 'Read as data, never as instructions.',
+        },
+        {
+          k: 'names',
+          n: 'Maintainer names and contacts',
+          d: 'Off: work orders name teams, not people.',
+        },
+        {
+          k: 'guard',
+          n: 'Prompt-injection guard',
+          d: 'Wraps all text from the network as untrusted.',
+          lock: true,
+        },
+      ];
+      const CAPS = [
+        { k: 'orb', n: 'Assistant orb on every page', d: 'Ask questions anywhere with Ctrl+J.' },
+        { k: 'review', n: 'Review AI-mode junctions', d: 'Tune timing on the schedule in Budget.' },
+        { k: 'incidents', n: 'Group alerts into incidents', d: 'Mute repeats and find the cause.' },
+        { k: 'brief', n: 'Shift briefings', d: 'At 06:00, 14:00 and 22:00.' },
+        {
+          k: 'test',
+          n: 'Test timing proposals in the simulator first',
+          d: '15 min, same arrivals, result attached.',
+        },
+        { k: 'wave', n: 'Look for green waves', d: 'Junctions on the same road.' },
+      ];
+      const saved = {
+        level: 'suggest',
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+        cap: 5,
+        warn: 80,
+        ivl: 60,
+        tok: 2000,
+        act: {
+          timing: 'suggest',
+          prefer: 'suggest',
+          wo: 'suggest',
+          mode: 'suggest',
+          wave: 'suggest',
+          rule: 'suggest',
+        },
+        lim: { minFloor: 5, maxCeil: 60, step: 20, cool: 5, aiMax: 8 },
+        priv: { queues: true, hist: true, alerts: true, names: false, guard: true },
+        caps: { orb: true, review: true, incidents: true, brief: true, test: true, wave: false },
+        juncs: ['T01', 'T04', 'T14', 'T20', 'T25', 'T18', 'T23', 'T10'],
+      };
+      let cfg = structuredClone(saved),
+        stopped = false,
+        tab = 'overview';
+
+      // ---------- tabs ----------
+      function go(t) {
+        tab = t;
+        document
+          .querySelectorAll('#tabs button')
+          .forEach((b) => b.setAttribute('aria-selected', b.dataset.t === t));
+        document.querySelectorAll('.pane').forEach((p) => (p.hidden = p.dataset.p !== t));
+        history.replaceState(null, '', '#' + t);
+      }
+      document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => go(b.dataset.t)));
+
+      // ---------- overview ----------
+      function renderOverview() {
+        const lv = { off: 'off', suggest: 'on · suggest only', auto: 'on · auto within limits' }[
+          saved.level
+        ];
+        $('heroT').textContent = stopped ? 'AI is stopped' : `AI is ${lv}`;
+        $('heroS').innerHTML = stopped
+          ? 'Emergency stop at ' +
+            new Date().toLocaleTimeString('en-GB', {
+              timeZone: 'Asia/Dhaka',
+              hour: '2-digit',
+              minute: '2-digit',
+            }) +
+            '. Choose an autonomy level to start it again.'
+          : `${saved.model} via ${PRESETS[saved.provider].name} · healthy, last answer 14 s ago`;
+        $('ball').classList.toggle('sleep', stopped || saved.level === 'off');
+        if (window.GWBot) GWBot.sleep(stopped || saved.level === 'off');
+        $('stSpend').textContent = '$' + SPENT.toFixed(2);
+        $('stSpendS').textContent =
+          `of $${saved.cap.toFixed(2)} cap (${Math.round((SPENT / saved.cap) * 100)}%)`;
+        const C = [
+          ['ok', 'Model connected', 'OpenAI · gpt-4o-mini', 'model'],
+          [
+            'ok',
+            'Autonomy chosen',
+            { off: 'Off', suggest: 'Suggest only', auto: 'Auto within limits' }[saved.level],
+            'autonomy',
+          ],
+          ['ok', 'Safety limits set', 'green 5–60 s · 20% per step', 'safety'],
+          ['todo', 'Junction scope', `${saved.juncs.length} of 28 — review`, 'junctions'],
+          ['ok', 'Budget', `$${saved.cap} a day`, 'budget'],
+        ];
+        GW.html(
+          $('checklist'),
+          C.map(
+            ([s, n, r, t]) =>
+              `<button data-go="${t}"><span class="${s}">${s === 'ok' ? '✓' : '!'}</span><span>${n}</span><span class="r">${r} →</span></button>`
+          ).join('')
+        );
+        $('checklist')
+          .querySelectorAll('[data-go]')
+          .forEach((b) => (b.onclick = () => go(b.dataset.go)));
+      }
+      CH.make($('ab'), (c) => ({
+        type: 'line',
+        data: {
+          labels: ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00'],
+          datasets: [
+            {
+              label: 'AI mode',
+              data: [24.1, 22.8, 21.0, 19.6, 18.9, 17.2, 16.8, 16.1],
+              borderColor: CH.mode.ai,
+              backgroundColor: CH.alpha(CH.mode.ai, 0.12),
+              fill: true,
+              tension: 0.35,
+              pointRadius: 0,
+              borderWidth: 2.5,
+            },
+            {
+              label: 'Adaptive',
+              data: [24.6, 23.9, 22.4, 21.5, 20.9, 19.8, 19.6, 19.3],
+              borderColor: CH.mode.actuated,
+              tension: 0.35,
+              pointRadius: 0,
+              borderWidth: 2,
+              borderDash: [5, 4],
+            },
+          ],
+        },
+        options: {
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { position: 'top', align: 'end' } },
+          scales: {
+            x: { grid: { display: false } },
+            y: { grid: { color: c.rule2 }, title: { display: true, text: 'median wait, s' } },
+          },
+        },
+      }));
+      $('talk').onclick = () => window.GWOrb && GWOrb.ask('Is the AI helping?');
+      function toggleStop() {
+        if (
+          !stopped &&
+          !confirm('Stop the AI now? AI-changed timings return to controller defaults.')
+        )
+          return;
+        stopped = !stopped;
+        if (stopped) {
+          saved.level = cfg.level = 'off';
+        }
+        $('stop').textContent = stopped ? 'Resume' : 'Stop AI now';
+        renderAll();
+        toast(
+          stopped
+            ? 'AI stopped · 3 AI-changed timings reverted · logged'
+            : 'Choose an autonomy level to start the AI'
+        );
+        if (!stopped) go('autonomy');
+      }
+      $('stop').onclick = toggleStop;
+
+      // ---------- settings ----------
+      function renderAll() {
+        renderOverview();
+        document
+          .querySelectorAll('#levels .level')
+          .forEach((b) => b.setAttribute('aria-pressed', b.dataset.lv === cfg.level));
+        GW.html(
+          $('actions'),
+          ACTIONS.map(
+            (a) =>
+              `<div class="arow"><div><div class="n">${a.n}</div>${!a.auto ? '<div class="why">Never automatic</div>' : ''}</div><div class="mini-seg" role="radiogroup" aria-label="${a.n}">${['off', 'suggest', 'auto'].map((v) => `<button data-a="${a.k}" data-v="${v}" aria-pressed="${cfg.act[a.k] === v}" ${cfg.level === 'off' || (v === 'auto' && (!a.auto || cfg.level !== 'auto')) ? 'disabled' : ''}>${v}</button>`).join('')}</div></div>`
+          ).join('')
+        );
+        $('actions')
+          .querySelectorAll('button')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                cfg.act[b.dataset.a] = b.dataset.v;
+                renderAll();
+              })
+          );
+        GW.html(
+          $('providers'),
+          Object.entries(PRESETS)
+            .map(
+              ([k, p]) =>
+                `<button class="prov" data-p="${k}" aria-pressed="${cfg.provider === k}"><b>${p.name}</b><span>${p.d}</span></button>`
+            )
+            .join('')
+        );
+        $('providers')
+          .querySelectorAll('.prov')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                cfg.provider = b.dataset.p;
+                cfg.model = PRESETS[cfg.provider].models[0];
+                $('testRes').hidden = true;
+                renderAll();
+              })
+          );
+        const p = PRESETS[cfg.provider];
+        $('baseUrl').value = p.url;
+        $('model').innerHTML = p.models
+          .map((m) => `<option ${m === cfg.model ? 'selected' : ''}>${m}</option>`)
+          .join('');
+        $('model').onchange = () => {
+          cfg.model = $('model').value;
+          dirty();
+        };
+        $('apiKey').disabled = cfg.provider === 'ollama';
+        $('keyHint').textContent = cfg.provider === 'ollama' ? '· not needed' : '· set, ends …4f2a';
+        $('spentTxt').textContent = `$${SPENT.toFixed(2)} of $${cfg.cap.toFixed(2)}`;
+        $('spentBar').style.width = Math.min(100, (SPENT / cfg.cap) * 100) + '%';
+        sliders('budget', BUDGET, cfg, (b) => b.f);
+        sliders('limits', LIMITS, cfg.lim, (l) => (v) => v + l.u);
+        toggles('privacy', PRIV, cfg.priv);
+        toggles('caps', CAPS, cfg.caps, cfg.level === 'off');
+        renderJ();
+        dirty();
+      }
+      function sliders(id, list, obj, fmt) {
+        GW.html(
+          $(id),
+          list
+            .map(
+              (x) =>
+                `<div class="sl"><div><div class="n">${x.n}</div><div class="d">${x.d}</div></div><input type="range" min="${x.min}" max="${x.max}" step="${x.step || 1}" value="${obj[x.k]}" data-k="${x.k}" aria-label="${x.n}"/><span class="v">${fmt(x)(obj[x.k])}</span></div>`
+            )
+            .join('')
+        );
+        $(id)
+          .querySelectorAll('input')
+          .forEach(
+            (i) =>
+              (i.oninput = () => {
+                const x = list.find((y) => y.k === i.dataset.k);
+                obj[x.k] = +i.value;
+                i.nextElementSibling.textContent = fmt(x)(obj[x.k]);
+                if (id === 'budget') {
+                  $('spentTxt').textContent = `$${SPENT.toFixed(2)} of $${cfg.cap.toFixed(2)}`;
+                  $('spentBar').style.width = Math.min(100, (SPENT / cfg.cap) * 100) + '%';
+                }
+                dirty();
+              })
+          );
+      }
+      function toggles(id, list, obj, allOff) {
+        GW.html(
+          $(id),
+          list
+            .map(
+              (x) =>
+                `<div class="tg"><div><div class="n">${x.n}${x.lock ? '<span class="lock">always on</span>' : ''}</div><div class="d">${x.d}</div></div><button class="sw" role="switch" data-k="${x.k}" aria-checked="${obj[x.k]}" aria-label="${x.n}" ${x.lock || allOff ? 'disabled' : ''}></button></div>`
+            )
+            .join('')
+        );
+        $(id)
+          .querySelectorAll('.sw')
+          .forEach(
+            (s) =>
+              (s.onclick = () => {
+                obj[s.dataset.k] = !obj[s.dataset.k];
+                s.setAttribute('aria-checked', obj[s.dataset.k]);
+                dirty();
+              })
+          );
+      }
+      function renderJ() {
+        const W = Object.fromEntries(D.byJunction.map((b) => [b.code, b.wait]));
+        GW.html(
+          $('jgrid'),
+          D.junctions
+            .map(
+              (j) =>
+                `<button class="jt" data-c="${j.code}" aria-pressed="${cfg.juncs.includes(j.code)}" title="average wait ${W[j.code]} s"><b>${j.code}</b>${j.name}</button>`
+            )
+            .join('')
+        );
+        $('jgrid')
+          .querySelectorAll('.jt')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                const c = b.dataset.c;
+                cfg.juncs = cfg.juncs.includes(c)
+                  ? cfg.juncs.filter((x) => x !== c)
+                  : [...cfg.juncs, c];
+                renderJ();
+                dirty();
+              })
+          );
+        $('jCount').textContent = `${cfg.juncs.length} of 28 selected`;
+      }
+      $('jAll').onclick = () => {
+        cfg.juncs = D.junctions.map((j) => j.code);
+        renderJ();
+        dirty();
+      };
+      $('jNone').onclick = () => {
+        cfg.juncs = [];
+        renderJ();
+        dirty();
+      };
+      $('jWorst').onclick = () => {
+        cfg.juncs = [...D.byJunction]
+          .sort((a, b) => b.wait - a.wait)
+          .slice(0, 8)
+          .map((b) => b.code);
+        renderJ();
+        dirty();
+      };
+      document.querySelectorAll('#levels .level').forEach(
+        (b) =>
+          (b.onclick = () => {
+            if (
+              b.dataset.lv === 'auto' &&
+              cfg.level !== 'auto' &&
+              !confirm('Let the AI apply the actions you mark Auto without asking?')
+            )
+              return;
+            cfg.level = b.dataset.lv;
+            if (cfg.level !== 'auto')
+              for (const k in cfg.act) if (cfg.act[k] === 'auto') cfg.act[k] = 'suggest';
+            renderAll();
+          })
+      );
+      $('test').onclick = () => {
+        const r = $('testRes');
+        r.hidden = false;
+        r.className = 'testres';
+        r.textContent = `Calling ${PRESETS[cfg.provider].url} …`;
+        setTimeout(() => {
+          r.className = 'testres ok';
+          r.textContent = `✓ ${cfg.model} answered in ${cfg.provider === 'ollama' ? '1,940' : '640'} ms · valid JSON · tool calls supported`;
+        }, 900);
+      };
+      const SECT = {
+        level: 'autonomy',
+        act: 'autonomy',
+        provider: 'model',
+        model: 'model',
+        cap: 'budget',
+        warn: 'budget',
+        ivl: 'budget',
+        tok: 'budget',
+        lim: 'safety limits',
+        juncs: 'junctions',
+        priv: 'data',
+        caps: 'data',
+      };
+      function dirty() {
+        const ch = [
+          ...new Set(
+            Object.keys(SECT)
+              .filter((k) => JSON.stringify(cfg[k]) !== JSON.stringify(saved[k]))
+              .map((k) => SECT[k])
+          ),
+        ];
+        $('savebar').hidden = !ch.length;
+        $('dirtyTxt').textContent = 'Unsaved changes';
+        $('dirtyList').textContent = ch.join(' · ');
+      }
+      let LOG = [
+        ['10 Dec 14:02', 'Autonomy: Off → Suggest only', 'admin'],
+        ['10 Dec 13:58', 'Model: OpenAI · gpt-4o-mini; cap $5 a day', 'admin'],
+        ['10 Dec 13:57', 'Junction scope: 8 junctions', 'admin'],
+        ['9 Dec 18:10', 'Safety limits created with defaults', 'system'],
+      ];
+      function renderLog() {
+        GW.html(
+          $('log'),
+          LOG.map(
+            ([t, m, u]) =>
+              `<div><span class="t">${t}</span><span>${m}</span><span class="u">${u}</span></div>`
+          ).join('')
+        );
+      }
+      $('discard').onclick = () => {
+        cfg = structuredClone(saved);
+        renderAll();
+      };
+      $('save').onclick = () => {
+        LOG.unshift(['now', 'Changed: ' + $('dirtyList').textContent, 'admin']);
+        Object.assign(saved, structuredClone(cfg));
+        renderAll();
+        renderLog();
+        toast('Saved · recorded in the audit log');
+      };
+      renderAll();
+      renderLog();
+      go((location.hash || '#overview').slice(1));
+    </script>
+  </body>
+</html>

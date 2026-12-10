@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agent inbox — GREENWAVE console (demo)</title>
+    <script>
+      (function () {
+        var r = document.documentElement,
+          mode = 'dark';
+        try {
+          var s = JSON.parse(localStorage.getItem('greenwave-appearance') || '{}');
+          if (s.mode === 'light' || s.mode === 'dark') mode = s.mode;
+        } catch (e) {}
+        var q = new URLSearchParams(location.search).get('theme');
+        if (q === 'light' || q === 'dark') mode = q;
+        r.dataset.theme = mode;
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;600;700&family=Pixelify+Sans:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link href="console.css" rel="stylesheet" />
+    <link href="analytics.css" rel="stylesheet" />
+    <style>
+      .content {
+        padding-bottom: 0;
+      }
+      .ibx {
+        display: grid;
+        grid-template-columns: 210px 400px minmax(0, 1fr);
+        height: calc(100vh - 104px);
+        min-height: 560px;
+        border: 2px solid var(--rule);
+        background: var(--surface);
+      }
+      .ibx > * {
+        min-height: 0;
+      }
+      /* folders */
+      .fold {
+        border-right: 2px solid var(--rule);
+        padding: 14px 10px;
+        display: grid;
+        align-content: start;
+        gap: 2px;
+        overflow-y: auto;
+      }
+      .fold .lbl {
+        padding: 12px 8px 6px;
+      }
+      .fold button {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        width: 100%;
+        padding: 8px 9px;
+        border: 0;
+        background: none;
+        color: var(--ink-2);
+        font: 600 13px var(--sans);
+        cursor: pointer;
+        text-align: left;
+      }
+      .fold button:hover {
+        background: var(--surface-2);
+        color: var(--ink);
+      }
+      .fold button[aria-current='true'] {
+        background: var(--surface-2);
+        color: var(--ink);
+        box-shadow: inset 3px 0 0 var(--mint-2);
+      }
+      .fold button i {
+        width: 10px;
+        height: 10px;
+        flex: none;
+      }
+      .fold button .n {
+        margin-left: auto;
+        font: 700 11px var(--mono);
+        color: var(--ink-3);
+      }
+      .fold button .n.hot {
+        background: var(--pink-2);
+        color: #fff;
+        padding: 1px 6px;
+      }
+      /* list */
+      .list {
+        border-right: 2px solid var(--rule);
+        display: grid;
+        grid-template-rows: auto 1fr;
+        min-height: 0;
+      }
+      .lhead {
+        padding: 12px;
+        border-bottom: 2px solid var(--rule);
+        display: grid;
+        gap: 8px;
+      }
+      .lhead .row1 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .lhead h2 {
+        margin: 0;
+        font: 700 18px var(--pixel);
+      }
+      .lhead .sp {
+        flex: 1;
+      }
+      .lhead input {
+        width: 100%;
+      }
+      .linkbtn {
+        border: 0;
+        background: none;
+        color: var(--ink-3);
+        font: 700 10.5px var(--sans);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        cursor: pointer;
+      }
+      .linkbtn:hover {
+        color: var(--ink);
+      }
+      .items {
+        overflow-y: auto;
+      }
+      .it {
+        display: grid;
+        grid-template-columns: 8px 1fr auto;
+        gap: 3px 10px;
+        padding: 12px 14px 12px 10px;
+        border-bottom: 1.5px solid var(--rule);
+        cursor: pointer;
+        position: relative;
+      }
+      .it:hover {
+        background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+      }
+      .it.sel {
+        background: var(--surface-2);
+        box-shadow: inset 3px 0 0 var(--mint-2);
+      }
+      .it .dot {
+        grid-row: 1 / span 3;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        margin-top: 6px;
+      }
+      .it.unread .dot {
+        background: var(--mint-2);
+      }
+      .it .ttl {
+        font-size: 13.5px;
+        color: var(--ink-2);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .it.unread .ttl {
+        font-weight: 700;
+        color: var(--ink);
+      }
+      .it .tm {
+        font: 11px var(--mono);
+        color: var(--ink-3);
+      }
+      .it .pv {
+        grid-column: 2 / span 2;
+        font-size: 12.5px;
+        color: var(--ink-3);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .it .meta {
+        grid-column: 2 / span 2;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        margin-top: 3px;
+      }
+      .kind {
+        font: 700 9.5px var(--sans);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        padding: 2px 6px;
+        color: #0d1030;
+      }
+      .k-suggestion {
+        background: var(--mint);
+      }
+      .k-incident {
+        background: #f2c14b;
+      }
+      .k-alert {
+        background: var(--pink);
+        color: #fff;
+      }
+      .k-decision {
+        background: #8a93c9;
+      }
+      .k-briefing {
+        background: var(--ink-3);
+        color: var(--surface);
+      }
+      .state {
+        font: 700 9.5px var(--mono);
+        padding: 1px 5px;
+        border: 1.5px solid var(--rule);
+        color: var(--ink-2);
+      }
+      .state.need {
+        border-color: var(--pink-2);
+        color: var(--hot-ink);
+      }
+      .state.ok {
+        border-color: var(--mint-2);
+        color: var(--good-ink);
+      }
+      .collapsed {
+        padding: 9px 14px 9px 28px;
+        font-size: 12px;
+        color: var(--ink-3);
+        border-bottom: 1.5px solid var(--rule);
+        background: color-mix(in srgb, var(--surface-2) 40%, transparent);
+      }
+      .collapsed b {
+        color: var(--ink-2);
+      }
+      /* reading pane */
+      .read {
+        overflow-y: auto;
+        padding: 26px 32px 40px;
+      }
+      .read .wrap {
+        max-width: 760px;
+        display: grid;
+        gap: 22px;
+      }
+      .rh {
+        display: grid;
+        gap: 8px;
+      }
+      .rh .top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .rh h1 {
+        margin: 0;
+        font: 700 24px/1.25 var(--sans);
+      }
+      .sec {
+        display: grid;
+        gap: 8px;
+      }
+      .sec > .lbl {
+        margin: 0;
+      }
+      .sec p {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.65;
+        color: var(--ink);
+      }
+      .sec ul,
+      .sec ol {
+        margin: 0;
+        padding-left: 20px;
+        font-size: 14px;
+        line-height: 1.7;
+      }
+      .num {
+        font-family: var(--mono);
+        font-weight: 600;
+      }
+      .ab {
+        display: grid;
+        grid-template-columns: 76px 1fr 64px;
+        gap: 10px;
+        align-items: center;
+        font: 12px var(--mono);
+      }
+      .ab i {
+        display: block;
+        height: 12px;
+      }
+      .delta {
+        font: 700 20px var(--mono);
+      }
+      .check {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        font-size: 13.5px;
+      }
+      .check b {
+        color: var(--good-ink);
+      }
+      .acts {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+        padding-top: 4px;
+      }
+      .acts .note {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .ask {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .ask .orb-mini {
+        position: relative;
+        width: 16px;
+        height: 16px;
+      }
+      .jchips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .jchips span {
+        font: 700 10.5px var(--mono);
+        padding: 2px 6px;
+        border: 1.5px solid var(--rule);
+      }
+      .wo textarea {
+        width: 100%;
+        min-height: 90px;
+        font: 12.5px var(--mono);
+        resize: vertical;
+      }
+      pre.json {
+        margin: 0;
+        font: 12px/1.5 var(--mono);
+        background: var(--surface-2);
+        border: 1.5px solid var(--rule);
+        padding: 10px 12px;
+        overflow: auto;
+      }
+      .diff {
+        font: 13px var(--mono);
+        display: grid;
+        gap: 3px;
+      }
+      .diff .m {
+        color: var(--hot-ink);
+      }
+      .diff .p {
+        color: var(--good-ink);
+      }
+      .triage {
+        border-left: 3px solid var(--mint-2);
+        padding: 10px 14px;
+        background: color-mix(in srgb, var(--mint) 8%, transparent);
+        font-size: 13.5px;
+        line-height: 1.6;
+      }
+      .tl {
+        display: grid;
+        gap: 6px;
+        font-size: 13px;
+      }
+      .tl div {
+        display: grid;
+        grid-template-columns: 70px 1fr;
+        gap: 10px;
+      }
+      .tl .mono {
+        color: var(--ink-3);
+      }
+      .empty {
+        display: grid;
+        place-items: center;
+        height: 100%;
+        color: var(--ink-3);
+        font-size: 13px;
+      }
+      .done-stamp {
+        font: 700 12px var(--mono);
+        padding: 6px 10px;
+        display: inline-block;
+      }
+      .done-stamp.ok {
+        background: color-mix(in srgb, var(--mint) 22%, transparent);
+        color: var(--good-ink);
+      }
+      .done-stamp.no {
+        background: color-mix(in srgb, var(--pink) 20%, transparent);
+        color: var(--hot-ink);
+      }
+      @media (max-width: 1380px) {
+        .ibx {
+          grid-template-columns: 180px 340px minmax(0, 1fr);
+        }
+        .read {
+          padding: 22px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="side" id="side"></aside>
+      <div class="main">
+        <header class="statusbar" id="statusbar"></header>
+        <main class="content">
+          <div class="ibx">
+            <nav class="fold" aria-label="Folders" id="folders"></nav>
+            <section class="list" aria-label="Messages">
+              <div class="lhead">
+                <div class="row1">
+                  <h2 id="fname"></h2>
+                  <span class="sp"></span
+                  ><button class="linkbtn" id="markAll">Mark all read</button>
+                </div>
+                <input
+                  id="search"
+                  placeholder="Search the inbox…  (junction, rule, words)"
+                  aria-label="Search the inbox"
+                />
+              </div>
+              <div class="items" id="items"></div>
+            </section>
+            <article class="read" id="read" aria-live="polite"></article>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="network-data.js"></script>
+    <script src="console.js"></script>
+    <script src="charts.js"></script>
+    <script src="analytics-data.js"></script>
+    <script>
+      GW.shell({ active: 'inbox', title: 'Agent inbox', crumb: 'Operations · Rajshahi network' });
+      const $ = (id) => document.getElementById(id),
+        D = window.GW_ANALYTICS;
+      const JN = Object.fromEntries(D.junctions.map((j) => [j.code, j.name]));
+      const hm = (iso) =>
+        new Date(iso).toLocaleTimeString('en-GB', {
+          timeZone: 'Asia/Dhaka',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+      const HW = ['detector_fault', 'comms_loss', 'battery_power'];
+
+      // ---------- items ----------
+      const I = [
+        {
+          id: 's1',
+          kind: 'suggestion',
+          need: true,
+          unread: true,
+          tm: '15:18',
+          j: 'T14',
+          t: 'Switch T14 back to adaptive',
+          pv: 'Fixed mode since 15:04; average wait 67 s vs 18 s. Tested −32%.',
+          src: 'Periodic review',
+          why: [
+            'Average wait <span class="num">67 s</span> since the switch, vs <span class="num">18 s</span> under adaptive this morning.',
+            'E approach queue <span class="num">12</span> and growing; fixed splits ignore it.',
+            '<span class="num">9</span> long-wait alerts in 10 minutes.',
+          ],
+          test: { m: 'average wait', a: 61.0, b: 41.4, u: ' s' },
+          safe: 'Mode change only — no timing values touched.',
+          risk: 'Low',
+          q: 'Why is T14 slow?',
+        },
+        {
+          id: 's2',
+          kind: 'suggestion',
+          need: true,
+          unread: true,
+          tm: '15:02',
+          j: 'all',
+          t: 'Debounce hardware alert rules to 60 s',
+          pv: '11,350 hardware alerts clear on their own in ~80 s. A 60 s debounce removes ~96% of the noise.',
+          src: 'Incident: hardware alerts flapping',
+          why: [
+            '<span class="num">9,269</span> detector-fault alerts in 22 h, spread evenly over all 28 junctions (<span class="num">327–387</span> each).',
+            'They stay open <span class="num">73–86 s</span> on average and clear without anyone acting.',
+            'A 60 s debounce would have kept <span class="num">96%</span> quiet and every alert that stayed open.',
+          ],
+          test: null,
+          safe: 'Alert rules only — signals are not affected.',
+          risk: 'Low',
+          q: 'What needs my attention?',
+        },
+        {
+          id: 's3',
+          kind: 'suggestion',
+          need: true,
+          unread: false,
+          tm: '13:52',
+          j: 'T01 T15 T20',
+          t: 'Green wave on Greater Road (northbound)',
+          pv: 'Offsets T15 +22 s, T20 +41 s at 30 km/h. Simulated stops −35%.',
+          src: 'Green-wave analysis',
+          why: [
+            'Three adaptive junctions on one road, <span class="num">420 m</span> and <span class="num">380 m</span> apart.',
+            'Offsets T15 <span class="num">+22 s</span>, T20 <span class="num">+41 s</span> for 30 km/h progression.',
+            'Cycle held at <span class="num">90 s</span> during the evening peak.',
+          ],
+          test: { m: 'stops per vehicle', a: 1.71, b: 1.11, u: '' },
+          safe: 'Within limits. Touches 3 junctions, so it always needs a person.',
+          risk: 'Medium',
+          q: 'Which roads are congested?',
+        },
+        {
+          id: 's4',
+          kind: 'suggestion',
+          need: true,
+          unread: false,
+          tm: '13:20',
+          j: 'T01',
+          t: 'Raise T01 max green 45 → 55 s on E–W',
+          pv: 'E and W max out 62% of cycles. Tested −20% wait.',
+          src: 'Periodic review',
+          why: [
+            'E and W approaches max out <span class="num">62%</span> of cycles in the last hour.',
+            'P95 queue <span class="num">26</span>, the highest on the network.',
+            'Its first proposal (75 s) was rejected by the 60 s ceiling; this is the revised one.',
+          ],
+          test: { m: 'average wait', a: 92.6, b: 74.1, u: ' s' },
+          safe: '55 s is under the 60 s ceiling. +22% is over the 20% step limit, so it is applied as 45 → 50 → 55 s, five minutes apart.',
+          risk: 'Low',
+          q: 'What needs my attention?',
+        },
+        {
+          id: 'i1',
+          kind: 'incident',
+          unread: true,
+          tm: '14:41',
+          j: 'all',
+          t: 'Hardware alerts flapping on every junction',
+          pv: '11,350 alerts → 1 incident. Not hardware: same rate on all 28 junctions, clears in ~80 s.',
+          sev: 'warning',
+        },
+        {
+          id: 'i2',
+          kind: 'incident',
+          unread: true,
+          tm: '15:10',
+          j: 'T14',
+          t: 'Long waits at T14 after switch to fixed mode',
+          pv: '9 long-wait alerts since 15:09. Cause: fixed-time mode.',
+          sev: 'critical',
+        },
+        {
+          id: 'i3',
+          kind: 'incident',
+          unread: false,
+          done: 'resolved',
+          tm: '07:15',
+          j: '26 junctions',
+          t: 'Queue overflow during the morning gridlock',
+          pv: 'Stopped when adaptive cyclic control went live at 13:15. Kept for the record.',
+          sev: 'info',
+        },
+        {
+          id: 'b1',
+          kind: 'briefing',
+          unread: true,
+          tm: '15:00',
+          j: '',
+          t: 'Shift briefing · 07:00–15:00',
+          pv: 'Mostly normal shift; one junction needs a decision.',
+        },
+        {
+          id: 'd1',
+          kind: 'decision',
+          unread: false,
+          tm: '15:12',
+          j: 'T01',
+          t: 'Rejected by safety limits: max green 75 s',
+          pv: 'The ceiling is 60 s. Nothing was applied.',
+          res: 'no',
+          input: {
+            junction: 'T01',
+            mode: 'ai',
+            queuesByApproach: [14, 6, 12, 5],
+            avgWaitWindow: 41.0,
+          },
+          prop: { maxGreen: 75, reasoning: 'E–W phase maxes out.' },
+          app: null,
+        },
+        {
+          id: 'd2',
+          kind: 'decision',
+          unread: false,
+          tm: '15:11',
+          j: 'T04',
+          t: 'Applied: shorter left green 12 → 9 s',
+          pv: 'Left queue empty for 9 cycles. Within limits; auto-applied.',
+          res: 'ok',
+          input: { junction: 'T04', mode: 'ai', queuesByApproach: [4, 7, 3], timing: { left: 12 } },
+          prop: { left: 9, reasoning: 'Left-turn queue empty for 9 cycles.' },
+          app: { left: [12, 9] },
+        },
+        {
+          id: 'd3',
+          kind: 'decision',
+          unread: false,
+          tm: '15:07',
+          j: 'T20',
+          t: 'Ignored: model reply was not valid JSON',
+          pv: 'Retried on the next cycle. Controller unchanged.',
+          res: 'no',
+          input: { junction: 'T20' },
+          prop: '“Sure! Here is my suggestion: …”',
+          app: null,
+        },
+        {
+          id: 's5',
+          kind: 'suggestion',
+          done: 'approved',
+          unread: false,
+          tm: '14:20',
+          j: 'T20',
+          t: 'Through green +4 s at T20',
+          pv: 'Approved by admin at 14:20.',
+          src: 'Periodic review',
+          why: ['Through phase gapped out late on <span class="num">70%</span> of cycles.'],
+          test: { m: 'average wait', a: 28.9, b: 25.2, u: ' s' },
+          safe: 'Within limits.',
+          risk: 'Low',
+        },
+      ];
+      // real alerts from the database, each triaged by the agent
+      D.alertsRecent.slice(0, 18).forEach((a, k) => {
+        const hw = HW.includes(a.rule);
+        I.push({
+          id: 'a' + k,
+          kind: 'alert',
+          unread: a.state === 'open' && !hw,
+          tm: hm(a.opened_at),
+          at: a.opened_at,
+          j: a.code,
+          t: a.title,
+          pv: hw
+            ? 'Muted by the agent: part of “Hardware alerts flapping”.'
+            : a.code === 'T14'
+              ? 'Linked to incident “Long waits at T14”.'
+              : 'Short spike; cleared without action in similar cases today.',
+          sev: a.severity,
+          rule: a.rule,
+          st: a.state,
+          hw,
+          done: a.state === 'resolved' ? 'resolved' : null,
+        });
+      });
+      const FOLD = [
+        { k: 'need', n: 'Needs you', c: 'var(--pink-2)', f: (x) => x.need && !x.done },
+        { k: 'all', n: 'All', c: 'var(--ink-3)', f: (x) => !x.done || x.kind === 'alert' },
+        { sep: 'By type' },
+        {
+          k: 'suggestion',
+          n: 'Suggestions',
+          c: 'var(--mint)',
+          f: (x) => x.kind === 'suggestion' && !x.done,
+        },
+        { k: 'incident', n: 'Incidents', c: '#f2c14b', f: (x) => x.kind === 'incident' && !x.done },
+        { k: 'alert', n: 'Alerts', c: 'var(--pink)', f: (x) => x.kind === 'alert' },
+        { k: 'decision', n: 'AI decisions', c: '#8a93c9', f: (x) => x.kind === 'decision' },
+        { k: 'briefing', n: 'Briefings', c: 'var(--ink-3)', f: (x) => x.kind === 'briefing' },
+        { sep: 'Closed' },
+        { k: 'done', n: 'Done', c: 'var(--ink-3)', f: (x) => x.done && x.kind !== 'alert' },
+      ];
+      let fold = 'need',
+        sel = null,
+        q = '';
+
+      function count(f) {
+        return I.filter(f.f).filter((x) => !(x.hw && f.k !== 'alert')).length;
+      }
+      function renderFolders() {
+        GW.html(
+          $('folders'),
+          FOLD.map((f) =>
+            f.sep
+              ? `<div class="lbl">${f.sep}</div>`
+              : `<button aria-current="${fold === f.k}" data-k="${f.k}"><i style="background:${f.c}"></i>${f.n}<span class="n ${f.k === 'need' && count(f) ? 'hot' : ''}">${count(f) || ''}</span></button>`
+          ).join('')
+        );
+        $('folders')
+          .querySelectorAll('button')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                fold = b.dataset.k;
+                sel = null;
+                renderAll();
+              })
+          );
+      }
+      function renderList() {
+        const F = FOLD.find((f) => f.k === fold);
+        $('fname').textContent = F.n;
+        let L = I.filter(F.f).filter(
+          (x) =>
+            !q || (x.t + ' ' + x.pv + ' ' + x.j + ' ' + (x.rule || '')).toLowerCase().includes(q)
+        );
+        const muted = L.filter((x) => x.hw),
+          shown = fold === 'alert' ? L : L.filter((x) => !x.hw);
+        if (!sel && shown[0]) sel = shown[0].id;
+        GW.html(
+          $('items'),
+          (shown.length
+            ? shown
+                .map(
+                  (
+                    x
+                  ) => `<div class="it${x.unread ? ' unread' : ''}${x.id === sel ? ' sel' : ''}" data-id="${x.id}" tabindex="0">
+      <span class="dot"></span><span class="ttl">${x.t}</span><span class="tm">${x.tm}</span><span class="pv">${x.pv}</span>
+      <span class="meta"><span class="kind k-${x.kind}">${x.kind === 'decision' ? 'AI decision' : x.kind}</span>${x.j ? `<span class="code">${x.j}</span>` : ''}${x.need && !x.done ? '<span class="state need">NEEDS APPROVAL</span>' : ''}${x.done === 'approved' ? '<span class="state ok">APPROVED</span>' : x.done === 'rejected' ? '<span class="state">REJECTED</span>' : x.done === 'resolved' ? '<span class="state ok">RESOLVED</span>' : ''}${x.hw ? '<span class="state">MUTED</span>' : ''}</span></div>`
+                )
+                .join('')
+            : `<div class="empty" style="height:200px">Nothing here. Nice.</div>`) +
+            (fold !== 'alert' && muted.length
+              ? `<div class="collapsed"><b>${CH.num(11350 - 1)} similar hardware alerts</b> muted by the agent · part of “Hardware alerts flapping” · <a href="#" id="showMuted">show</a></div>`
+              : '')
+        );
+        $('items')
+          .querySelectorAll('.it')
+          .forEach(
+            (r) =>
+              (r.onclick = r.onkeydown =
+                (e) => {
+                  if (e.type === 'keydown' && e.key !== 'Enter') return;
+                  sel = r.dataset.id;
+                  const x = I.find((y) => y.id === sel);
+                  x.unread = false;
+                  renderAll();
+                })
+          );
+        const sm = $('showMuted');
+        if (sm)
+          sm.onclick = (e) => {
+            e.preventDefault();
+            fold = 'alert';
+            sel = null;
+            renderAll();
+          };
+      }
+
+      // ---------- reading pane ----------
+      let chart;
+      const askBtn = (qq) =>
+        `<button class="btn ghost ask" data-ask="${qq}"><span class="orb-mini"></span>Ask AI about this</button>`;
+      function header(x, extra = '') {
+        return `<div class="rh"><div class="top"><span class="kind k-${x.kind}">${x.kind === 'decision' ? 'AI decision' : x.kind}</span>${x.j ? `<span class="code">${x.j}</span>` : ''}<span>${x.src ? x.src + ' · ' : ''}today ${x.tm}</span>${extra}</div><h1>${x.t}</h1></div>`;
+      }
+      function renderRead() {
+        if (chart) {
+          chart.destroy();
+          chart = null;
+        }
+        const x = I.find((y) => y.id === sel);
+        if (!x) {
+          GW.html($('read'), `<div class="empty">Select an item</div>`);
+          return;
+        }
+        let h = '';
+        if (x.kind === 'suggestion') {
+          const mx = x.test ? Math.max(x.test.a, x.test.b) : 1,
+            pct = x.test ? CH.pct(x.test.b, x.test.a) : 0;
+          h =
+            header(x, `<span>· risk ${x.risk}</span>`) +
+            `<div class="sec"><div class="lbl">Why</div><ul>${x.why.map((w) => `<li>${w}</li>`).join('')}</ul></div>` +
+            (x.test
+              ? `<div class="sec"><div class="lbl">Tested in the simulator · 15 min · same arrivals</div>
+        <div class="ab"><span>now</span><i style="width:${(x.test.a / mx) * 100}%;background:${CH.mode.fixed}"></i><span>${x.test.a}${x.test.u}</span></div>
+        <div class="ab"><span>proposed</span><i style="width:${(x.test.b / mx) * 100}%;background:${CH.mode.actuated}"></i><span>${x.test.b}${x.test.u}</span></div>
+        <div><span class="delta" style="color:var(--good-ink)">${pct.toFixed(0)}%</span> <span style="font-size:13px;color:var(--ink-2)">${x.test.m}</span> · <a href="experiments.html">open the experiment</a></div></div>`
+              : '') +
+            `<div class="sec"><div class="lbl">Safety check</div><div class="check"><b>✓</b><span>${x.safe}</span></div></div>` +
+            (x.done
+              ? `<div><span class="done-stamp ${x.done === 'approved' ? 'ok' : 'no'}">${x.done.toUpperCase()} · admin · ${x.tm}</span></div>`
+              : `<div class="acts"><button class="btn solid" data-do="approved">Approve</button><button class="btn" data-do="rejected">Reject…</button><button class="btn ghost" data-do="snooze">Snooze 1 h</button>${askBtn(x.q || 'What needs my attention?')}<span class="note">Undo from the audit log for 24 h.</span></div>`);
+        } else if (x.kind === 'incident') {
+          const D1 = {
+            i1: {
+              cause:
+                'Not hardware. The same three alert types fire on all 28 junctions at almost the same rate and clear by themselves after 73–86 s on average. Real faults cluster on a few devices and stay open. This matches the simulator’s random fault injection combined with rules that open on the first bad reading.',
+              steps: [
+                'Approve the 60 s debounce on hardware rules (in your inbox).',
+                'Tag simulated faults so reports can exclude them.',
+                'No field visit needed.',
+              ],
+              codes: D.junctions.map((j) => j.code),
+              rules: ['detector_fault', 'comms_loss', 'battery_power'],
+              counts: 'detector fault 9,269 · comms loss 1,027 · battery 1,054',
+              wo: 'No site visit needed. Platform team: debounce detector_fault, comms_loss and battery_power (60 s) and tag simulated faults.\nEvidence: 11,350 alerts across 28 junctions, mean open time 73–86 s.',
+            },
+            i2: {
+              cause:
+                'T14 was switched to fixed-time at 15:04 from the junction desk. Fixed splits ignore the growing E-approach queue, so vehicles wait over 120 s.',
+              steps: [
+                'Approve switching T14 back to adaptive (in your inbox).',
+                'Ask whoever switched it why — the audit log has no note.',
+              ],
+              codes: ['T14'],
+              rules: ['long_wait'],
+              counts: 'long wait 9',
+              wo: 'Check why T14 was switched to fixed mode at 15:04 and restore adaptive control if there is no site reason (works, police control).',
+            },
+            i3: {
+              cause:
+                'Overflow alerts stopped when adaptive cyclic control went live at 13:15. The old longest-queue logic starved the turning phases. Resolved by the release.',
+              steps: ['Nothing to do. Kept for the record.'],
+              codes: ['26 junctions'],
+              rules: ['queue_overflow'],
+              counts: 'queue overflow 1,323',
+              wo: '',
+            },
+          }[x.id];
+          h =
+            header(x, `<span>· ${D1.counts}</span>`) +
+            `<div class="jchips">${D1.codes.map((c) => `<span>${c}</span>`).join('')}</div>` +
+            `<div class="sec"><div class="lbl">Alerts per ${x.id === 'i2' ? 'minute' : 'hour'}</div><div class="chartbox h200"><canvas id="incC"></canvas></div></div>` +
+            `<div class="sec"><div class="lbl">What the agent thinks</div><p>${D1.cause}</p></div>` +
+            `<div class="sec"><div class="lbl">Next steps</div><ol>${D1.steps.map((s) => `<li>${s}</li>`).join('')}</ol></div>` +
+            (D1.wo
+              ? `<div class="sec wo"><div class="lbl">Draft work order · sent only when you click</div><textarea>${D1.wo}</textarea><div class="acts"><select><option>Field team A</option><option>Field team B</option><option>Platform team</option></select><button class="btn solid">Create work order</button>${askBtn('What needs my attention?')}<button class="btn ghost">Close incident</button></div></div>`
+              : `<div class="acts"><span class="done-stamp ok">RESOLVED · 13:15</span></div>`);
+          setTimeout(() => {
+            const hrs =
+              x.id === 'i2'
+                ? [
+                    '15:09',
+                    '15:10',
+                    '15:11',
+                    '15:12',
+                    '15:13',
+                    '15:14',
+                    '15:15',
+                    '15:16',
+                    '15:17',
+                    '15:18',
+                  ]
+                : [...new Set(D.alertsHourly.map((a) => a.t.slice(0, 13)))].sort();
+            chart = new Chart($('incC'), {
+              type: 'bar',
+              data: {
+                labels: x.id === 'i2' ? hrs : hrs.map((hh) => CH.fmtHour(hh + ':00:00Z')),
+                datasets: D1.rules.map((r) => ({
+                  label: r.replace('_', ' '),
+                  data:
+                    x.id === 'i2'
+                      ? [1, 1, 2, 1, 1, 1, 1, 0, 2, 0]
+                      : hrs.map((hh) =>
+                          D.alertsHourly
+                            .filter((a) => a.rule === r && a.t.slice(0, 13) === hh)
+                            .reduce((s, a) => s + a.n, 0)
+                        ),
+                  backgroundColor: CH.rule[r],
+                  stack: 's',
+                })),
+              },
+              options: {
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'top', align: 'end' } },
+                scales: {
+                  x: {
+                    stacked: true,
+                    grid: { display: false },
+                    ticks: { maxTicksLimit: 8, maxRotation: 0 },
+                  },
+                  y: { stacked: true, grid: { color: CH.c().rule2 } },
+                },
+              },
+            });
+          });
+        } else if (x.kind === 'alert') {
+          h =
+            header(x, `<span>· ${x.sev}</span>`) +
+            `<div class="triage"><b>Agent triage:</b> ${x.hw ? `this is one of <b>11,350</b> hardware alerts that fire on every junction and clear in about 80 s. I muted it and grouped it under <a href="#" data-open="i1">Hardware alerts flapping</a>.` : x.j === 'T14' ? `linked to <a href="#" data-open="i2">Long waits at T14</a>. The cause is fixed-time mode; a fix is waiting for your approval.` : `a short spike. Similar alerts at ${x.j} cleared on their own today within ${x.rule === 'long_wait' ? '2 minutes' : 'a few minutes'}. No action suggested.`}</div>` +
+            `<div class="sec"><div class="lbl">Timeline</div><div class="tl"><div><span class="mono">${x.tm}</span><span>Opened · ${x.rule.replace('_', ' ')} at ${x.j} ${JN[x.j] || ''}</span></div>${x.st === 'resolved' ? `<div><span class="mono">${x.tm}</span><span>Resolved automatically</span></div>` : `<div><span class="mono">now</span><span>Still open</span></div>`}</div></div>` +
+            `<div class="acts"><button class="btn">Acknowledge</button><a class="btn ghost" href="junction.html">Open junction</a><a class="btn ghost" href="history.html">See history</a>${askBtn(x.j === 'T14' ? 'Why is T14 slow?' : 'What needs my attention?')}</div>`;
+        } else if (x.kind === 'decision') {
+          h =
+            header(
+              x,
+              `<span class="state ${x.res === 'ok' ? 'ok' : 'need'}">${x.res === 'ok' ? 'APPLIED' : 'NOT APPLIED'}</span>`
+            ) +
+            `<div class="sec"><div class="lbl">What the model saw</div><pre class="json">${JSON.stringify(x.input, null, 2)}</pre></div>` +
+            `<div class="sec"><div class="lbl">What it proposed</div><pre class="json">${typeof x.prop === 'string' ? x.prop : JSON.stringify(x.prop, null, 2)}</pre></div>` +
+            `<div class="sec"><div class="lbl">What was applied</div>${
+              x.app
+                ? `<div class="diff">${Object.entries(x.app)
+                    .map(
+                      ([k, [a, b]]) =>
+                        `<span class="m">− ${k}: ${a} s</span><span class="p">+ ${k}: ${b} s</span>`
+                    )
+                    .join('')}</div>`
+                : `<p style="color:var(--ink-2)">Nothing. ${x.pv}</p>`
+            }</div>` +
+            `<div class="acts">${x.app ? '<button class="btn">Undo</button>' : ''}<button class="btn ghost">Replay with current model</button>${askBtn('Is the AI helping?')}</div>`;
+        } else {
+          h =
+            header(x) +
+            `<div class="sec"><p><b>Mostly normal shift; one junction needs a decision.</b></p><ul>
+      <li><b>T14 Jalaluddin Ahmad Road</b> has been in fixed mode since 15:04; its average wait rose to <span class="num">67 s</span> (adaptive junctions: <span class="num">18 s</span>). <a href="#" data-open="s1">Suggestion waiting</a>.</li>
+      <li>Network average wait <span class="num">17.6 s</span>, down <span class="num">96%</span> since the new controller went live at 13:15.</li>
+      <li>Hardware alerts are flapping on all 28 junctions; not real faults. <a href="#" data-open="i1">Incident</a>.</li>
+      <li>Busiest junction: <b>T01 Greater Road</b>, P95 queue <span class="num">26</span>. No queue overflow since 13:40.</li>
+      <li>AI spend <span class="num">$1.37</span> of <span class="num">$5.00</span>. 96 proposals were rejected by the safety limits, all at T01.</li></ul></div>
+      <div class="acts"><button class="btn ghost">Copy</button><button class="btn ghost">Regenerate</button>${askBtn('Summarise the last hour')}</div>`;
+        }
+        GW.html($('read'), `<div class="wrap">${h}</div>`);
+        $('read')
+          .querySelectorAll('[data-do]')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                if (b.dataset.do === 'snooze') {
+                  x.unread = false;
+                  x.need = false;
+                  sel = null;
+                  renderAll();
+                  return;
+                }
+                if (
+                  b.dataset.do === 'rejected' &&
+                  prompt('Reason (kept in the audit log):') === null
+                )
+                  return;
+                x.done = b.dataset.do;
+                x.need = false;
+                renderAll();
+              })
+          );
+        $('read')
+          .querySelectorAll('[data-ask]')
+          .forEach((b) => (b.onclick = () => window.GWOrb && GWOrb.ask(b.dataset.ask)));
+        $('read')
+          .querySelectorAll('[data-open]')
+          .forEach(
+            (a) =>
+              (a.onclick = (e) => {
+                e.preventDefault();
+                sel = a.dataset.open;
+                fold = 'all';
+                renderAll();
+              })
+          );
+      }
+      function renderAll() {
+        renderFolders();
+        renderList();
+        renderRead();
+        if (sel) history.replaceState(null, '', '#' + sel);
+      }
+      $('search').oninput = () => {
+        q = $('search').value.trim().toLowerCase();
+        sel = null;
+        renderList();
+        renderRead();
+      };
+      $('markAll').onclick = () => {
+        I.forEach((x) => (x.unread = false));
+        renderAll();
+      };
+      const h0 = location.hash.slice(1);
+      if (h0 && I.find((x) => x.id === h0)) {
+        sel = h0;
+        const x = I.find((y) => y.id === h0);
+        fold = x.need ? 'need' : 'all';
+        x.unread = false;
+      }
+      GW.onTheme(() => setTimeout(renderRead, 0));
+      renderAll();
+      document.addEventListener('keydown', (e) => {
+        if (e.target.matches('input, textarea')) return;
+        if (e.key === 'j' || e.key === 'k') {
+          const ids = [...document.querySelectorAll('.it')].map((r) => r.dataset.id);
+          const i = ids.indexOf(sel) + (e.key === 'j' ? 1 : -1);
+          if (ids[i]) {
+            sel = ids[i];
+            I.find((y) => y.id === sel).unread = false;
+            renderAll();
+          }
+        }
+      });
+    </script>
+  </body>
+</html>

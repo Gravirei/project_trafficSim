@@ -1,0 +1,538 @@
+/* GREENWAVE AI orb — floats on every console page. Loaded by console.js. */
+/* ---------- the bot: a rounded body with two pill eyes that follow the cursor ----------
+   Original GREENWAVE character in the "flat shape + two eyes" style. orb.js sets
+   --ex/--ey (eye offset) and --rx/--ry (body turn) every frame and toggles the
+   expression classes: blink, happy, surprised, think, alert, sleep. */
+.gwbot {
+  --sz: 62px;
+  --body: #3c50b6;
+  position: relative;
+  display: inline-block;
+  width: var(--sz);
+  height: var(--sz);
+  flex: none;
+  perspective: calc(var(--sz) * 5);
+}
+.gwbot .bd {
+  position: absolute;
+  inset: 0;
+  border-radius: 34%;
+  background: var(--body);
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(var(--sq-x, 1), var(--sq-y, 1));
+  /* inner shading gives the flat shape some depth; the hard offset is the Pixel Deck shadow */
+  box-shadow:
+    inset calc(var(--sz) * -0.07) calc(var(--sz) * -0.09) 0 rgba(0, 0, 0, 0.22),
+    inset calc(var(--sz) * 0.05) calc(var(--sz) * 0.05) 0 rgba(255, 255, 255, 0.12),
+    calc(var(--sz) * 0.07) calc(var(--sz) * 0.07) 0 var(--mint-2);
+  transition:
+    background 0.3s,
+    border-radius 0.3s;
+}
+.gwbot .fc {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--sz) * 0.17);
+  transform: translate(calc(-50% + var(--ex, 0px)), calc(-50% + var(--ey, 0px)));
+}
+.gwbot .ey {
+  display: block;
+  width: calc(var(--sz) * 0.11);
+  height: calc(var(--sz) * 0.27);
+  background: #fff;
+  border-radius: 99px;
+  border: 0 solid #fff;
+  transition:
+    height 0.14s,
+    width 0.2s,
+    border-radius 0.2s,
+    transform 0.12s,
+    background 0.2s,
+    border-width 0.2s,
+    opacity 0.15s;
+}
+.gwbot .ey.l {
+  transform: rotate(-6deg);
+}
+.gwbot .ey.r {
+  transform: rotate(6deg);
+}
+.gwbot .dt {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  gap: calc(var(--sz) * 0.07);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.gwbot .dt i {
+  width: calc(var(--sz) * 0.14);
+  height: calc(var(--sz) * 0.14);
+  border-radius: 50%;
+}
+.gwbot .dt i:nth-child(1) {
+  background: #e2588f;
+}
+.gwbot .dt i:nth-child(2) {
+  background: #f2c14b;
+}
+.gwbot .dt i:nth-child(3) {
+  background: #3fcfb6;
+}
+
+/* expressions */
+.gwbot.blink .ey {
+  transform: scaleY(0.1);
+}
+.gwbot.happy .ey {
+  height: calc(var(--sz) * 0.13);
+  width: calc(var(--sz) * 0.23);
+  background: transparent;
+  border-width: calc(var(--sz) * 0.065) calc(var(--sz) * 0.065) 0;
+  border-radius: 99px 99px 0 0;
+}
+.gwbot.surprised .ey {
+  height: calc(var(--sz) * 0.31);
+  width: calc(var(--sz) * 0.15);
+}
+.gwbot.alert .bd {
+  background: #c5579f;
+}
+.gwbot.alert .ey.l {
+  transform: rotate(-20deg) translateY(10%);
+}
+.gwbot.alert .ey.r {
+  transform: rotate(20deg) translateY(10%);
+}
+.gwbot.sleep .bd {
+  background: #5d6488;
+}
+.gwbot.sleep .ey {
+  height: calc(var(--sz) * 0.045);
+  width: calc(var(--sz) * 0.15);
+}
+.gwbot.think .ey {
+  opacity: 0;
+  transform: scale(0.3);
+}
+.gwbot.think .dt {
+  opacity: 1;
+}
+.gwbot.think .dt i {
+  animation: gwbot-hop 0.9s ease-in-out infinite;
+}
+.gwbot.think .dt i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.gwbot.think .dt i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes gwbot-hop {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-55%);
+  }
+}
+
+/* the floating button */
+.orb {
+  position: fixed;
+  right: 28px;
+  bottom: 28px;
+  z-index: 60;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  animation: gwbot-float 4.5s ease-in-out infinite;
+}
+.orb .gwbot {
+  --sz: 60px;
+}
+.orb:focus-visible {
+  outline: 3px solid var(--mint-2);
+  outline-offset: 6px;
+}
+.orb.open .gwbot .bd {
+  box-shadow:
+    inset -4px -5px 0 rgba(0, 0, 0, 0.22),
+    inset 3px 3px 0 rgba(255, 255, 255, 0.12),
+    4px 4px 0 var(--pink-2);
+}
+.orb.hop {
+  animation: gwbot-jump 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes gwbot-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -4px;
+  }
+}
+@keyframes gwbot-jump {
+  0% {
+    translate: 0 0;
+  }
+  35% {
+    translate: 0 -14px;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+
+.orb-badge {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  z-index: 3;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--pink-2);
+  color: #fff;
+  font: 700 11px/20px var(--mono, monospace);
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--bg, #0d1030);
+}
+.orb-badge[hidden] {
+  display: none;
+}
+
+/* static mini bot for buttons ("Ask AI about this") — no tracking */
+.orb-mini {
+  position: relative;
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: 34%;
+  background: #3c50b6;
+  flex: none;
+  box-shadow: 2px 2px 0 var(--mint-2);
+}
+.orb-mini::before,
+.orb-mini::after {
+  content: '';
+  position: absolute;
+  top: 28%;
+  width: 2.5px;
+  height: 6px;
+  background: #fff;
+  border-radius: 2px;
+}
+.orb-mini::before {
+  left: 30%;
+}
+.orb-mini::after {
+  right: 30%;
+}
+
+/* proactive nudge next to the orb */
+.orb-nudge {
+  position: fixed;
+  right: 100px;
+  bottom: 34px;
+  z-index: 59;
+  max-width: 300px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  align-items: start;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 2px solid var(--rule);
+  box-shadow: 4px 4px 0 var(--mint-2);
+  animation: orb-pop 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.orb-nudge b {
+  font-weight: 700;
+}
+.orb-nudge a {
+  grid-column: 1;
+  font: 700 11px var(--sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--good-ink);
+  text-decoration: none;
+}
+.orb-nudge .x {
+  grid-row: 1;
+  grid-column: 2;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+}
+@keyframes orb-pop {
+  from {
+    opacity: 0;
+    transform: translateX(12px) scale(0.96);
+  }
+}
+
+/* chat panel */
+.orb-panel {
+  position: fixed;
+  right: 26px;
+  bottom: 102px;
+  z-index: 61;
+  width: 430px;
+  height: min(660px, calc(100vh - 140px));
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(22px) saturate(1.3);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  border: 2px solid var(--rule);
+  box-shadow:
+    6px 6px 0 var(--frame-2),
+    0 30px 80px -20px rgba(0, 0, 0, 0.55);
+  transform-origin: bottom right;
+  animation: orb-open 0.28s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.orb-panel[hidden] {
+  display: none;
+}
+.orb-panel.wide {
+  width: min(760px, calc(100vw - 80px));
+}
+@keyframes orb-open {
+  from {
+    opacity: 0;
+    transform: scale(0.85) translateY(12px);
+  }
+}
+
+.orb-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 2px solid var(--rule);
+}
+.orb-head .t {
+  font: 700 12px var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.orb-head .ctx {
+  font: 11px var(--mono, monospace);
+  color: var(--ink-3);
+  padding: 2px 6px;
+  border: 1.5px dashed var(--rule);
+}
+.orb-head .sp {
+  flex: 1;
+}
+.orb-head button {
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+}
+.orb-head button:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.orb-msgs {
+  overflow-y: auto;
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.orb-hello {
+  text-align: center;
+  padding: 18px 8px 6px;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.orb-hello h3 {
+  margin: 0;
+  font: 700 17px var(--sans);
+}
+.orb-hello p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.om {
+  max-width: 92%;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.om.me {
+  justify-self: end;
+  background: var(--frame-2);
+  color: #fff;
+  padding: 8px 12px;
+}
+.om.ai {
+  justify-self: start;
+  display: grid;
+  gap: 7px;
+}
+.om.ai .txt {
+  background: var(--surface-2);
+  border: 1.5px solid var(--rule);
+  padding: 10px 12px;
+}
+.om.ai .txt ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.om.ai .txt li {
+  margin: 2px 0;
+}
+.om.ai .num {
+  font-family: var(--mono, monospace);
+  font-weight: 600;
+}
+.om .used {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.om .used span {
+  font: 10.5px var(--mono, monospace);
+  color: var(--ink-3);
+  padding: 2px 6px;
+  border: 1.5px dashed var(--rule);
+}
+.om .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.om .acts a,
+.om .acts button {
+  font: 700 10.5px var(--sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 6px 9px;
+  border: 2px solid var(--mint-2);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--mint) 14%, transparent);
+  text-decoration: none;
+  cursor: pointer;
+}
+.om .acts .ghost {
+  border-color: var(--rule);
+  background: none;
+}
+.om .dots span {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  background: var(--ink-3);
+  border-radius: 50%;
+  animation: orb-blink 1s infinite;
+}
+.om .dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.om .dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes orb-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.orb-foot {
+  border-top: 2px solid var(--rule);
+  padding: 10px 12px 12px;
+  display: grid;
+  gap: 8px;
+}
+.orb-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.orb-chips button {
+  flex: none;
+  font: 12px var(--sans);
+  padding: 5px 10px;
+  border: 1.5px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.orb-chips button:hover {
+  border-color: var(--mint-2);
+}
+.orb-in {
+  display: flex;
+  gap: 6px;
+}
+.orb-in input {
+  flex: 1;
+  min-width: 0;
+}
+.orb-in button {
+  flex: none;
+  width: 38px;
+  border: 2px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.orb-in button.send {
+  background: var(--mint);
+  border-color: var(--mint-2);
+  color: #0d1030;
+}
+.orb-in button.rec {
+  border-color: var(--pink-2);
+  color: var(--pink-2);
+}
+.orb-hint {
+  font-size: 11px;
+  color: var(--ink-3);
+  display: flex;
+  justify-content: space-between;
+}
+.orb-hint kbd {
+  font: 10px var(--mono, monospace);
+  padding: 1px 4px;
+  border: 1px solid var(--rule);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb,
+  .gwbot .dt i {
+    animation: none !important;
+  }
+}
