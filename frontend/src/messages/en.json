@@ -33,7 +33,8 @@
     "expandSidebar": "Expand sidebar",
     "login": "Operator sign-in",
     "desk": "Control desk",
-    "experiments": "Experiments"
+    "experiments": "Experiments",
+    "agentInbox": "Agent inbox"
   },
   "theme": {
     "dark": "Dark",

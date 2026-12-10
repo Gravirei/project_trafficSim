@@ -33,7 +33,8 @@
     "expandSidebar": "サイドバーを開く",
     "login": "オペレーターサインイン",
     "desk": "制御デスク",
-    "experiments": "実験"
+    "experiments": "実験",
+    "agentInbox": "エージェント受信箱"
   },
   "theme": {
     "dark": "ダーク",

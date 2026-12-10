@@ -3,6 +3,7 @@ import { dmSans, pixelify } from '@/app/fonts';
 import { ConsoleProviders } from '@/components/auth/ConsoleProviders';
 import '../../console.css';
 import '@/components/agent/agent.css';
+import '@/components/inbox/inbox.css';
 
 /**
  * The console ships only the namespaces its own screens read, so the console's

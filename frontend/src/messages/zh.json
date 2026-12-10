@@ -33,7 +33,8 @@
     "expandSidebar": "展开侧栏",
     "login": "操作员登录",
     "desk": "控制台",
-    "experiments": "实验"
+    "experiments": "实验",
+    "agentInbox": "智能体收件箱"
   },
   "theme": {
     "dark": "深色",

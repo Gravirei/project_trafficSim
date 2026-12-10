@@ -304,6 +304,26 @@ export const InboxModel = {
     return result.rows[0] ? toSuggestion(result.rows[0]) : null;
   },
 
+  /**
+   * Hides a suggestion for an hour. The hour is an expiry rather than a job:
+   * once it has passed the suggestion reads as waiting again, so nothing has
+   * to run on a timer for the inbox to be correct.
+   */
+  async snoozeSuggestion(
+    id: string,
+    decidedBy: number,
+    minutes = 60
+  ): Promise<SuggestionRow | null> {
+    const result = await pool.query(
+      `UPDATE suggestion
+          SET status = 'snoozed', decided_by = $2, decided_at = NOW(),
+              expires_at = NOW() + ($3 || ' minutes')::interval
+        WHERE id = $1 RETURNING ${SUGGESTION_COLUMNS}`,
+      [id, decidedBy, minutes]
+    );
+    return result.rows[0] ? toSuggestion(result.rows[0]) : null;
+  },
+
   async createBriefing(windowFrom: Date, windowTo: Date, body: string): Promise<BriefingRow> {
     const result = await pool.query(
       `INSERT INTO briefing (window_from, window_to, body) VALUES ($1,$2,$3)

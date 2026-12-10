@@ -30,6 +30,10 @@ import type {
   ApiChatEvent,
   ApiChatRequest,
   ApiInboxCounts,
+  ApiInboxFolder,
+  ApiInboxItemDetail,
+  ApiInboxKind,
+  ApiInboxList,
   ApiAiStatus,
   ApiAuditEntry,
   ApiSession,
@@ -140,6 +144,21 @@ export interface ApiClient {
   getHistoryEvents(query?: ApiHistoryQuery): Promise<ApiHistoryEvent[]>;
   command(id: string, kind: string, body?: unknown): Promise<ApiCommandResult>;
   getInboxCounts(): Promise<ApiInboxCounts>;
+  getInbox(
+    folder: ApiInboxFolder,
+    opts?: { q?: string; cursor?: number; limit?: number }
+  ): Promise<ApiInboxList>;
+  getInboxItem(kind: ApiInboxKind, id: string): Promise<ApiInboxItemDetail>;
+  markInboxRead(id: string): Promise<void>;
+  markInboxReadAll(ids: string[]): Promise<void>;
+  approveSuggestion(id: string): Promise<void>;
+  rejectSuggestion(id: string, reason: string): Promise<void>;
+  snoozeSuggestion(id: string): Promise<void>;
+  undoSuggestion(id: string): Promise<{ reverted: number }>;
+  undoDecision(id: string): Promise<{ reverted: number }>;
+  closeIncident(id: string): Promise<void>;
+  createWorkOrder(incidentId: string, input: { assigneeTeam: string; text: string }): Promise<void>;
+  regenerateBriefing(): Promise<void>;
   getAiStatus(): Promise<ApiAiStatus>;
   getAiConversations(limit?: number): Promise<ApiAiConversation[]>;
   getAiConversation(
@@ -151,6 +170,22 @@ export interface ApiClient {
     onEvent: (event: ApiChatEvent) => void,
     signal?: AbortSignal
   ): Promise<void>;
+}
+
+/**
+ * An inbox item is addressed as `kind:numericId`, shortened to one letter in
+ * the URL — `s:12`, `i:3`, `a:55`, `d:9`, `b:2`. The API speaks the full kind.
+ */
+const KIND_BY_PREFIX: Record<string, ApiInboxKind> = {
+  s: 'suggestion',
+  i: 'incident',
+  a: 'alert',
+  d: 'decision',
+  b: 'briefing',
+};
+
+function inboxKind(prefix: string): ApiInboxKind {
+  return KIND_BY_PREFIX[prefix] ?? (prefix as ApiInboxKind);
 }
 
 function makeHeaders(token: string | null, hasBody: boolean): Record<string, string> {
@@ -513,6 +548,78 @@ export function createApi(opts: ApiClientOptions): ApiClient {
     getInboxCounts: async () => {
       const res = await call<{ data: ApiInboxCounts }>('GET', '/api/inbox/counts');
       return res.data;
+    },
+
+    getInbox: async (folder, opts = {}) => {
+      const query = new URLSearchParams({ folder });
+      if (opts.q) query.set('q', opts.q);
+      if (opts.cursor) query.set('cursor', String(opts.cursor));
+      if (opts.limit) query.set('limit', String(opts.limit));
+      const res = await call<{ data: ApiInboxList }>('GET', `/api/inbox?${query.toString()}`);
+      return res.data;
+    },
+
+    getInboxItem: async (kind, id) => {
+      const res = await call<{ data: ApiInboxItemDetail }>(
+        'GET',
+        `/api/inbox/item/${inboxKind(kind)}/${encodeURIComponent(id)}`
+      );
+      return res.data;
+    },
+
+    markInboxRead: async (id) => {
+      const [prefix, numericId] = id.split(':');
+      await call<{ ok: true }>('POST', '/api/inbox/read', {
+        kind: inboxKind(prefix),
+        id: Number(numericId),
+      });
+    },
+
+    markInboxReadAll: async (ids) => {
+      await call<{ data: unknown }>('POST', '/api/inbox/read-all', {
+        ids: ids.map((id) => {
+          const [prefix, numericId] = id.split(':');
+          return `${inboxKind(prefix)}:${numericId}`;
+        }),
+      });
+    },
+
+    approveSuggestion: async (id) => {
+      await call<{ data: unknown }>('POST', `/api/inbox/suggestions/${id}/approve`, {});
+    },
+
+    rejectSuggestion: async (id, reason) => {
+      await call<{ data: unknown }>('POST', `/api/inbox/suggestions/${id}/reject`, { reason });
+    },
+
+    snoozeSuggestion: async (id) => {
+      await call<{ data: unknown }>('POST', `/api/inbox/suggestions/${id}/snooze`, {});
+    },
+
+    undoSuggestion: async (id) => {
+      const res = await call<{ reverted: number }>('POST', `/api/inbox/suggestions/${id}/undo`, {});
+      return { reverted: res.reverted };
+    },
+
+    undoDecision: async (id) => {
+      const res = await call<{ data: { reverted: number } }>(
+        'POST',
+        `/api/inbox/decisions/${id}/undo`,
+        {}
+      );
+      return res.data;
+    },
+
+    closeIncident: async (id) => {
+      await call<{ data: unknown }>('POST', `/api/inbox/incidents/${id}/close`, {});
+    },
+
+    createWorkOrder: async (incidentId, input) => {
+      await call<{ data: unknown }>('POST', `/api/inbox/incidents/${incidentId}/work-order`, input);
+    },
+
+    regenerateBriefing: async () => {
+      await call<{ data: unknown }>('POST', '/api/inbox/briefings', {});
     },
 
     getAiStatus: async () => {

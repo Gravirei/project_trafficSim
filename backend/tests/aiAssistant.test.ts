@@ -7,6 +7,7 @@ import { respond } from '../src/scripts/aiMockServer';
 import { simServer } from '../src/engine/simServer';
 import type { ChatRequest, ChatResponse, ChatToolCall } from '../src/lib/ai/provider';
 import type { ToolContext } from '../src/lib/ai/tools/types';
+import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
 
 /**
  * The assistant against the fake model, because the things that matter here —
@@ -72,6 +73,7 @@ async function contextFor(
 }
 
 beforeAll(async () => {
+  await acquireDbLock();
   const rows = await pool.query<{ id: string; code: string }>(
     'SELECT id, code FROM junction_def ORDER BY code'
   );
@@ -112,6 +114,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
+  releaseDbLock();
   await pool.query('DELETE FROM maintainer_subsystem WHERE user_id = $1', [maintainerId]);
   await pool.query('DELETE FROM users WHERE id = $1', [maintainerId]);
   await AiModel.updateConfig({ autonomy: originalAutonomy as 'off' });

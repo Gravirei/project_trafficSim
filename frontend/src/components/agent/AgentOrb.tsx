@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { BotFace, type BotExpression } from './BotFace';
 import { useAgent, type UiMessage } from './AgentContext';
+import { renderMarkdown } from './markdown';
 
 /**
  * The floating bot and its chat panel, mounted once in the console shell so it
@@ -24,53 +25,6 @@ interface SpeechRecognitionLike {
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
-/** Bullets, bold and code, and nothing else: the answer is text, never markup. */
-function renderAnswer(text: string): ReactNode[] {
-  const inline = (line: string, key: string): ReactNode[] =>
-    line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, index) => {
-      if (part.startsWith('**') && part.endsWith('**')) {
-        return <strong key={`${key}-${index}`}>{part.slice(2, -2)}</strong>;
-      }
-      if (part.startsWith('`') && part.endsWith('`')) {
-        return <code key={`${key}-${index}`}>{part.slice(1, -1)}</code>;
-      }
-      return <span key={`${key}-${index}`}>{part}</span>;
-    });
-
-  const nodes: ReactNode[] = [];
-  const lines = text.split('\n');
-  let bullets: string[] = [];
-
-  const flush = (key: string) => {
-    if (bullets.length === 0) return;
-    nodes.push(
-      <ul key={key}>
-        {bullets.map((item, index) => (
-          <li key={`${key}-${index}`}>{inline(item, `${key}-${index}`)}</li>
-        ))}
-      </ul>
-    );
-    bullets = [];
-  };
-
-  lines.forEach((raw, index) => {
-    const line = raw.trim();
-    if (line === '') {
-      flush(`b${index}`);
-      return;
-    }
-    const bullet = line.match(/^[-*]\s+(.*)$/);
-    if (bullet) {
-      bullets.push(bullet[1]);
-      return;
-    }
-    flush(`b${index}`);
-    nodes.push(<p key={`p${index}`}>{inline(line, `p${index}`)}</p>);
-  });
-  flush('bend');
-  return nodes;
-}
-
 function Answer({ message }: { message: UiMessage }) {
   return (
     <div className={cn('om ai', message.failed && 'failed')}>
@@ -88,7 +42,7 @@ function Answer({ message }: { message: UiMessage }) {
         </div>
       )}
       {message.text ? (
-        <div className="txt">{renderAnswer(message.text)}</div>
+        <div className="txt">{renderMarkdown(message.text)}</div>
       ) : (
         <div className="dots" aria-label="Thinking">
           <span />

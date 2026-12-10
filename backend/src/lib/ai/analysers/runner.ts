@@ -393,6 +393,17 @@ async function maybeBrief(now: Date): Promise<boolean> {
     return false;
   }
 
+  return writeBriefing(now);
+}
+
+/**
+ * Writes the summary of the last eight hours. Called three times a day by the
+ * schedule, and on demand from the inbox's "Regenerate".
+ */
+export async function writeBriefing(now: Date): Promise<boolean> {
+  const config = await AiModel.getPublicConfig();
+  if (!config?.capabilities.brief) return false;
+
   const windowFrom = new Date(now.getTime() - 8 * 3_600_000);
   const stats = await pool.query<Record<string, unknown>>(
     `SELECT SUM(wait_interval * served_delta) / NULLIF(SUM(served_delta), 0) AS avg_wait,

@@ -337,6 +337,18 @@ export const AiModel = {
     return result.rows;
   },
 
+  /** What one decision applied and has not yet had undone. */
+  async appliedForDecision(decisionId: string): Promise<AppliedRow[]> {
+    const result = await pool.query<AppliedRow>(
+      `SELECT id, junction_id, param, before, after, target, decision_id, applied_at
+         FROM ai_applied
+        WHERE decision_id = $1 AND undone_at IS NULL
+        ORDER BY applied_at DESC, id DESC`,
+      [decisionId]
+    );
+    return result.rows;
+  },
+
   /** Everything the AI has applied and not yet had undone. */
   async openApplied(): Promise<AppliedRow[]> {
     const result = await pool.query<AppliedRow>(

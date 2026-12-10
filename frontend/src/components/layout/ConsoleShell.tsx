@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
-  Bell,
   ChevronLeft,
   Cpu,
   FileText,
@@ -17,6 +16,7 @@ import {
   Users,
   BarChart3,
   FlaskConical,
+  Inbox,
 } from 'lucide-react';
 import { LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -37,6 +37,7 @@ const ICON = 'h-[15px] w-[15px] shrink-0 opacity-80';
 
 const OPERATIONS: NavEntry[] = [
   { href: '/app', labelKey: 'dashboard', icon: <LayoutGrid className={ICON} /> },
+  { href: '/app/inbox', labelKey: 'agentInbox', icon: <Inbox className={ICON} /> },
   { href: '/app/map', labelKey: 'networkMap', icon: <MapIcon className={ICON} /> },
   {
     href: '/app/my-junctions',
@@ -47,7 +48,6 @@ const OPERATIONS: NavEntry[] = [
   { href: '/app/analytics', labelKey: 'analytics', icon: <BarChart3 className={ICON} /> },
   { href: '/app/experiments', labelKey: 'experiments', icon: <FlaskConical className={ICON} /> },
   { href: '/app/history', labelKey: 'history', icon: <History className={ICON} /> },
-  { href: '/app/alerts', labelKey: 'alerts', icon: <Bell className={ICON} /> },
 ];
 
 const ADMINISTRATION: NavEntry[] = [
@@ -86,15 +86,15 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
   const t = useTranslations('nav');
   const tAuth = useTranslations('auth');
   const { logout, api } = useSession();
-  const [openAlerts, setOpenAlerts] = useState(0);
+  const [needsYou, setNeedsYou] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     const load = () => {
       api
-        .getAlerts('open')
-        .then((rows) => {
-          if (!cancelled) setOpenAlerts(rows.length);
+        .getInboxCounts()
+        .then((counts) => {
+          if (!cancelled) setNeedsYou(counts.needsYou);
         })
         .catch(() => {
           // A failed poll must not take the shell down.
@@ -134,8 +134,8 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
     >
       {entry.icon}
       {!collapsed && <span>{t(entry.labelKey)}</span>}
-      {!collapsed && entry.href === '/app/alerts' && openAlerts > 0 && (
-        <span className="mono ml-auto text-[11px] text-fault">{openAlerts}</span>
+      {!collapsed && entry.href === '/app/inbox' && needsYou > 0 && (
+        <span className="mono ml-auto text-[11px] text-fault">{needsYou}</span>
       )}
     </Link>
   );

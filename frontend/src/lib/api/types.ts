@@ -548,7 +548,9 @@ export interface ApiExperimentSummary {
 export interface ApiInboxCounts {
   /** Suggestions waiting for this account to decide. */
   needsYou: number;
-  /** The newest of them, so a nudge can link straight to it. */
+  total: Record<ApiInboxFolder, number>;
+  unread: Record<ApiInboxFolder, number>;
+  /** The newest waiting suggestion, so a nudge can link straight to it. */
   next: { id: string; title: string } | null;
 }
 
@@ -590,4 +592,41 @@ export interface ApiAiStatus {
   /** The bot is switched on in AI control. */
   orb: boolean;
   autonomy: ApiAutonomy;
+}
+
+export type ApiInboxFolder =
+  'need' | 'all' | 'suggestion' | 'incident' | 'alert' | 'decision' | 'briefing' | 'done';
+
+export type ApiInboxKind = 'suggestion' | 'incident' | 'alert' | 'decision' | 'briefing';
+
+export interface ApiInboxItem {
+  /** `kind:numericId`, which is also what the URL carries. */
+  id: string;
+  kind: ApiInboxKind;
+  title: string;
+  preview: string;
+  junctions: string[];
+  time: string;
+  unread: boolean;
+  state: string | null;
+  need: boolean;
+  muted: boolean;
+}
+
+export interface ApiInboxList {
+  items: ApiInboxItem[];
+  nextCursor: number | null;
+  muted: { count: number; incidentId: string | null; incidentTitle: string | null } | null;
+}
+
+export interface ApiInboxItemDetail {
+  id: string;
+  kind: ApiInboxKind;
+  title: string;
+  junctions: string[];
+  time: string;
+  state: string | null;
+  need: boolean;
+  unread: boolean;
+  data: Record<string, unknown>;
 }

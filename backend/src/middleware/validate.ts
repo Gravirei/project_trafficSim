@@ -19,10 +19,17 @@ export function validate(schemas: Schemas) {
         req.body = schemas.body.parse(req.body);
       }
       if (schemas.query) {
-        // Express 5 makes req.query a getter; reassign through the prototype
-        // to apply the parsed/transformed value.
+        // Express 5 defines `query` as a getter on the prototype, and reading it
+        // hands back a fresh object each time — so assigning onto what it
+        // returns is thrown away. Shadow it with an own property instead, which
+        // is what makes the defaults and coercions in the schema take effect.
         const parsed = schemas.query.parse(req.query);
-        Object.assign(req.query, parsed);
+        Object.defineProperty(req, 'query', {
+          value: parsed,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
       }
       if (schemas.params) {
         // params is always defined for matched routes, but typing requires a cast

@@ -3,6 +3,7 @@ import { InboxModel } from '../src/models/inbox.model';
 import { AiModel } from '../src/models/ai.model';
 import { runAnalysers } from '../src/lib/ai/analysers/runner';
 import { simServer } from '../src/engine/simServer';
+import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
 
 /**
  * The analyser sweep against a real database, because the things that matter —
@@ -15,6 +16,7 @@ let junctionIds: string[] = [];
 let originalAutonomy = 'off';
 
 beforeAll(async () => {
+  await acquireDbLock();
   const rows = await pool.query<{ id: string }>('SELECT id FROM junction_def ORDER BY id');
   junctionIds = rows.rows.map((r) => r.id);
   if (junctionIds.length < JUNCTIONS) throw new Error('junction seed missing; run db:test:prepare');
@@ -32,6 +34,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
+  releaseDbLock();
   simServer.stop();
   await AiModel.updateConfig({ autonomy: originalAutonomy as 'off' });
   await pool.end();

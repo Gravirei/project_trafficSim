@@ -1,12 +1,14 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { InboxModel } from '../models/inbox.model';
+import { InboxDetailModel, InboxListModel, FOLDERS } from '../models/inboxList.model';
 import { AiModel } from '../models/ai.model';
 import { AuditModel } from '../models/audit.model';
 import { alertEngine } from '../engine/alertEngine';
 import { simServer } from '../engine/simServer';
 import { executeCommand } from './commands.routes';
-import { safetyCheck } from '../lib/ai/analysers/runner';
+import { safetyCheck, writeBriefing } from '../lib/ai/analysers/runner';
+import { revertApplied } from '../lib/ai/revert';
 import { canControlJunction, controllableJunctionIds } from '../lib/access';
 import type { Role } from '../models/user.model';
 import { authenticate, authorize, requireUsableAccount } from '../middleware/auth';
@@ -20,20 +22,87 @@ router.use(authenticate, requireUsableAccount);
 const idParam = z.object({ id: z.coerce.number().int().positive() });
 const reasonSchema = z.object({ reason: z.string().trim().min(3).max(500) }).strict();
 
+const listSchema = z.object({
+  folder: z.enum(FOLDERS as unknown as [string, ...string[]]).default('need'),
+  q: z.string().max(120).optional(),
+  cursor: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(100).default(60),
+});
+
 /**
  * What the shell and the bot badge show: how many suggestions are waiting for
- * this account, and the newest of them so a nudge can link straight to it.
+ * this account, the totals and unread counts of every folder, and the newest
+ * waiting suggestion so a nudge can link straight to it.
  */
 router.get(
   '/counts',
   asyncHandler(async (req: Request, res: Response) => {
     const user = req.user!;
     const junctionIds = await controllableJunctionIds(user.id, user.role);
-    const [needsYou, next] = await Promise.all([
-      InboxModel.countPending(junctionIds),
-      InboxModel.newestPending(junctionIds),
+    res.json({ data: await InboxListModel.counts(junctionIds, user.id) });
+  })
+);
+
+/** The merged list, one folder at a time. */
+router.get(
+  '/',
+  validate({ query: listSchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const user = req.user!;
+    const { folder, q, cursor, limit } = req.query as unknown as z.infer<typeof listSchema>;
+    const [junctionIds, read] = await Promise.all([
+      controllableJunctionIds(user.id, user.role),
+      InboxModel.readSet(user.id),
     ]);
-    res.json({ data: { needsYou, next } });
+    const result = await InboxListModel.list({
+      junctionIds,
+      folder: folder as (typeof FOLDERS)[number],
+      query: q ?? '',
+      cursor,
+      limit,
+      read,
+    });
+    res.json({ data: result, meta: { folder, cursor, limit } });
+  })
+);
+
+const itemParam = z.object({
+  kind: z.enum(['suggestion', 'incident', 'alert', 'decision', 'briefing']),
+  id: z.string().regex(/^\d{1,18}$/),
+});
+
+/** One item, for the reading pane. */
+router.get(
+  '/item/:kind/:id',
+  validate({ params: itemParam }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const { kind, id } = req.params as z.infer<typeof itemParam>;
+    const user = req.user!;
+    const junctionIds = await controllableJunctionIds(user.id, user.role);
+    const detail = await InboxDetailModel.get(kind, id, junctionIds, user.id);
+    if (!detail) throw new AppError(404, 'Item not found', 'NOT_FOUND');
+    res.json({ data: detail });
+  })
+);
+
+const readAllSchema = z
+  .object({
+    ids: z
+      .array(z.string().regex(/^(suggestion|incident|alert|decision|briefing):\d{1,18}$/))
+      .max(200),
+  })
+  .strict();
+
+router.post(
+  '/read-all',
+  validate({ body: readAllSchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const { ids } = req.body as z.infer<typeof readAllSchema>;
+    const entries = ids.map((id) => {
+      const [kind, numericId] = id.split(':');
+      return { kind: kind as 'suggestion', id: numericId };
+    });
+    res.json({ data: { marked: await InboxListModel.markManyRead(req.user!.id, entries) } });
   })
 );
 
@@ -212,7 +281,106 @@ router.post(
     const suggestion = await InboxModel.getSuggestion(String(id));
     if (!suggestion) throw new AppError(404, 'Suggestion not found', 'NOT_FOUND');
 
-    res.json({ data: await InboxModel.decideSuggestion(suggestion.id, 'snoozed', user.id, null) });
+    await AuditModel.append({
+      actorId: user.id,
+      actorRole: user.role,
+      junctionId: suggestion.junction_ids[0] ?? null,
+      action: 'ai.suggestion.snoozed',
+      after: { suggestionId: suggestion.id, minutes: 60 },
+    });
+
+    res.json({ data: await InboxModel.snoozeSuggestion(suggestion.id, user.id) });
+  })
+);
+
+/** Puts back what one AI decision applied, when it is still in place. */
+router.post(
+  '/decisions/:id/undo',
+  authorize('ADMIN'),
+  validate({ params: idParam }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const { id } = req.params as unknown as { id: number };
+    const user = req.user!;
+    const rows = await AiModel.appliedForDecision(String(id));
+    if (rows.length === 0) {
+      throw new AppError(409, 'Nothing this decision applied is still in place', 'CONFLICT');
+    }
+
+    const reverted = await revertApplied(rows, user, `undo:decision:${id}`);
+    await AuditModel.append({
+      actorId: user.id,
+      actorRole: user.role,
+      junctionId: rows[0].junction_id,
+      action: 'ai.decision.undone',
+      after: { decisionId: id, reverted },
+    });
+
+    res.json({ data: { reverted } });
+  })
+);
+
+const workOrderSchema = z
+  .object({
+    assigneeTeam: z.string().trim().min(2).max(80),
+    text: z.string().trim().min(10).max(2000),
+  })
+  .strict();
+
+/**
+ * Turns an incident's draft into a work order in the inbox. It creates no work
+ * order anywhere else: a person sends it.
+ */
+router.post(
+  '/incidents/:id/work-order',
+  authorize('ADMIN'),
+  validate({ params: idParam, body: workOrderSchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const { id } = req.params as unknown as { id: number };
+    const { assigneeTeam, text } = req.body as z.infer<typeof workOrderSchema>;
+    const incident = await InboxModel.getIncident(String(id));
+    if (!incident) throw new AppError(404, 'Incident not found', 'NOT_FOUND');
+
+    const suggestion = await InboxModel.upsertSuggestion({
+      key: `wo:${incident.id}`,
+      kind: 'wo',
+      junctionIds: incident.junction_ids,
+      title: `Work order: ${incident.title}`,
+      why: [`From incident “${incident.title}”`],
+      action: { assigneeTeam, text },
+      test: null,
+      testReason: 'a work order is not a signal change, so there is nothing to simulate',
+      safety: {
+        ok: true,
+        text: 'A draft work order changes no signal timing; it is text for a person to send.',
+      },
+      confidence: 1,
+      risk: 'low',
+      source: 'incident',
+      expiresAt: null,
+    });
+
+    await AuditModel.append({
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      junctionId: incident.junction_ids[0] ?? null,
+      action: 'ai.workorder.drafted',
+      after: { incidentId: incident.id, suggestionId: suggestion.id, assigneeTeam },
+    });
+
+    res.json({ data: suggestion });
+  })
+);
+
+/** Writes a fresh briefing for the last eight hours, on demand. */
+router.post(
+  '/briefings',
+  authorize('ADMIN'),
+  asyncHandler(async (req: Request, res: Response) => {
+    const written = await writeBriefing(new Date());
+    if (!written) {
+      throw new AppError(409, 'Briefings are turned off in AI control', 'CONFLICT');
+    }
+    res.json({ data: { written } });
   })
 );
 
@@ -234,30 +402,7 @@ router.post(
 
     const rows = await AiModel.appliedForSuggestion(suggestion.id);
     const junctionId = suggestion.junction_ids[0];
-
-    for (const row of rows) {
-      if (row.param === 'thru' || row.param === 'left') {
-        await executeCommand({
-          actorId: user.id,
-          actorRole: user.role,
-          junctionId: row.junction_id,
-          action: 'setTiming',
-          command: { kind: 'setTiming', [row.param]: Number(row.before) },
-          via: `undo:${suggestion.id}`,
-        });
-      } else if (
-        row.param === 'minGreen' ||
-        row.param === 'maxGreen' ||
-        row.param === 'preferredPhase'
-      ) {
-        simServer.setControllerParam(
-          row.junction_id,
-          row.param,
-          row.before === null ? null : Number(row.before)
-        );
-      }
-    }
-    const reverted = await AiModel.markUndone(rows.map((row) => row.id));
+    const reverted = await revertApplied(rows, user, `undo:${suggestion.id}`);
 
     await AuditModel.append({
       actorId: user.id,
