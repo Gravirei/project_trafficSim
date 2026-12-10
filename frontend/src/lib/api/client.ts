@@ -19,8 +19,12 @@ import type {
   ApiModePerformance,
   ApiAlert,
   ApiDevice,
+  ApiAiConfigChange,
+  ApiAiConfigPatch,
   ApiAiConfigResponse,
   ApiAiDecision,
+  ApiAiPerformance,
+  ApiAiTestResult,
   ApiAuditEntry,
   ApiSession,
   ApiSubsystem,
@@ -100,14 +104,11 @@ export interface ApiClient {
   getAlerts(state?: 'open' | 'acknowledged' | 'resolved'): Promise<ApiAlert[]>;
   acknowledgeAlert(id: string, note: string | null): Promise<void>;
   getAiConfig(): Promise<ApiAiConfigResponse>;
-  updateAiConfig(patch: {
-    enabled?: boolean;
-    baseUrl?: string;
-    model?: string;
-    apiKey?: string | null;
-    reviewIntervalS?: number;
-    dailyCapUsd?: number;
-  }): Promise<ApiAiConfigResponse>;
+  updateAiConfig(patch: ApiAiConfigPatch): Promise<ApiAiConfigResponse>;
+  testAiConnection(): Promise<ApiAiTestResult>;
+  stopAi(): Promise<{ reverted: number; junctions: string[]; config: ApiAiConfigResponse }>;
+  getAiPerformance(window?: AnalyticsWindow): Promise<ApiAiPerformance>;
+  getAiConfigHistory(limit?: number): Promise<ApiAiConfigChange[]>;
   getAiDecisions(junctionId: string, limit?: number): Promise<ApiAiDecision[]>;
   explainJunction(junctionId: string): Promise<{ accepted: boolean; reason?: string }>;
   getJunctions(): Promise<ApiJunction[]>;
@@ -307,6 +308,30 @@ export function createApi(opts: ApiClientOptions): ApiClient {
     },
     updateAiConfig: async (patch) => {
       const res = await call<{ data: ApiAiConfigResponse }>('PUT', '/api/ai/config', patch);
+      return res.data;
+    },
+    testAiConnection: async () => {
+      const res = await call<{ data: ApiAiTestResult }>('POST', '/api/ai/test');
+      return res.data;
+    },
+    stopAi: async () => {
+      const res = await call<{
+        data: { reverted: number; junctions: string[]; config: ApiAiConfigResponse };
+      }>('POST', '/api/ai/stop');
+      return res.data;
+    },
+    getAiPerformance: async (window = '24h') => {
+      const res = await call<{ data: ApiAiPerformance }>(
+        'GET',
+        `/api/ai/performance${safeQuery({ window })}`
+      );
+      return res.data;
+    },
+    getAiConfigHistory: async (limit = 50) => {
+      const res = await call<{ data: ApiAiConfigChange[] }>(
+        'GET',
+        `/api/ai/config/history?limit=${limit}`
+      );
       return res.data;
     },
     getAiDecisions: async (junctionId, limit = 5) => {

@@ -1,4 +1,8 @@
 import type { JunctionDef } from '../../engine/sim/types';
+import { boundsFromLimits, planSteps, type Limits } from './agentConfig';
+
+export { boundsFromLimits, planSteps };
+export type { Limits };
 
 /**
  * The safety envelope.
@@ -36,6 +40,25 @@ export const DEFAULT_BOUNDS: Bounds = {
   thruRange: [5, 60],
   leftRange: [3, 30],
 };
+
+/**
+ * Minutes still to wait before this junction may be changed again. A zero
+ * result means the cooldown has passed, or nothing has ever been applied.
+ */
+export function cooldownRemaining(
+  lastAppliedAt: Date | null,
+  cooldownMin: number,
+  now: Date = new Date()
+): number {
+  if (!lastAppliedAt) return 0;
+  const elapsedMin = (now.getTime() - lastAppliedAt.getTime()) / 60_000;
+  return Math.max(0, cooldownMin - elapsedMin);
+}
+
+/** Whether one more junction may be put into AI mode. */
+export function aiModeAllowed(currentCount: number, aiModeMax: number): boolean {
+  return currentCount < aiModeMax;
+}
 
 export type Validation = { ok: true; value: AiProposal } | { ok: false; reason: string };
 

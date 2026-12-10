@@ -4,6 +4,7 @@ import { simServer } from '../engine/simServer';
 import { AuditModel } from '../models/audit.model';
 import { lockRefusal, touchLock } from '../lib/controlLock';
 import type { ValidatedCommand } from '../lib/simCommand';
+import { aiModeRefusal } from '../lib/ai/guard';
 import { requireJunctionControl } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../lib/errors';
@@ -90,6 +91,20 @@ router.post(
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as z.infer<typeof idParamSchema>;
     const body = req.body as z.infer<typeof setModeSchema>;
+
+    const refusal = await aiModeRefusal(id, body.mode);
+    if (refusal) {
+      await AuditModel.append({
+        actorId: req.user!.id,
+        actorRole: req.user!.role,
+        junctionId: id,
+        action: 'command.refused',
+        after: { reason: refusal },
+      });
+      res.status(409).json({ ok: false, reason: refusal });
+      return;
+    }
+
     await applyAndAudit(req, res, id, 'setMode', { kind: 'setMode', mode: body.mode });
   })
 );

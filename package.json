@@ -31,7 +31,8 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,json,md}\" --ignore-path .gitignore",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,json,md}\" --ignore-path .gitignore",
     "prepare": "husky",
-    "exp:seed-demo": "npm run exp:seed-demo --workspace=backend"
+    "exp:seed-demo": "npm run exp:seed-demo --workspace=backend",
+    "ai:mock": "npm run ai:mock --workspace=backend"
   },
   "lint-staged": {
     "frontend/src/**/*.{ts,tsx,js,jsx,mjs,cjs}": [

@@ -7,6 +7,7 @@ import { canControlJunction, passwordChangedSecond } from '../lib/access';
 import { clearLock, currentLock, lockRefusal, setLock, touchLock } from '../lib/controlLock';
 import { commandSchema } from '../lib/simCommand';
 import { simServer } from '../engine/simServer';
+import { aiModeRefusal } from '../lib/ai/guard';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
 
@@ -225,6 +226,12 @@ export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string):
         return;
       }
       const command = parsed.data;
+
+      const aiRefusal = command.kind === 'setMode' ? await aiModeRefusal(id, command.mode) : null;
+      if (aiRefusal) {
+        await refuse(aiRefusal);
+        return;
+      }
 
       if (!(await canControlJunction(user.id, user.role, id))) {
         await refuse('You are not assigned to this junction');

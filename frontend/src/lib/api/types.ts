@@ -332,18 +332,89 @@ export interface ApiHistoryQuery {
   to?: string;
 }
 
+export type ApiAutonomy = 'off' | 'suggest' | 'auto';
+export type ApiAiPolicy = 'off' | 'suggest' | 'auto';
+export type ApiAiAction = 'timing' | 'prefer' | 'wo' | 'mode' | 'wave' | 'rule';
+export type ApiAiCapability = 'orb' | 'review' | 'incidents' | 'brief' | 'test' | 'wave';
+export type ApiAiProvider = 'openai' | 'openrouter' | 'ollama' | 'custom';
+
+export interface ApiAiLimits {
+  minFloor: number;
+  maxCeil: number;
+  stepPct: number;
+  cooldownMin: number;
+  aiModeMax: number;
+}
+
 export interface ApiAiConfig {
-  enabled: boolean;
-  base_url: string;
+  autonomy: ApiAutonomy;
+  actionPolicy: Record<ApiAiAction, ApiAiPolicy>;
+  capabilities: Record<ApiAiCapability, boolean>;
+  limits: ApiAiLimits;
+  junctionScope: string[];
+  privacy: { hist: boolean; alerts: boolean; names: boolean };
+  warnPct: number;
+  maxTokens: number;
+  fallbackModel: string | null;
+  provider: ApiAiProvider;
+  baseUrl: string;
   model: string;
-  review_interval_s: number;
-  daily_cap_usd: string;
+  reviewIntervalS: number;
+  dailyCapUsd: number;
+  updatedAt: string;
 }
 
 export interface ApiAiConfigResponse {
   config: ApiAiConfig;
   hasKey: boolean;
+  keyHint: string | null;
+  secretConfigured: boolean;
   spend: { spent_usd: string; reviews: number };
+}
+
+export interface ApiAiConfigPatch {
+  autonomy?: ApiAutonomy;
+  actionPolicy?: Record<ApiAiAction, ApiAiPolicy>;
+  capabilities?: Record<ApiAiCapability, boolean>;
+  limits?: ApiAiLimits;
+  junctionScope?: string[];
+  privacy?: { hist: boolean; alerts: boolean; names: boolean };
+  warnPct?: number;
+  maxTokens?: number;
+  fallbackModel?: string | null;
+  provider?: ApiAiProvider;
+  baseUrl?: string;
+  model?: string;
+  apiKey?: string | null;
+  reviewIntervalS?: number;
+  dailyCapUsd?: number;
+}
+
+export interface ApiAiTestResult {
+  ok: boolean;
+  latencyMs: number;
+  validJson: boolean;
+  toolCalls: boolean;
+  model: string;
+  error: string | null;
+}
+
+export interface ApiAiPerformance {
+  hours: string[];
+  ai: Array<number | null>;
+  adaptive: Array<number | null>;
+  aiJunctions: string[];
+  adaptiveJunctions: string[];
+}
+
+export interface ApiAiConfigChange {
+  id: string;
+  at: string;
+  actor: string | null;
+  role: string | null;
+  action: string;
+  before: unknown;
+  after: unknown;
 }
 
 export interface ApiAiDecision {

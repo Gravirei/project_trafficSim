@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
-import type { ApiAiConfigResponse } from '@/lib/api/types';
+import type { ApiAiConfigResponse, ApiAutonomy } from '@/lib/api/types';
 
 export function AiConfigView() {
   const t = useTranslations('ai');
@@ -68,7 +68,7 @@ export function AiConfigView() {
           </label>
           <input
             id="baseUrl"
-            defaultValue={config.base_url}
+            defaultValue={config.baseUrl}
             onBlur={(e) => save({ baseUrl: e.target.value })}
             className="mt-2 h-9 w-full border-b border-hair2 bg-transparent text-[13.5px] outline-none focus:border-accent"
           />
@@ -117,7 +117,7 @@ export function AiConfigView() {
             type="number"
             min={60}
             max={86400}
-            defaultValue={config.review_interval_s}
+            defaultValue={config.reviewIntervalS}
             onBlur={(e) => save({ reviewIntervalS: Number(e.target.value) })}
             className="mt-2 h-9 w-full border-b border-hair2 bg-transparent text-[13.5px] outline-none focus:border-accent"
           />
@@ -132,31 +132,34 @@ export function AiConfigView() {
             type="number"
             min={0.01}
             step={0.5}
-            defaultValue={Number(config.daily_cap_usd)}
+            defaultValue={config.dailyCapUsd}
             onBlur={(e) => save({ dailyCapUsd: Number(e.target.value) })}
             className="mt-2 h-9 w-full border-b border-hair2 bg-transparent text-[13.5px] outline-none focus:border-accent"
           />
           <p className="mt-2 text-[12px] text-faint">
             {t('spentToday', {
               spent: Number(state.spend.spent_usd).toFixed(2),
-              cap: Number(config.daily_cap_usd).toFixed(2),
+              cap: config.dailyCapUsd.toFixed(2),
               reviews: state.spend.reviews,
             })}
           </p>
         </div>
 
-        <div className="flex items-start gap-4">
-          <input
-            id="enabled"
-            type="checkbox"
-            checked={config.enabled}
-            onChange={(e) => save({ enabled: e.target.checked })}
-            className="mt-1 accent-[var(--accent)]"
-          />
-          <label htmlFor="enabled" className="text-[13.5px]">
+        <div>
+          <label htmlFor="autonomy" className="lbl block">
             {t('enabled')}
-            <span className="mt-1 block text-[12px] text-faint">{t('enabledHint')}</span>
           </label>
+          <select
+            id="autonomy"
+            value={config.autonomy}
+            onChange={(e) => save({ autonomy: e.target.value as ApiAutonomy })}
+            className="mt-2 h-9 w-full border-b border-hair2 bg-transparent text-[13.5px] outline-none focus:border-accent"
+          >
+            <option value="off">Off</option>
+            <option value="suggest">Suggest only</option>
+            <option value="auto">Auto within limits</option>
+          </select>
+          <span className="mt-1 block text-[12px] text-faint">{t('enabledHint')}</span>
         </div>
       </section>
     </div>

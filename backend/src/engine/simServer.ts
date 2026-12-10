@@ -11,12 +11,13 @@ import { createSimState } from './sim/state';
 import { step } from './sim/step';
 import { encodeSnapshot, type WireSnapshot } from './sim/serialize';
 import { adaptiveGreen, isAdaptive, planDur } from './sim/controller';
+import { modelUsable } from '../lib/ai/agentConfig';
 import { SimulatedController } from './simulatedController';
 import { EventWriter } from './eventWriter';
 import { EventLogModel } from '../models/eventLog.model';
 import { windowedDelta, type CounterSample } from './sim/windowed';
 import type { ControllerAdapter } from './controllerAdapter';
-import { DEFAULT_DURATIONS } from './sim/constants';
+import { DEFAULT_DURATIONS, DEFAULT_GREEN_BOUNDS } from './sim/constants';
 import type { JunctionDef, Mode, SimState } from './sim/types';
 import { logger } from '../config/logger';
 
@@ -235,14 +236,21 @@ export class SimServer {
   private async runReviews(): Promise<void> {
     if (this.reviewing) return;
     const config = await AiModel.getConfig();
-    if (!config?.enabled || !config.api_key) return;
+    if (
+      !config ||
+      config.autonomy === 'off' ||
+      !config.capabilities.review ||
+      !modelUsable(config)
+    ) {
+      return;
+    }
 
     this.reviewing = true;
     try {
       const now = Date.now();
       for (const [id, S] of this.states) {
         if (S.ctl.mode !== 'ai') continue;
-        if (now - (this.lastReviewAt.get(id) ?? 0) < config.review_interval_s * 1000) continue;
+        if (now - (this.lastReviewAt.get(id) ?? 0) < config.reviewIntervalS * 1000) continue;
         this.lastReviewAt.set(id, now);
         const adapter = this.adapters.get(id);
         if (!adapter) continue;
@@ -347,6 +355,29 @@ export class SimServer {
     }).catch((err) => {
       logger.error({ err, junctionId: id }, 'failed to record metrics');
     });
+  }
+
+  /** The controller-wide green bounds as they stand, for display and tests. */
+  greenBounds(
+    id: string
+  ): { minGreen: number; maxGreen: number; preferredPhase: number | null } | null {
+    const S = this.states.get(id);
+    if (!S) return null;
+    return { minGreen: S.G.minGreen, maxGreen: S.G.maxGreen, preferredPhase: S.G.preferredPhase };
+  }
+
+  /**
+   * Puts the controller-wide green bounds back to their defaults. The bounds
+   * are a safety property rather than a protocol message, so nothing else can
+   * reset them; the emergency stop is the one caller.
+   */
+  resetGreenBounds(id: string): boolean {
+    const S = this.states.get(id);
+    if (!S) return false;
+    S.G.minGreen = DEFAULT_GREEN_BOUNDS.minGreen;
+    S.G.maxGreen = DEFAULT_GREEN_BOUNDS.maxGreen;
+    S.G.preferredPhase = null;
+    return true;
   }
 
   /** Sets the simulation clock rate. 1 is real time; 300 is five minutes a second. */

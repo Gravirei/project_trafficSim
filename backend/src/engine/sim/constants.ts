@@ -103,3 +103,6 @@ export const FOLLOW_GAP = 5 * (900 / 480);
 
 /** Minimum clear distance behind the last vehicle in a lane before one may enter. */
 export const SPAWN_SPACING = 7 * (900 / 480);
+
+/** The controller's own green bounds, before any operator or AI change. */
+export const DEFAULT_GREEN_BOUNDS = { minGreen: 5, maxGreen: 60 } as const;

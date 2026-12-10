@@ -36,11 +36,20 @@ async function start(): Promise<void> {
     // The AI key is supplied by the environment so deployment does not need a
     // manual step through the admin screen. An existing key is never
     // overwritten, so rotating it stays a deliberate act.
+    // A pre-V019 plaintext key is encrypted on the first start after the
+    // migration, and never read again.
+    if (await AiModel.migrateLegacyKey()) {
+      logger.info('AI key migrated to encrypted storage');
+    }
+
+    // The key is supplied by the environment so deployment does not need a
+    // manual step through the admin screen. An existing key is never
+    // overwritten, so rotating it stays a deliberate act.
     const envKey = process.env.AI_API_KEY?.trim();
     if (envKey) {
       const existing = await AiModel.getConfig();
-      if (existing && !existing.api_key) {
-        await AiModel.updateConfig({ apiKey: envKey, enabled: true });
+      if (existing && !existing.apiKey) {
+        await AiModel.updateConfig({ apiKey: envKey });
         logger.info('AI key seeded from the environment');
       }
     }

@@ -1,5 +1,5 @@
 import { buildPaths } from './geometry';
-import { DEFAULT_DEMAND, DEFAULT_DURATIONS } from './constants';
+import { DEFAULT_DEMAND, DEFAULT_DURATIONS, DEFAULT_GREEN_BOUNDS } from './constants';
 import { mulberry } from './helpers';
 import type { JunctionDef, Rng, SimState } from './types';
 
@@ -38,8 +38,8 @@ export function createSimState(J: JunctionDef, options: SimOptions): SimState {
       truck: options.truck,
       speed: 1,
       demand: J.legs.map((_, i) => options.demand[i % options.demand.length] ?? DEFAULT_DEMAND[0]),
-      minGreen: 5,
-      maxGreen: 60,
+      minGreen: DEFAULT_GREEN_BOUNDS.minGreen,
+      maxGreen: DEFAULT_GREEN_BOUNDS.maxGreen,
       preferredPhase: null,
     },
     ctl: {
