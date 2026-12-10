@@ -39,6 +39,41 @@ function tryParse(text: string | undefined): Record<string, unknown> | null {
   }
 }
 
+/**
+ * The assistant wraps every tool result in a `<data tool="...">` block, so the
+ * model can tell data from instructions. The fake model unwraps it the same way
+ * a real one would.
+ */
+function parseDataBlock(text: string | undefined): Record<string, unknown> | null {
+  if (!text) return null;
+  const open = text.indexOf('>');
+  const close = text.lastIndexOf('</data>');
+  if (!text.startsWith('<data') || open === -1 || close === -1) return tryParse(text);
+  return tryParse(text.slice(open + 1, close).trim());
+}
+
+/** One sentence about whatever the tool returned. */
+function summarise(payload: Record<string, unknown> | null): string {
+  const result = (payload?.result ?? payload) as Record<string, unknown> | undefined;
+  if (!result) return 'I read the tool result and have nothing further to add.';
+  if (typeof result.summary === 'string') return result.summary;
+
+  if (typeof result.code === 'string' && typeof result.mode === 'string') {
+    const queue = Number(result.totalQueue ?? 0);
+    const wait = result.wait15m;
+    return `${result.code} (${String(result.name)}) is in ${result.mode} mode with ${queue} vehicles queued${
+      typeof wait === 'number' ? ` and an average wait of ${wait} s over the last 15 minutes` : ''
+    }.`;
+  }
+  if (typeof result.junctions === 'number') {
+    return `The network has ${result.junctions} junctions, ${String(result.queuedNow ?? 0)} vehicles queued now and an average wait of ${String(result.avgWaitS ?? 0)} s.`;
+  }
+  if (typeof result.suggestionId === 'string' || typeof result.suggestionId === 'number') {
+    return `That is now suggestion ${String(result.suggestionId)}, waiting for a person to approve it.`;
+  }
+  return 'I read the tool result and have nothing further to add.';
+}
+
 function reply(content: string, toolCalls?: unknown[]): unknown {
   return {
     id: 'mock-completion',
@@ -73,13 +108,8 @@ export function respond(body: Request): unknown {
 
   // A tool result came back: answer from it, in plain text.
   if (last?.role === 'tool') {
-    const result = tryParse(last.content);
-    const summary =
-      result && typeof result.summary === 'string'
-        ? result.summary
-        : `I read the tool result and have nothing further to add.`;
     return reply(
-      `From the tool result: ${summary} I have not changed anything; any change would go to the inbox.`
+      `From the tool result: ${summarise(parseDataBlock(last.content))} I have not changed anything; any change would go to the inbox.`
     );
   }
 

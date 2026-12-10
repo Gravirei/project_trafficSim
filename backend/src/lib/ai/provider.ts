@@ -33,8 +33,9 @@ export interface ChatRequest {
   /** Null for a local model server, which needs no credential. */
   apiKey: string | null;
   model: string;
-  system: string;
-  user: string;
+  /** The single-turn form. Omit both when `messages` is given. */
+  system?: string;
+  user?: string;
   /** When given, the model may answer by calling one of these. */
   tools?: ChatTool[];
   /** Full message list, for a multi-turn tool round trip. */
@@ -104,8 +105,8 @@ export async function chat(request: ChatRequest): Promise<ChatResponse> {
   let response: Response;
 
   const messages = request.messages ?? [
-    { role: 'system' as const, content: request.system },
-    { role: 'user' as const, content: request.user },
+    { role: 'system' as const, content: request.system ?? '' },
+    { role: 'user' as const, content: request.user ?? '' },
   ];
 
   const body: Record<string, unknown> = {

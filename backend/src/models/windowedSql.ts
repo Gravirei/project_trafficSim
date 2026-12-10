@@ -14,6 +14,8 @@ export interface SnapshotFilter {
   to: Date;
   junctionId: string | null;
   modes: string[] | null;
+  /** A set of junctions, for a caller scoped to their own. Null means all. */
+  junctionIds?: string[] | null;
 }
 
 /**
@@ -35,6 +37,7 @@ export function filterSql(params: unknown[], f: SnapshotFilter, alias = ''): str
     `${p}recorded_at <= $${params.push(f.to)}`,
   ];
   if (f.junctionId) clauses.push(`${p}junction_id = $${params.push(f.junctionId)}`);
+  if (f.junctionIds) clauses.push(`${p}junction_id = ANY($${params.push(f.junctionIds)}::text[])`);
   if (f.modes) clauses.push(`${p}mode = ANY($${params.push(f.modes)}::text[])`);
   return clauses.join(' AND ');
 }

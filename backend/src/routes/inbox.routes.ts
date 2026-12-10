@@ -137,7 +137,7 @@ router.post(
     }
 
     const decisionId = await AiModel.recordDecision({
-      junctionId: suggestion.junction_ids[0] ?? '',
+      junctionId: suggestion.junction_ids[0] ?? null,
       inputState: { suggestion: suggestion.id, action: suggestion.action },
       proposed: suggestion.action,
       applied: {},

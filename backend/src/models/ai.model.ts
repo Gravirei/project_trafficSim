@@ -44,6 +44,8 @@ export interface AgentConfig {
   model: string;
   reviewIntervalS: number;
   dailyCapUsd: number;
+  /** Whether the last connection test found the model able to call tools. */
+  toolsSupported: boolean;
   updatedAt: string;
 }
 
@@ -86,7 +88,7 @@ export interface AppliedRow {
 
 const COLUMNS = `autonomy, action_policy, capabilities, limits, junction_scope, privacy,
                  warn_pct, max_tokens, fallback_model, provider, base_url, model,
-                 review_interval_s, daily_cap_usd, updated_at`;
+                 review_interval_s, daily_cap_usd, tools_supported, updated_at`;
 
 interface ConfigRow {
   autonomy: Autonomy;
@@ -103,6 +105,7 @@ interface ConfigRow {
   model: string;
   review_interval_s: number;
   daily_cap_usd: string;
+  tools_supported: boolean;
   updated_at: Date;
 }
 
@@ -122,6 +125,7 @@ function toConfig(row: ConfigRow): AgentConfig {
     model: row.model,
     reviewIntervalS: Number(row.review_interval_s),
     dailyCapUsd: Number(row.daily_cap_usd),
+    toolsSupported: row.tools_supported !== false,
     updatedAt: row.updated_at.toISOString(),
   };
 }
@@ -234,13 +238,22 @@ export const AiModel = {
     return result.rows[0] ? toConfig(result.rows[0]) : null;
   },
 
+  /**
+   * Remembers what the last connection test found about tool calling. It is a
+   * probe result rather than a setting, so it does not touch `updated_at`.
+   */
+  async setToolSupport(supported: boolean): Promise<void> {
+    await pool.query('UPDATE ai_config SET tools_supported = $1 WHERE id = 1', [supported]);
+  },
+
   async spendToday(): Promise<Spend> {
     const result = await pool.query<Spend>('SELECT spent_usd, reviews FROM ai_spend_today');
     return result.rows[0] ?? { spent_usd: '0', reviews: 0 };
   },
 
   async recordDecision(entry: {
-    junctionId: string;
+    /** Null for a decision about the network rather than one junction. */
+    junctionId: string | null;
     inputState: unknown;
     proposed: unknown;
     applied: unknown;
@@ -251,12 +264,14 @@ export const AiModel = {
     outputTokens?: number | null;
     costUsd: number;
     latencyMs?: number | null;
+    source?: 'review' | 'assistant' | 'briefing' | 'suggestion' | 'test';
+    suggestionId?: string | null;
   }): Promise<string> {
     const result = await pool.query<{ id: string }>(
       `INSERT INTO ai_decision
          (junction_id, input_state, proposed, applied, accepted, reject_reason,
-          reasoning, prompt_tokens, output_tokens, cost_usd, latency_ms)
-       VALUES ($1,$2::jsonb,$3::jsonb,$4::jsonb,$5,$6,$7,$8,$9,$10,$11)
+          reasoning, prompt_tokens, output_tokens, cost_usd, latency_ms, source, suggestion_id)
+       VALUES ($1,$2::jsonb,$3::jsonb,$4::jsonb,$5,$6,$7,$8,$9,$10,$11,$12,$13)
        RETURNING id`,
       [
         entry.junctionId,
@@ -270,6 +285,8 @@ export const AiModel = {
         entry.outputTokens ?? null,
         entry.costUsd,
         entry.latencyMs ?? null,
+        entry.source ?? 'review',
+        entry.suggestionId ?? null,
       ]
     );
     return result.rows[0].id;

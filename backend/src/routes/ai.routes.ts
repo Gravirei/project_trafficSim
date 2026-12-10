@@ -1,14 +1,16 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { AiModel } from '../models/ai.model';
+import { AiChatModel } from '../models/aiChat.model';
 import { AuditModel } from '../models/audit.model';
 import { simServer } from '../engine/simServer';
 import { chat, ProviderError } from '../lib/ai/provider';
+import { runAssistant, type AssistantEvent } from '../lib/ai/assistant';
 import { configPatchSchema, modelUsable, type ConfigPatch } from '../lib/ai/agentConfig';
 import { SecretError } from '../lib/ai/secret';
 import { emergencyStop } from '../lib/ai/emergencyStop';
 import { authenticate, authorize, requireUsableAccount } from '../middleware/auth';
-import { canControlJunction } from '../lib/access';
+import { canControlJunction, controllableJunctionIds } from '../lib/access';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../lib/errors';
 
@@ -150,6 +152,9 @@ router.post(
         err instanceof ProviderError ? `${err.kind}: ${err.message}` : 'provider error';
     }
 
+    // The assistant reads this to decide whether it can offer tools at all.
+    if (result.error === null) await AiModel.setToolSupport(result.toolCalls);
+
     await AuditModel.append({
       actorId: user.id,
       actorRole: user.role,
@@ -247,6 +252,163 @@ router.post(
 
     const outcome = await simServer.explain(id);
     res.json({ data: outcome });
+  })
+);
+
+const chatSchema = z
+  .object({
+    conversationId: z
+      .string()
+      .regex(/^\d{1,18}$/)
+      .optional(),
+    message: z.string().trim().min(1).max(2000),
+    context: z
+      .object({
+        route: z.string().min(1).max(120),
+        junctionCode: z.string().min(1).max(16).optional(),
+      })
+      .strict(),
+  })
+  .strict();
+
+/** How many earlier turns are replayed to the model. */
+const HISTORY_MESSAGES = 10;
+
+/**
+ * One turn of the assistant, streamed.
+ *
+ * The events are the tool calls as they start and finish, the answer as it
+ * arrives, and a card for every proposal the turn created. A proposal is a row
+ * in the inbox; nothing in this route can change a signal.
+ */
+router.post(
+  '/chat',
+  validate({ body: chatSchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const user = req.user!;
+    const body = req.body as z.infer<typeof chatSchema>;
+
+    const config = await AiModel.getConfig();
+    if (!config || !modelUsable(config)) {
+      res.status(409).json({ error: 'No model is configured' });
+      return;
+    }
+    if (!config.capabilities.orb) {
+      res.status(403).json({ error: 'The assistant is turned off in AI control' });
+      return;
+    }
+
+    let conversationId = body.conversationId;
+    if (conversationId) {
+      const existing = await AiChatModel.get(conversationId, user.id);
+      if (!existing) {
+        res.status(404).json({ error: 'Conversation not found' });
+        return;
+      }
+    } else {
+      conversationId = await AiChatModel.create(user.id, body.message.slice(0, 80));
+    }
+
+    const stored = await AiChatModel.messages(conversationId, HISTORY_MESSAGES);
+    const history = stored
+      .filter((message) => message.content.trim() !== '')
+      .map((message) => ({ role: message.role, content: message.content }));
+    const experimentRuns = await AiChatModel.countToolCalls(conversationId, 'run_experiment');
+    await AiChatModel.addMessage(conversationId, 'user', body.message);
+
+    const { apiKey, ...publicConfig } = config;
+
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.flushHeaders();
+
+    let open = true;
+    req.on('close', () => {
+      open = false;
+    });
+    const write = (event: string, data: unknown): void => {
+      if (open && !res.writableEnded)
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    write('meta', { conversationId });
+
+    const result = await runAssistant({
+      ctx: {
+        userId: user.id,
+        role: user.role,
+        junctionIds: await controllableJunctionIds(user.id, user.role),
+        config: publicConfig,
+        conversationId,
+        experimentRuns,
+      },
+      message: body.message,
+      history,
+      route: body.context.route,
+      junctionCode: body.context.junctionCode ?? null,
+      toolSupport: config.toolsSupported,
+      connection: {
+        baseUrl: config.baseUrl,
+        apiKey,
+        model: config.model,
+        free: config.provider === 'ollama',
+      },
+      emit: (event: AssistantEvent) => {
+        if (event.type === 'tool') {
+          write(
+            'tool',
+            event.phase === 'start'
+              ? { phase: event.phase, name: event.name, args: event.args }
+              : { phase: event.phase, name: event.name, ok: event.ok }
+          );
+        } else if (event.type === 'text') {
+          write('text', { delta: event.delta });
+        } else if (event.type === 'proposal') {
+          write('proposal', { suggestionId: event.suggestionId, title: event.title });
+        } else {
+          write('error', { message: event.message });
+        }
+      },
+    });
+
+    const saved = await AiChatModel.addMessage(
+      conversationId,
+      'assistant',
+      result.answer,
+      result.toolCalls,
+      result.proposals
+    );
+    write('done', { conversationId, messageId: saved.id, stop: result.stop });
+    res.end();
+  })
+);
+
+/** This account's conversations, newest first. */
+router.get(
+  '/conversations',
+  validate({ query: limitSchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const { limit } = req.query as unknown as z.infer<typeof limitSchema>;
+    res.json({ data: await AiChatModel.listFor(req.user!.id, limit) });
+  })
+);
+
+/** One conversation and its messages. Only the owner can read it. */
+router.get(
+  '/conversations/:id',
+  validate({ params: z.object({ id: z.string().regex(/^\d{1,18}$/) }) }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const { id } = req.params as { id: string };
+    const conversation = await AiChatModel.get(id, req.user!.id);
+    if (!conversation) {
+      res.status(404).json({ error: 'Conversation not found' });
+      return;
+    }
+    res.json({ data: { conversation, messages: await AiChatModel.messages(id, 50) } });
   })
 );
 

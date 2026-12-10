@@ -114,6 +114,7 @@ jest.mock('../src/models/ai.model', () => ({
     configHistory: jest.fn().mockResolvedValue([]),
     recentDecisions: jest.fn().mockResolvedValue([]),
     decisionsFor: jest.fn().mockResolvedValue([]),
+    setToolSupport: jest.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -223,6 +224,8 @@ describe('POST /api/ai/test', () => {
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ ok: true, validJson: true, toolCalls: true });
     expect(res.body.data.latencyMs).toBe(120);
+    // The assistant reads this to decide whether it can offer tools at all.
+    expect(AiModel.setToolSupport).toHaveBeenCalledWith(true);
   });
 
   it('reports a model that cannot call tools', async () => {
@@ -232,6 +235,7 @@ describe('POST /api/ai/test', () => {
 
     const res = await request(app).post('/api/ai/test').set('Authorization', admin);
     expect(res.body.data.toolCalls).toBe(false);
+    expect(AiModel.setToolSupport).toHaveBeenCalledWith(false);
   });
 
   it('reports a reply that was not JSON', async () => {
