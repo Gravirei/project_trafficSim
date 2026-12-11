@@ -36,6 +36,8 @@ export type AssistantEvent =
   | { type: 'proposal'; suggestionId: string; title: string }
   /** A card the server built. The panel renders it from the action, never from text. */
   | { type: 'action'; actionId: string }
+  /** A card the server built, such as a period summary. */
+  | { type: 'card'; cardType: string; payload: unknown }
   /** A page the assistant offered to open, with the filters already in the link. */
   | { type: 'navigate'; href: string; title: string; path: string }
   /** Something the assistant can never do; the panel shows the refusal card. */
@@ -299,6 +301,9 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
     if (outcome.action) {
       result.actions.push(outcome.action.id);
       emit({ type: 'action', actionId: outcome.action.id });
+    }
+    if (outcome.card) {
+      emit({ type: 'card', cardType: outcome.card.type, payload: outcome.card.payload });
     }
     if (outcome.navigate) {
       emit({

@@ -26,7 +26,8 @@
     "db:rebuild-phases": "tsx src/scripts/rebuildPhases.ts",
     "sim:soak": "tsx src/scripts/soakSignals.ts",
     "exp:seed-demo": "tsx src/scripts/seedDemoExperiments.ts",
-    "ai:mock": "tsx src/scripts/aiMockServer.ts"
+    "ai:mock": "tsx src/scripts/aiMockServer.ts",
+    "ai:backfill-summary": "tsx src/scripts/backfillDailySummary.ts"
   },
   "jest": {
     "preset": "ts-jest",

@@ -147,6 +147,8 @@ export interface ToolCallResult {
   action?: { id: string; summary: string };
   /** A page the assistant offered to open. */
   navigate?: { href: string; title: string; path: string };
+  /** A card the server built for the panel, with the numbers already in it. */
+  card?: { type: string; payload: unknown };
   /** Something the assistant can never do, which the panel renders as a refusal card. */
   refusal?: {
     topic: string;
@@ -223,6 +225,10 @@ export async function callTool(
       output.refusal && typeof output.refusal === 'object'
         ? (output.refusal as NonNullable<ToolCallResult['refusal']>)
         : undefined;
+    const card =
+      output.card && typeof output.card === 'object'
+        ? (output.card as { type: string; payload: unknown })
+        : undefined;
     return {
       ok: true,
       name,
@@ -232,6 +238,7 @@ export async function callTool(
       action,
       navigate,
       refusal,
+      card,
     };
   } catch (err) {
     if (err instanceof ToolError) {

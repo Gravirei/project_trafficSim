@@ -6,6 +6,7 @@ import { deviceSimulator } from '../../../engine/deviceSimulator';
 import { listMaintainers, maintainerDetail } from '../../maintainers/roster';
 import { coverage, schedule } from '../../maintainers/service';
 import { NEVER_TOPICS } from '../actions/registry';
+import { summarize } from '../summary';
 import { findJunctionByCode } from './lookup';
 import {
   ToolError,
@@ -411,6 +412,74 @@ const getDeviceStatusTool: ToolDefinition = {
   },
 };
 
+/* ----------------------------------------------------------- summarize_period */
+
+const summarizePeriodTool: ToolDefinition = {
+  name: 'summarize_period',
+  description:
+    'Summarises a period: today, the last 7 days, this month, one day, or a range. The card shows the numbers from the database; you write two to four highlight sentences from the facts it returns, and no number that is not in them.',
+  schema: z
+    .object({
+      preset: z.enum(['today', '7d', 'month', 'day', 'range']).default('today'),
+      date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+      from: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+      to: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+    })
+    .strict(),
+  parameters: objectSchema({
+    preset: {
+      type: 'string',
+      enum: ['today', '7d', 'month', 'day', 'range'],
+      default: 'today',
+      description: 'Which period to summarise.',
+    },
+    date: { type: 'string', description: 'The day, YYYY-MM-DD, when preset is "day".' },
+    from: { type: 'string', description: 'First day, YYYY-MM-DD, when preset is "range".' },
+    to: { type: 'string', description: 'Last day, YYYY-MM-DD, when preset is "range".' },
+  }),
+  readOnly: true,
+  group: 'core',
+  keywords: [
+    'summarise',
+    'summarize',
+    'summary',
+    'today',
+    'week',
+    'month',
+    'period',
+    'how did',
+    'recap',
+  ],
+  async run(ctx, args): Promise<ToolOutput> {
+    const payload = await summarize({
+      preset: args.preset,
+      date: args.date,
+      from: args.from,
+      to: args.to,
+      junctionIds: ctx.junctionIds,
+    });
+    return {
+      // The panel renders the card from this; the model is given the facts.
+      card: { type: 'summary', payload },
+      range: payload.range.label,
+      coverageNote: payload.coverage.note,
+      facts: payload.facts,
+      kpis: payload.kpis.map(
+        (kpi) => `${kpi.value} ${kpi.label}${kpi.delta ? ` (${kpi.delta})` : ''}`
+      ),
+    };
+  },
+};
+
 /* --------------------------------------------------------------- navigate */
 
 const PAGES = [
@@ -677,6 +746,7 @@ const cannotDoTool: ToolDefinition = {
 };
 
 export const CONSOLE_TOOLS: ToolDefinition[] = [
+  summarizePeriodTool,
   listMaintainersTool,
   getMaintainerTool,
   getCoverageTool,

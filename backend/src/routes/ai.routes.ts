@@ -11,6 +11,7 @@ import { runAssistant, type AssistantEvent } from '../lib/ai/assistant';
 import { configPatchSchema, modelUsable, PROVIDERS, type ConfigPatch } from '../lib/ai/agentConfig';
 import { SecretError } from '../lib/ai/secret';
 import { emergencyStop } from '../lib/ai/emergencyStop';
+import { summarize } from '../lib/ai/summary';
 import { authenticate, authorize, requireUsableAccount } from '../middleware/auth';
 import { canControlJunction, controllableJunctionIds } from '../lib/access';
 import { validate } from '../middleware/validate';
@@ -402,6 +403,41 @@ router.post(
   })
 );
 
+const summaryQuery = z.object({
+  preset: z.enum(['today', '7d', 'month', 'day', 'range']).default('today'),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+});
+
+/**
+ * A period summary, straight from the database. The card's period buttons call
+ * this, so switching period never costs a model call.
+ */
+router.get(
+  '/summary',
+  validate({ query: summaryQuery }),
+  asyncHandler(async (req: Request, res: Response) => {
+    const query = req.query as unknown as z.infer<typeof summaryQuery>;
+    const user = req.user!;
+    res.json({
+      data: await summarize({
+        ...query,
+        junctionIds: await controllableJunctionIds(user.id, user.role),
+      }),
+    });
+  })
+);
+
 const chatSchema = z
   .object({
     conversationId: z
@@ -534,6 +570,8 @@ router.post(
           write('proposal', { suggestionId: event.suggestionId, title: event.title });
         } else if (event.type === 'action') {
           write('action', { actionId: event.actionId });
+        } else if (event.type === 'card') {
+          write('card', { type: event.cardType, payload: event.payload });
         } else if (event.type === 'navigate') {
           write('navigate', { href: event.href, title: event.title, path: event.path });
         } else if (event.type === 'refusal') {

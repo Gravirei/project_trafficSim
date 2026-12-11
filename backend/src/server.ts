@@ -10,6 +10,7 @@ import { logger } from './config/logger';
 import { simServer } from './engine/simServer';
 import { deviceSimulator } from './engine/deviceSimulator';
 import { AiModel } from './models/ai.model';
+import { startSummaryJob } from './lib/ai/summaryJob';
 
 const PORT = env.PORT;
 
@@ -33,6 +34,9 @@ async function start(): Promise<void> {
     await deviceSimulator.initialize();
     deviceSimulator.start();
     simServer.startAlerts();
+
+    // Yesterday's per-junction totals, at ten past midnight in Rajshahi.
+    startSummaryJob();
 
     // The AI key is supplied by the environment so deployment does not need a
     // manual step through the admin screen. An existing key is never
