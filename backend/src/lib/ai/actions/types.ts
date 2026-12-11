@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Role } from '../../../models/user.model';
+import type { I18nText } from '../../i18n/text';
 import type { AgentConfig } from '../../../models/ai.model';
 
 /**
@@ -46,21 +47,24 @@ export function auditMeta(ctx: ActionContext): { via: string; aiActionId?: strin
   return { via: 'ai', ...(ctx.actionId ? { aiActionId: ctx.actionId } : {}) };
 }
 
+/** What a card shows: a keyed text from the server, or a plain string. */
+export type PreviewText = string | I18nText;
+
 export interface Check {
   level: 'ok' | 'warn' | 'bad';
-  text: string;
+  text: PreviewText;
 }
 
 export interface DiffRow {
-  label: string;
-  before: string;
-  after: string;
+  label: PreviewText;
+  before: PreviewText;
+  after: PreviewText;
 }
 
 export interface Field {
   name: string;
-  label: string;
-  placeholder: string;
+  label: PreviewText;
+  placeholder: PreviewText;
   /** What the server suggests, already in the box for the person to change. */
   value?: string;
   type: 'text' | 'email';
@@ -68,16 +72,16 @@ export interface Field {
 
 export interface Fix {
   id: string;
-  label: string;
+  label: PreviewText;
   /** Merged into the action's parameters, then the preview is rebuilt. */
   params: Record<string, unknown>;
 }
 
 export interface ActionPreview {
-  title: string;
+  title: PreviewText;
   /** What the confirm button says: Approve, Create invite, Switch mode… */
-  verb: string;
-  lead?: string;
+  verb: PreviewText;
+  lead?: PreviewText;
   rows: DiffRow[];
   checks: Check[];
   /** The word that must be typed before this can be approved. */
@@ -86,7 +90,7 @@ export interface ActionPreview {
   fixes?: Fix[];
   junction?: string | null;
   undoable: boolean;
-  doneNote?: string;
+  doneNote?: PreviewText;
   /**
    * A hash of everything the preview was built from. Approving re-reads the
    * state and compares, so a card built on stale data is refused.

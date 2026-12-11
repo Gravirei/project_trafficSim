@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
+import { useServerText } from '@/lib/i18n/serverText';
 import type { ApiAssistantAction } from '@/lib/api/types';
 import { levelLabel, levelOf, undoOpen } from './levels';
 
@@ -10,6 +11,10 @@ import { levelLabel, levelOf, undoOpen } from './levels';
  * The confirmation card: what the server says will change, what it checked,
  * and the button that applies it. Everything on it comes from the action the
  * server built; the model's words never reach this component.
+ *
+ * Every sentence on it arrives as a message key with its parameters, so it is
+ * written in the reader's language. The word the card asks the person to type
+ * stays a raw string: it is compared, never translated.
  */
 
 const EMAIL = /.+@.+\..+/;
@@ -25,6 +30,7 @@ export function ConfirmCard({
 }) {
   const { api } = useSession();
   const t = useTranslations('agent');
+  const serverText = useServerText();
   const [typed, setTyped] = useState('');
   const [fields, setFields] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -77,7 +83,7 @@ export function ConfirmCard({
       });
       onChange(approval.action);
       if (approval.secret) setSecret(approval.secret);
-      setAnnouncement(t('announce.done', { title: preview.title }));
+      setAnnouncement(t('announce.done', { title: serverText(preview.title) }));
       onToast(t('toast.done'));
     });
 
@@ -98,35 +104,38 @@ export function ConfirmCard({
     >
       <div className="axc-ch">
         <span className={`risk ${level.className}`}>{levelLabel(t, action.level)}</span>
-        <b id={`axc-title-${action.id}`}>{preview.title}</b>
+        <b id={`axc-title-${action.id}`}>{serverText(preview.title)}</b>
       </div>
 
       <div className="axc-cb">
-        {preview.lead && <div>{preview.lead}</div>}
+        {preview.lead && <div>{serverText(preview.lead)}</div>}
 
         {preview.rows.length > 0 && (
           <div className="axc-diff">
-            {preview.rows.map((row, index) => (
-              <div className="axc-drow" key={`${row.label}-${index}`}>
-                <span className="w">{row.label}</span>
-                <span className="a">{row.before}</span>
-                <span className="arr" aria-hidden="true">
-                  →
-                </span>
-                <span className="b">{row.after}</span>
-              </div>
-            ))}
+            {preview.rows.map((row, index) => {
+              const label = serverText(row.label);
+              return (
+                <div className="axc-drow" key={`${label}-${index}`}>
+                  <span className="w">{label}</span>
+                  <span className="a">{serverText(row.before)}</span>
+                  <span className="arr" aria-hidden="true">
+                    →
+                  </span>
+                  <span className="b">{serverText(row.after)}</span>
+                </div>
+              );
+            })}
           </div>
         )}
 
         {pending &&
           (preview.fields ?? []).map((field) => (
             <label className="axc-typed" key={field.name}>
-              <span>{field.label}</span>
+              <span>{serverText(field.label)}</span>
               <input
                 type={field.type === 'email' ? 'email' : 'text'}
                 value={fields[field.name] ?? ''}
-                placeholder={field.placeholder}
+                placeholder={serverText(field.placeholder)}
                 onChange={(event) =>
                   setFields((current) => ({ ...current, [field.name]: event.target.value }))
                 }
@@ -138,7 +147,7 @@ export function ConfirmCard({
           <div className="axc-checks">
             {preview.checks.map((check, index) => (
               <div className={`axc-chk ${check.level}`} key={index}>
-                <span>{check.text}</span>
+                <span>{serverText(check.text)}</span>
               </div>
             ))}
           </div>
@@ -159,7 +168,7 @@ export function ConfirmCard({
                   })
                 }
               >
-                {fix.label}
+                {serverText(fix.label)}
               </button>
             ))}
           </div>
@@ -209,7 +218,7 @@ export function ConfirmCard({
               disabled={!canApprove}
               onClick={() => void approve()}
             >
-              {preview.verb}
+              {serverText(preview.verb)}
             </button>
             <button
               type="button"
@@ -233,7 +242,9 @@ export function ConfirmCard({
           <>
             <div className="axc-done">
               <b>{t('card.done')}</b>
-              <span className="hint">{preview.doneNote ?? t('card.recordedInAudit')}</span>
+              <span className="hint">
+                {preview.doneNote ? serverText(preview.doneNote) : t('card.recordedInAudit')}
+              </span>
             </div>
             <span className="sp" />
             {undoOpen(action) && (

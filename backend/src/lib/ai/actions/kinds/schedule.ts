@@ -13,6 +13,9 @@ import {
 } from '../../../maintainers/service';
 import { onDutyCounts } from '../../../maintainers/coverage';
 import { REST_HOURS, SHIFT_LABEL, shiftWindow, type ShiftKind } from '../../../maintainers/time';
+import { text } from '../../../i18n/text';
+import { KEYS, slotParams } from '../../../i18n/keys/cards';
+import { KEYS as MAINTAINER_KEYS } from '../../../i18n/keys/maintainers';
 import { objectSchema } from '../../tools/types';
 import {
   auditMeta,
@@ -22,6 +25,7 @@ import {
   type Check,
   type DiffRow,
   type Fix,
+  type PreviewText,
 } from '../types';
 
 /**
@@ -36,6 +40,9 @@ type Kind = (typeof KINDS)[number];
 
 const KIND_NAME: Record<Kind, string> = { M: 'Morning', E: 'Evening', N: 'Night' };
 
+/** The weekday ids the message files use, Sunday first as Date.getUTCDay is. */
+const WEEKDAY_IDS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
 function weekday(day: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
     weekday: 'short',
@@ -44,12 +51,27 @@ function weekday(day: string): string {
   });
 }
 
+/**
+ * A day as the message files render it: the weekday id and the day of the
+ * month. The English sentence still comes from `weekday`, so the two can
+ * never disagree about which day it is.
+ */
+function dayParts(day: string): { w: string; n: number } {
+  const at = new Date(`${day}T00:00:00Z`);
+  return { w: WEEKDAY_IDS[at.getUTCDay()], n: at.getUTCDate() };
+}
+
+/** A day as a card shows it on its own. */
+function dayValue(day: string): PreviewText {
+  return text(KEYS.value.day, weekday(day), dayParts(day));
+}
+
 function firstName(name: string): string {
   return name.split(' ')[0] ?? name;
 }
 
-function shiftName(kind: Kind | null): string {
-  return kind ? KIND_NAME[kind] : 'Off';
+function shiftName(kind: Kind | null): PreviewText {
+  return text(KEYS.value.shift, kind ? KIND_NAME[kind] : 'Off', { kind: kind ?? '' });
 }
 
 const adminOnly = (actor: { role: string }): boolean => actor.role === 'ADMIN';
@@ -130,17 +152,30 @@ function restSentence(
   previous: { day: string; kind: Kind },
   current: { day: string; kind: Kind },
   person: Person
-): string {
+): PreviewText {
   const startAt = shiftWindow(current.day, current.kind).start.toLocaleTimeString('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
     timeZone: 'Asia/Dhaka',
   });
-  return `${weekday(current.day)}: ${firstName(person.fullName)}'s ${KIND_NAME[
-    current.kind
-  ].toLowerCase()} shift starts at ${startAt}, the moment ${weekday(
-    previous.day
-  )}'s ${KIND_NAME[previous.kind].toLowerCase()} ends. Minimum rest is ${REST_HOURS} h.`;
+  return text(
+    KEYS.check.rest,
+    `${weekday(current.day)}: ${firstName(person.fullName)}'s ${KIND_NAME[
+      current.kind
+    ].toLowerCase()} shift starts at ${startAt}, the moment ${weekday(
+      previous.day
+    )}'s ${KIND_NAME[previous.kind].toLowerCase()} ends. Minimum rest is ${REST_HOURS} h.`,
+    {
+      ...dayParts(current.day),
+      name: firstName(person.fullName),
+      kind: current.kind,
+      time: startAt,
+      pw: dayParts(previous.day).w,
+      pn: dayParts(previous.day).n,
+      pkind: previous.kind,
+      hours: REST_HOURS,
+    }
+  );
 }
 
 /** How the cover of each shift changes, in the demo's words. */
@@ -160,18 +195,45 @@ function coverChecks(
     const to = changed.map((day) => count(after, day, kind));
     const label = `${KIND_NAME[kind]} cover ${changed.map(weekday).join(' and ')}`;
     const same = (values: number[]) => values.every((value) => value === values[0]);
+    const daySlots = slotParams({
+      names: ['w', 'n'],
+      items: changed.map(dayParts),
+      max: 7,
+      sep: 'ws',
+    });
 
     if (same(from) && same(to)) {
       checks.push({
         level: to[0] > 0 ? 'ok' : 'warn',
-        text: `${label} goes from ${from[0]} to ${to[0]}.`,
+        text: text(KEYS.check.coverGoes, `${label} goes from ${from[0]} to ${to[0]}.`, {
+          kind,
+          ...daySlots,
+          from: from[0],
+          to: to[0],
+        }),
       });
     } else {
+      const covered = to.every((value) => value > 0);
+      const detail = changed.map((day, i) => `${weekday(day)} ${from[i]} → ${to[i]}`).join(', ');
       checks.push({
-        level: to.every((value) => value > 0) ? 'ok' : 'warn',
-        text: `${label} ${to.every((value) => value > 0) ? 'still covered' : 'left uncovered'} (${changed
-          .map((day, i) => `${weekday(day)} ${from[i]} → ${to[i]}`)
-          .join(', ')}).`,
+        level: covered ? 'ok' : 'warn',
+        text: text(
+          covered ? KEYS.check.coverStill : KEYS.check.coverLeft,
+          `${label} ${covered ? 'still covered' : 'left uncovered'} (${detail}).`,
+          {
+            kind,
+            ...daySlots,
+            ...slotParams({
+              names: ['x', 'y', 'c'],
+              items: changed.map((day, i) => ({
+                ...dayParts(day),
+                c: `${from[i]} → ${to[i]}`,
+              })),
+              max: 7,
+              sep: 'xs',
+            }),
+          }
+        ),
       });
     }
   }
@@ -210,9 +272,18 @@ async function swapFix(
 
     return {
       id: `swap:${colleague.username}:${day}`,
-      label: `Swap ${weekday(day)} with ${firstName(colleague.fullName)} (${KIND_NAME[
-        mine.kind
-      ].toLowerCase()} ↔ ${KIND_NAME[theirs.kind].toLowerCase()})`,
+      label: text(
+        KEYS.fix.swap,
+        `Swap ${weekday(day)} with ${firstName(colleague.fullName)}: ${KIND_NAME[
+          mine.kind
+        ].toLowerCase()} ↔ ${KIND_NAME[theirs.kind].toLowerCase()}`,
+        {
+          ...dayParts(day),
+          name: firstName(colleague.fullName),
+          mine: mine.kind,
+          theirs: theirs.kind,
+        }
+      ),
       params: {
         changes: [
           ...changes
@@ -279,7 +350,11 @@ const setShiftsAction: ActionDefinition<typeof setShiftsSchema> = {
       resolved.push({ userId: person.id, day: change.day, kind: change.kind });
     }
     if (unknown.length > 0) {
-      checks.push({ level: 'bad', text: `No maintainer called ${unknown.join(', ')}.` });
+      const names = unknown.join(', ');
+      checks.push({
+        level: 'bad',
+        text: text(KEYS.check.unknownMaintainers, `No maintainer called ${names}.`, { names }),
+      });
     }
 
     const days = [...new Set(resolved.map((change) => change.day))].sort();
@@ -297,8 +372,11 @@ const setShiftsAction: ActionDefinition<typeof setShiftsSchema> = {
       const shared = resolved.filter((other) => other.day === change.day).length > 1;
       rows.push({
         label: shared
-          ? `${weekday(change.day)} · ${firstName(person.fullName)}`
-          : weekday(change.day),
+          ? text(KEYS.row.dayPerson, `${weekday(change.day)} · ${firstName(person.fullName)}`, {
+              ...dayParts(change.day),
+              name: firstName(person.fullName),
+            })
+          : dayValue(change.day),
         before: shiftName(current.get(change.userId)?.get(change.day) ?? null),
         after: shiftName(change.kind),
       });
@@ -310,13 +388,11 @@ const setShiftsAction: ActionDefinition<typeof setShiftsSchema> = {
     for (const violation of violations) {
       const person = [...people.values()].find((entry) => entry.id === violation.userId);
       if (!person) continue;
-      if (violation.message.includes('rest')) {
+      if (violation.message.key === MAINTAINER_KEYS.shift.rest) {
         const pair = restPair(merged.get(violation.userId) ?? new Map(), violation.day);
         checks.push({
           level: 'bad',
-          text: pair
-            ? restSentence(pair.previous, pair.current, person)
-            : `${weekday(violation.day)}: ${violation.message}`,
+          text: pair ? restSentence(pair.previous, pair.current, person) : violation.message,
         });
         const fix = await swapFix(resolved, violation.userId, violation.day, people);
         if (fix) fixes.push(fix);
@@ -341,7 +417,10 @@ const setShiftsAction: ActionDefinition<typeof setShiftsSchema> = {
       )
     );
     if (checks.length === 0) {
-      checks.push({ level: 'ok', text: 'The week still satisfies every rule.' });
+      checks.push({
+        level: 'ok',
+        text: text(KEYS.check.weekOk, 'The week still satisfies every rule.'),
+      });
     }
 
     const names = [...new Set(resolved.map((change) => change.userId))]
@@ -349,13 +428,13 @@ const setShiftsAction: ActionDefinition<typeof setShiftsSchema> = {
       .join(' and ');
 
     return {
-      title: `Change ${names}'s shifts`,
-      verb: 'Approve',
+      title: text(KEYS.title.shifts, `Change ${names}'s shifts`, { names }),
+      verb: text(KEYS.verb.approve, 'Approve'),
       rows,
       checks,
       fixes,
       undoable: true,
-      doneNote: 'Recorded in the audit log.',
+      doneNote: text(KEYS.done.recorded, 'Recorded in the audit log.'),
       fingerprint: fingerprint({
         existing: existing.filter((row) => resolved.some((change) => change.userId === row.userId)),
         resolved,
@@ -426,48 +505,78 @@ const setLeaveAction: ActionDefinition<typeof setLeaveSchema> = {
     const person = people.get(params.username.toLowerCase());
     if (!person) {
       return {
-        title: 'Book leave',
-        verb: 'Approve',
+        title: text(KEYS.title.leave, 'Book leave'),
+        verb: text(KEYS.verb.approve, 'Approve'),
         rows: [],
-        checks: [{ level: 'bad', text: `No maintainer called ${params.username}.` }],
+        checks: [
+          {
+            level: 'bad',
+            text: text(KEYS.check.noMaintainer, `No maintainer called ${params.username}.`, {
+              username: params.username,
+            }),
+          },
+        ],
         undoable: false,
         fingerprint: fingerprint(params),
       };
     }
 
     const rows: DiffRow[] = [
-      { label: 'From', before: '—', after: weekday(params.fromDay) },
-      { label: 'To', before: '—', after: weekday(params.toDay) },
+      { label: text(KEYS.row.from, 'From'), before: '—', after: dayValue(params.fromDay) },
+      { label: text(KEYS.row.to, 'To'), before: '—', after: dayValue(params.toDay) },
     ];
-    if (params.note) rows.push({ label: 'Note', before: '—', after: params.note });
+    if (params.note) {
+      rows.push({ label: text(KEYS.row.note, 'Note'), before: '—', after: params.note });
+    }
 
     const checks: Check[] = [];
     if (params.toDay < params.fromDay) {
-      checks.push({ level: 'bad', text: 'The last day cannot be before the first.' });
+      checks.push({
+        level: 'bad',
+        text: text(KEYS.check.leaveOrder, 'The last day cannot be before the first.'),
+      });
     }
     const week = await schedule(params.fromDay);
     const clashing = week.shifts.filter(
       (row) => row.userId === person.id && row.day >= params.fromDay && row.day <= params.toDay
     );
     if (clashing.length > 0) {
+      const name = firstName(person.fullName);
       checks.push({
         level: 'warn',
-        text: `${firstName(person.fullName)} already has ${clashing
-          .map((row) => `${SHIFT_LABEL[row.kind].toLowerCase()} on ${weekday(row.day)}`)
-          .join(', ')}. Those shifts stay until they are cleared.`,
+        text: text(
+          KEYS.check.leaveClash,
+          `${name} already has ${clashing
+            .map((row) => `${SHIFT_LABEL[row.kind].toLowerCase()} on ${weekday(row.day)}`)
+            .join(', ')}. Those shifts stay until they are cleared.`,
+          {
+            name,
+            ...slotParams({
+              names: ['k', 'w', 'n'],
+              items: clashing.map((row) => ({ k: row.kind, ...dayParts(row.day) })),
+              max: 7,
+              sep: 'ks',
+            }),
+          }
+        ),
       });
     }
     if (checks.length === 0) {
-      checks.push({ level: 'ok', text: 'No shift is booked on those days.' });
+      checks.push({
+        level: 'ok',
+        text: text(KEYS.check.noShiftBooked, 'No shift is booked on those days.'),
+      });
     }
 
     return {
-      title: `Book leave for ${person.fullName}`,
-      verb: 'Approve',
+      title: text(KEYS.title.leaveNamed, `Book leave for ${person.fullName}`, {
+        name: person.fullName,
+      }),
+      verb: text(KEYS.verb.approve, 'Approve'),
       rows,
       checks,
       undoable: true,
-      doneNote: 'Recorded in the audit log.',
+      doneNote: text(KEYS.done.recorded, 'Recorded in the audit log.'),
       fingerprint: fingerprint({ person: person.id, ...params }),
     };
   },
@@ -543,15 +652,17 @@ const assignZoneAction: ActionDefinition<typeof assignZoneSchema> = {
 
     if (!person || !zone) {
       return {
-        title: 'Change a zone assignment',
-        verb: 'Approve',
+        title: text(KEYS.title.assign, 'Change a zone assignment'),
+        verb: text(KEYS.verb.approve, 'Approve'),
         rows: [],
         checks: [
           {
             level: 'bad',
             text: !person
-              ? `No maintainer called ${params.username}.`
-              : `No zone called ${params.zone}.`,
+              ? text(KEYS.check.noMaintainer, `No maintainer called ${params.username}.`, {
+                  username: params.username,
+                })
+              : text(KEYS.check.noZone, `No zone called ${params.zone}.`, { zone: params.zone }),
           },
         ],
         undoable: false,
@@ -564,46 +675,80 @@ const assignZoneAction: ActionDefinition<typeof assignZoneSchema> = {
 
     const checks: Check[] = [];
     if (person.status === 'suspended') {
-      checks.push({ level: 'bad', text: `${person.fullName} is suspended and covers nothing.` });
+      checks.push({
+        level: 'bad',
+        text: text(
+          KEYS.check.suspendedCoversNothing,
+          `${person.fullName} is suspended and covers nothing.`,
+          { name: person.fullName }
+        ),
+      });
     }
     if (person.status === 'invited') {
-      checks.push({ level: 'warn', text: `${person.fullName} has not accepted the invite yet.` });
-    }
-    if (params.role === 'primary' && currentRole !== 'primary' && zone.primaries.length > 0) {
       checks.push({
         level: 'warn',
-        text: `${zone.name} will have two primaries (${zone.primaries
-          .map((entry) => firstName(entry.name))
-          .join(', ')} and ${firstName(person.fullName)}).`,
+        text: text(
+          KEYS.check.inviteNotAccepted,
+          `${person.fullName} has not accepted the invite yet.`,
+          { name: person.fullName }
+        ),
+      });
+    }
+    if (params.role === 'primary' && currentRole !== 'primary' && zone.primaries.length > 0) {
+      const names = zone.primaries.map((entry) => firstName(entry.name)).join(', ');
+      checks.push({
+        level: 'warn',
+        text: text(
+          KEYS.check.twoPrimaries,
+          `${zone.name} will have two primaries (${names} and ${firstName(person.fullName)}).`,
+          { zone: zone.name, names, name: firstName(person.fullName) }
+        ),
       });
     }
     if (params.role === 'backup' && currentRole !== 'backup' && zone.backups.length > 0) {
+      const names = zone.backups.map((entry) => firstName(entry.name)).join(', ');
       checks.push({
         level: 'warn',
-        text: `${zone.name} already has a backup (${zone.backups
-          .map((entry) => firstName(entry.name))
-          .join(', ')}).`,
+        text: text(KEYS.check.backupExists, `${zone.name} already has a backup (${names}).`, {
+          zone: zone.name,
+          names,
+        }),
       });
     }
     if (checks.length === 0) {
+      const codes = zone.junctions.join(', ');
       checks.push({
         level: 'ok',
-        text: `${zone.name} covers ${zone.junctions.length} junctions: ${zone.junctions.join(', ')}.`,
+        text: text(
+          KEYS.check.zoneCovers,
+          `${zone.name} covers ${zone.junctions.length} junctions: ${codes}.`,
+          { zone: zone.name, count: zone.junctions.length, codes }
+        ),
       });
     }
 
     const roleName = (role: 'primary' | 'backup' | null) =>
-      role === 'primary' ? 'Primary' : role === 'backup' ? 'Backup' : 'Not assigned';
+      text(
+        KEYS.value.role,
+        role === 'primary' ? 'Primary' : role === 'backup' ? 'Backup' : 'Not assigned',
+        { role: role ?? '' }
+      );
 
     return {
       title: params.role
-        ? `Assign ${person.fullName} to ${zone.name}`
-        : `Remove ${person.fullName} from ${zone.name}`,
-      verb: 'Approve',
+        ? text(KEYS.title.assignTo, `Assign ${person.fullName} to ${zone.name}`, {
+            name: person.fullName,
+            zone: zone.name,
+          })
+        : text(KEYS.title.assignRemove, `Remove ${person.fullName} from ${zone.name}`, {
+            name: person.fullName,
+            zone: zone.name,
+          }),
+      verb: text(KEYS.verb.approve, 'Approve'),
       rows: [{ label: zone.name, before: roleName(currentRole), after: roleName(params.role) }],
       checks,
       undoable: true,
-      doneNote: 'Recorded in the audit log.',
+      doneNote: text(KEYS.done.recorded, 'Recorded in the audit log.'),
       fingerprint: fingerprint({ person: person.id, zone: zone.zoneId, currentRole }),
     };
   },

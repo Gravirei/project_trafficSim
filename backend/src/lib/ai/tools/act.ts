@@ -4,6 +4,7 @@ import { InboxModel } from '../../../models/inbox.model';
 import { ExperimentRunner, seedFrom } from '../../../engine/experimentRunner';
 import { simServer } from '../../../engine/simServer';
 import { safetyCheck } from '../analysers/runner';
+import { detectLanguage } from '../../i18n/language';
 import { requireJunction } from './lookup';
 import { ToolError, objectSchema, type ToolDefinition, type ToolOutput } from './types';
 
@@ -233,6 +234,10 @@ const proposeChange: ToolDefinition = {
       junctionIds: junctionId ? [junctionId] : [],
       title: args.title,
       why: args.why,
+      // The model wrote this prose, so it cannot be keyed; the row says which
+      // language it is in and the console tells the reader when that is not
+      // the language they are reading in.
+      analysisLanguage: detectLanguage(args.title, ...args.why),
       action: args.action,
       test: null,
       testReason: 'proposed in conversation; run a sandbox test to attach one',
@@ -293,6 +298,8 @@ const draftWorkOrder: ToolDefinition = {
       junctionIds: [junction.id],
       title: args.title,
       why: args.why.length > 0 ? args.why : ['Drafted in conversation'],
+      // The model wrote this prose, so it cannot be keyed.
+      analysisLanguage: detectLanguage(args.title, args.text, ...args.why),
       action: { assigneeTeam: args.assigneeTeam, text: args.text },
       test: null,
       testReason: 'a work order is not a signal change, so there is nothing to simulate',

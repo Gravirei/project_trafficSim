@@ -71,7 +71,7 @@ function literalText(node) {
   return null;
 }
 
-export default {
+const plugin = {
   rules: {
     'no-literal-string': {
       meta: {
@@ -128,3 +128,5 @@ export default {
     },
   },
 };
+
+export default plugin;

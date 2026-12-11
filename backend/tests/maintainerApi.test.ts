@@ -318,7 +318,7 @@ describe('coverage, the schedule and leave', () => {
       });
 
     expect(res.status).toBe(400);
-    expect(res.body.violations[0].message).toContain('rest');
+    expect(res.body.violations[0].message.text).toContain('rest');
   });
 
   it('refuses a shift that leaves no rest against a day outside the batch', async () => {
@@ -338,7 +338,7 @@ describe('coverage, the schedule and leave', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ changes: [{ userId: created.id, day: '2026-12-07', kind: 'N' }] });
     expect(second.status).toBe(400);
-    expect(second.body.violations[0].message).toContain('rest');
+    expect(second.body.violations[0].message.text).toContain('rest');
   });
 
   it('saves a week that is allowed', async () => {
@@ -387,7 +387,7 @@ describe('coverage, the schedule and leave', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ changes: [{ userId: created.id, day: '2026-12-08', kind: 'M' }] });
     expect(res.status).toBe(400);
-    expect(res.body.violations[0].message).toContain('on leave');
+    expect(res.body.violations[0].message.text).toContain('on leave');
 
     const removed = await request(app)
       .delete(`/api/admin/leave/${leave.body.data.id}`)

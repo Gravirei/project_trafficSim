@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useServerText } from '@/lib/i18n/serverText';
 import type { ApiMaintainer, ApiSchedule, ApiShiftViolation } from '@/lib/api/types';
 import { Avatar } from './TeamTab';
 import { todayDhaka, useMaintainerFormat } from './shared';
@@ -58,6 +59,7 @@ export function ScheduleTab({
   busy: boolean;
 }) {
   const t = useTranslations('maintainers');
+  const serverText = useServerText();
   const { dayLabel, hour, num, weekday } = useMaintainerFormat();
 
   const [changes, setChanges] = useState<Record<string, 'M' | 'E' | 'N' | null>>({});
@@ -266,7 +268,7 @@ export function ScheduleTab({
       {violations.length > 0 && (
         <div className="warnline bad" role="alert">
           {violations.map((violation, index) => (
-            <div key={index}>{violation.message}</div>
+            <div key={index}>{serverText(violation.message)}</div>
           ))}
         </div>
       )}

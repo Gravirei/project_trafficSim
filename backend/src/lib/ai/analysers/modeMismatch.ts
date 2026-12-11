@@ -1,3 +1,5 @@
+import { text } from '../../i18n/text';
+import { KEYS } from '../../i18n/keys/inbox';
 import { round, type Finding, type JunctionSample } from './types';
 
 /**
@@ -38,6 +40,8 @@ export function findModeMismatches(input: ModeMismatchInput): ModeMismatchFindin
     const ratio = junction.avgWait / junction.baselineWait;
     if (ratio < MIN_RATIO) continue;
 
+    const title = `Switch ${junction.code} back to adaptive`;
+
     findings.push({
       key: `mode:${junction.junctionId}`,
       junctionId: junction.junctionId,
@@ -49,7 +53,8 @@ export function findModeMismatches(input: ModeMismatchInput): ModeMismatchFindin
       ratio: round(ratio, 2),
       severity: ratio >= 3 ? 'warning' : 'info',
       confidence: round(Math.min(0.95, 0.6 + (ratio - MIN_RATIO) * 0.1), 2),
-      title: `Switch ${junction.code} back to adaptive`,
+      title,
+      titleI18n: text(KEYS.mode.title, title, { code: junction.code }),
       analysis:
         `${junction.code} ${junction.name} has been in ${junction.mode} mode and its average wait over the ` +
         `last ${input.windowMinutes} minutes is ${round(junction.avgWait)} s, against ${round(junction.baselineWait)} s ` +

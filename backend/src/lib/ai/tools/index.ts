@@ -6,6 +6,7 @@ import { ACTION_TOOLS } from './actions';
 import { ACTIONS } from '../actions/registry';
 import { actorFor } from '../actions/service';
 import { ToolError, type ToolContext, type ToolDefinition, type ToolOutput } from './types';
+import type { I18nText } from '../../i18n/text';
 import { logger } from '../../../config/logger';
 
 /**
@@ -146,14 +147,14 @@ export interface ToolCallResult {
   /** The action a write tool created, which the panel renders as a card. */
   action?: { id: string; summary: string };
   /** A page the assistant offered to open. */
-  navigate?: { href: string; title: string; path: string };
+  navigate?: { href: string; title: I18nText; path: string };
   /** A card the server built for the panel, with the numbers already in it. */
   card?: { type: string; payload: unknown };
   /** Something the assistant can never do, which the panel renders as a refusal card. */
   refusal?: {
     topic: string;
-    title: string;
-    explanation: string;
+    title: I18nText;
+    explanation: I18nText;
     tabs: Array<{ label: string; tab: string }>;
   };
 }
@@ -219,7 +220,7 @@ export async function callTool(
         : undefined;
     const navigate =
       output.navigate && typeof output.navigate === 'object'
-        ? (output.navigate as { href: string; title: string; path: string })
+        ? (output.navigate as { href: string; title: I18nText; path: string })
         : undefined;
     const refusal =
       output.refusal && typeof output.refusal === 'object'

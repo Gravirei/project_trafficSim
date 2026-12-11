@@ -8,6 +8,8 @@ import { coverage, schedule } from '../../maintainers/service';
 import { NEVER_TOPICS } from '../actions/registry';
 import { summarize } from '../summary';
 import { findJunctionByCode } from './lookup';
+import { text, type I18nText } from '../../i18n/text';
+import { KEYS } from '../../i18n/keys/assistant';
 import {
   ToolError,
   objectSchema,
@@ -551,23 +553,27 @@ async function junctionIdFor(ctx: ToolContext, code: string): Promise<string> {
 /**
  * The one place a page name becomes a route. A name the model invented, or a
  * parameter the page does not read, never reaches the browser.
+ *
+ * The title is a message key with its parameters and the English sentence
+ * beside it: the console writes the page in the reader's language, while the
+ * model and the audit log still read the English.
  */
 async function buildHref(
   ctx: ToolContext,
   page: Page,
   params: Record<string, string>
-): Promise<{ href: string; path: string; title: string }> {
+): Promise<{ href: string; path: string; title: I18nText }> {
   const query = new URLSearchParams();
   const put = (key: string, value: string) => query.set(key, value);
   let path = '/app';
-  let title = 'Dashboard';
+  let title: I18nText = text(KEYS.nav.dashboard, 'Dashboard');
 
   switch (page) {
     case 'dashboard':
       break;
     case 'map':
       path = '/app/map';
-      title = 'Network map';
+      title = text(KEYS.nav.map, 'Network map');
       break;
     case 'junction': {
       const code = params.junction ?? params.code;
@@ -577,13 +583,16 @@ async function buildHref(
         throw new ToolError(`No junction "${code}" is available to you.`);
       }
       path = '/app/map';
-      title = `Junction desk · ${junction.code} ${junction.name}`;
+      title = text(KEYS.nav.junctionDesk, `Junction desk · ${junction.code} ${junction.name}`, {
+        code: junction.code,
+        name: junction.name,
+      });
       put('junction', junction.code);
       break;
     }
     case 'analytics': {
       path = '/app/analytics';
-      title = 'Analytics';
+      title = text(KEYS.nav.analytics, 'Analytics');
       if (params.range) {
         if (!ANALYTICS_RANGES.includes(params.range)) {
           throw new ToolError(`Analytics has no range called "${params.range}".`);
@@ -601,11 +610,12 @@ async function buildHref(
     }
     case 'history': {
       path = '/app/history';
-      title = 'History';
+      title = text(KEYS.nav.history, 'History');
       if (params.junction) {
         const id = await junctionIdFor(ctx, params.junction);
         put('junction', id);
-        title = `History · ${params.junction.toUpperCase()}`;
+        const code = params.junction.toUpperCase();
+        title = text(KEYS.nav.historyJunction, `History · ${code}`, { code });
       }
       if (params.from) {
         const at = new Date(params.from);
@@ -622,12 +632,12 @@ async function buildHref(
     }
     case 'experiments':
       path = '/app/experiments';
-      title = 'Experiments';
+      title = text(KEYS.nav.experiments, 'Experiments');
       if (params.id) put('exp', params.id);
       break;
     case 'inbox':
       path = '/app/inbox';
-      title = 'Agent inbox';
+      title = text(KEYS.nav.inbox, 'Agent inbox');
       if (params.folder) {
         if (!FOLDERS.includes(params.folder as (typeof FOLDERS)[number])) {
           throw new ToolError(`The inbox has no folder called "${params.folder}".`);
@@ -639,7 +649,7 @@ async function buildHref(
     case 'maintainers': {
       if (ctx.role !== 'ADMIN') throw new ToolError('The maintainer pages are for administrators.');
       path = '/app/admin/maintainers';
-      title = 'Maintainers';
+      title = text(KEYS.nav.maintainers, 'Maintainers');
       if (params.tab) {
         if (!MAINTAINER_TABS.includes(params.tab)) {
           throw new ToolError(`Maintainers has no tab called "${params.tab}".`);
@@ -652,12 +662,12 @@ async function buildHref(
     case 'zones':
       if (ctx.role !== 'ADMIN') throw new ToolError('The zones page is for administrators.');
       path = '/app/admin/subsystems';
-      title = 'Zones';
+      title = text(KEYS.nav.zones, 'Zones');
       break;
     case 'ai-control': {
       if (ctx.role !== 'ADMIN') throw new ToolError('AI control is for administrators.');
       path = '/app/admin/ai';
-      title = 'AI control';
+      title = text(KEYS.nav.aiControl, 'AI control');
       if (params.tab) {
         if (!AI_TABS.includes(params.tab))
           throw new ToolError(`AI control has no tab called "${params.tab}".`);
@@ -668,7 +678,7 @@ async function buildHref(
     case 'audit':
       if (ctx.role !== 'ADMIN') throw new ToolError('The audit log is for administrators.');
       path = '/app/admin/audit';
-      title = 'Audit log';
+      title = text(KEYS.nav.audit, 'Audit log');
       break;
     default:
       throw new ToolError(`There is no page called "${page}".`);
@@ -718,26 +728,35 @@ const navigateTool: ToolDefinition = {
   async run(ctx, args): Promise<ToolOutput> {
     const target = await buildHref(ctx, args.page, args.params);
     // The panel renders the card from this; the model only needs to know it happened.
-    return { navigate: target, opening: target.title, path: target.path };
+    return { navigate: target, opening: target.title.text ?? '', path: target.path };
   },
 };
 
 /* --------------------------------------------------------------- cannot_do */
 
+/** The things the assistant can never do; `KEYS.refusal` holds one entry for each. */
+const REFUSAL_TOPICS = [
+  'autonomy',
+  'limits',
+  'permissions',
+  'model',
+  'secrets',
+  'audit',
+  'scope',
+] as const;
+
+type RefusalTopic = (typeof REFUSAL_TOPICS)[number];
+
 const cannotDoTool: ToolDefinition = {
   name: 'cannot_do',
   description:
     'Use this whenever you are asked to change your own configuration, to see or set a password or API key, to edit the audit log, or to widen your own scope. There is no other tool for those, and this one changes nothing: it shows the person where they do it themselves.',
-  schema: z
-    .object({
-      topic: z.enum(['autonomy', 'limits', 'permissions', 'model', 'secrets', 'audit', 'scope']),
-    })
-    .strict(),
+  schema: z.object({ topic: z.enum(REFUSAL_TOPICS) }).strict(),
   parameters: objectSchema(
     {
       topic: {
         type: 'string',
-        enum: ['autonomy', 'limits', 'permissions', 'model', 'secrets', 'audit', 'scope'],
+        enum: [...REFUSAL_TOPICS],
         description: 'Which of the things you can never do was asked for.',
       },
     },
@@ -758,9 +777,18 @@ const cannotDoTool: ToolDefinition = {
   ],
   async run(_ctx, args): Promise<ToolOutput> {
     const topic = NEVER_TOPICS[args.topic];
-    if (!topic) throw new ToolError(`There is no refusal called "${args.topic}".`);
+    const keys = KEYS.refusal[args.topic as RefusalTopic];
+    if (!topic || !keys) throw new ToolError(`There is no refusal called "${args.topic}".`);
     return {
-      refusal: { topic: args.topic, ...topic },
+      // The card carries the key and the English sentence beside it: the
+      // console writes the refusal in the reader's language, and the model
+      // and the audit log still read the English.
+      refusal: {
+        topic: args.topic,
+        title: text(keys.title, topic.title),
+        explanation: text(keys.explanation, topic.explanation),
+        tabs: topic.tabs,
+      },
       told: 'Refused. Tell the person you cannot do this and that they do it themselves in AI control.',
     };
   },

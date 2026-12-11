@@ -15,6 +15,7 @@ import type { ChatTool } from './provider';
 import { findJunctionByCode } from './tools/lookup';
 import { catalogueModel } from './catalogue';
 import type { ToolContext } from './tools/types';
+import type { I18nText } from '../i18n/text';
 
 /**
  * One turn of the assistant.
@@ -40,7 +41,7 @@ export type AssistantEvent =
   /** A card the server built, such as a period summary. */
   | { type: 'card'; cardType: string; payload: unknown }
   /** A page the assistant offered to open, with the filters already in the link. */
-  | { type: 'navigate'; href: string; title: string; path: string }
+  | { type: 'navigate'; href: string; title: I18nText; path: string }
   /** Something the assistant can never do; the panel shows one refusal card. */
   | { type: 'refusal'; items: RefusalItem[] }
   | { type: 'error'; message: string; kind: string | null };
@@ -48,8 +49,8 @@ export type AssistantEvent =
 /** One thing the assistant can never do. A turn's refusals travel together. */
 export interface RefusalItem {
   topic: string;
-  title: string;
-  explanation: string;
+  title: I18nText;
+  explanation: I18nText;
   tabs: Array<{ label: string; tab: string }>;
 }
 

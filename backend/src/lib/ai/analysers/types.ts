@@ -6,6 +6,8 @@
  * one is configured, may only rewrite the prose these findings carry.
  */
 
+import type { I18nText } from '../../i18n/text';
+
 export interface AlertSample {
   id: string;
   junctionId: string;
@@ -42,7 +44,11 @@ export interface Finding {
   /** Stable key, so a re-run updates an open item instead of adding another. */
   key: string;
   title: string;
+  /** The same title as a message key and its parameters. */
+  titleI18n: I18nText;
   analysis: string;
+  /** The analysis as a message key, when a template wrote it. */
+  analysisI18n?: I18nText;
   confidence: number;
   severity: 'info' | 'warning' | 'critical';
 }

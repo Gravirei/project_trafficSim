@@ -1,3 +1,5 @@
+import { text } from '../../i18n/text';
+import { KEYS } from '../../i18n/keys/inbox';
 import { round, type Finding, type JunctionSample } from './types';
 
 /**
@@ -44,6 +46,8 @@ export function findMaxOuts(input: MaxOutInput): MaxOutFinding[] {
     const proposed = Math.min(input.maxCeil, input.currentMaxGreen + STEP_SECONDS);
     if (proposed <= input.currentMaxGreen) continue;
 
+    const title = `Raise the maximum green at ${junction.code}`;
+
     findings.push({
       key: `maxout:${junction.junctionId}`,
       junctionId: junction.junctionId,
@@ -54,7 +58,8 @@ export function findMaxOuts(input: MaxOutInput): MaxOutFinding[] {
       proposedMaxGreen: proposed,
       severity: 'info',
       confidence: round(Math.min(0.9, 0.55 + share * 0.3), 2),
-      title: `Raise the maximum green at ${junction.code}`,
+      title,
+      titleI18n: text(KEYS.maxOut.title, title, { code: junction.code }),
       analysis:
         `${junction.code} ${junction.name} reached its maximum green on ${Math.round(share * 100)}% of ` +
         `the last ${junction.cycles} greens, so the cap is what is holding the phase back. ` +

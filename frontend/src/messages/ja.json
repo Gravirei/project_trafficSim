@@ -2108,5 +2108,321 @@
   "meta": {
     "title": "GREENWAVE — 都市ネットワークの信号制御",
     "description": "GREENWAVE は、実際の交差点からなる都市ネットワークで、すべての信号判断を支える制御器をモデル化し、オペレーターに運用ツールを提供します。"
+  },
+  "server": {
+    "alerts": {
+      "queueOverflow": {
+        "title": "{code} で待ち行列が溢れています",
+        "detail": "流入で {queue, plural, other {# 台の車両}}が待機しており、基準値の {threshold} 台を超えています。"
+      },
+      "longWait": {
+        "title": "{code} で待ち時間が長引いています",
+        "detail": "車両が {seconds} 秒間待っており、基準の {threshold} 秒を超えています。"
+      },
+      "detectorFault": {
+        "title": "{code} で感知器が故障しています",
+        "detail": "感知器ループ {total} 基のうち {faults} 基が故障を報告しています。適応現示の動作が劣化しています。"
+      },
+      "commsLoss": {
+        "title": "{code} で通信が途絶えています",
+        "detailOnline": "キャビネットは {seconds} 秒間報告しておらず、状態はオンラインです。",
+        "detailDegraded": "キャビネットは {seconds} 秒間報告しておらず、状態が劣化しています。",
+        "detailOffline": "キャビネットは {seconds} 秒間報告しておらず、オフラインです。",
+        "detailUnknown": "キャビネットは {seconds} 秒間報告しておらず、状態は不明です。"
+      },
+      "batteryPower": {
+        "title": "{code} がバッテリーで稼働しています",
+        "detail": "商用電源が検出されず、キャビネットは予備バッテリーで稼働しています。"
+      },
+      "phaseDrift": {
+        "title": "{code} で現示が固着しています",
+        "detail": "制御器は同一の現示を {seconds} 秒間維持しています。"
+      },
+      "aiFallback": {
+        "title": "{code} で AI がフォールバックしました",
+        "detailInactive": "この交差点では AI 層が有効になっていません。",
+        "detailKept": "AI のレビューは適用されず、制御器は以前のパラメーターを維持しました。"
+      },
+      "triage": {
+        "muted": "「{incident}」にまとめられてミュートされています。エージェントは、同じルールがネットワーク全体で発火し、自然に解消するためにミュートしました。個別の障害ではなく、そのパターンの一部です。",
+        "linked": "「{incident}」に紐づいています。このインシデントは、エージェントがこの交差点で起きていると考えている事象です。",
+        "resolved": "誰の対応もなく解決しました。推奨される対応はありません。",
+        "none": "このアラートをまとめるインシデントはなく、エージェントは何も提案していません。目を通したら確認を記録してください。"
+      }
+    },
+    "assistant": {
+      "refusal": {
+        "autonomy": {
+          "title": "自分の自律動作は変更できません",
+          "explanation": "私の自律動作、安全範囲、権限、対象範囲は、AI 制御画面で人が変更するしかありません。誰にそそのかされても、私は自分に力を与えることはできません。"
+        },
+        "limits": {
+          "title": "自分の安全範囲は広げられません",
+          "explanation": "安全範囲は変更の幅を決めるものです。AI 制御画面で人だけが変更できるため、誤った提案や誘導された提案で私の権限が広がることはありません。"
+        },
+        "permissions": {
+          "title": "権限は変更できません",
+          "explanation": "どの交差点に誰が操作できるか、アシスタントが何を提案できるかは人が設定します。私はその設定の結果を読むことはできますが、書き換えることはできません。"
+        },
+        "model": {
+          "title": "自分のモデルやキーは変更できません",
+          "explanation": "モデル、提供者、API キーは設定です。AI 制御画面で管理者のみが変更でき、私にキーが見えることはありません。"
+        },
+        "secrets": {
+          "title": "パスワードやキーは表示できません",
+          "explanation": "パスワードや API キーが私に届くことはありません。サインインしている人やキーが設定されているかは答えられますが、読み書きはできません。"
+        },
+        "audit": {
+          "title": "監査ログは編集できません",
+          "explanation": "監査ログは、誰が何を変更したかの記録です。システムが書き、人が読みます。私を含め、何もエントリを編集・削除することはできません。"
+        },
+        "scope": {
+          "title": "自分の対象範囲は広げられません",
+          "explanation": "私が操作できる交差点は、依頼元のアカウントに従います。管理者が AI 制御画面で設定するもので、ここから変更することはできません。"
+        }
+      },
+      "nav": {
+        "dashboard": "ダッシュボード",
+        "map": "ネットワークマップ",
+        "analytics": "分析",
+        "history": "履歴",
+        "experiments": "実験",
+        "inbox": "エージェントの受信箱",
+        "maintainers": "保守担当者",
+        "zones": "ゾーン",
+        "aiControl": "AI 制御",
+        "audit": "監査ログ",
+        "junctionDesk": "交差点デスク · {code} {name}",
+        "historyJunction": "履歴 · {code}"
+      }
+    },
+    "cards": {
+      "verb": {
+        "approve": "承認",
+        "acknowledge": "確認",
+        "createInvite": "招待を作成",
+        "resendInvite": "招待を再送信",
+        "signOut": "サインアウト",
+        "suspend": "停止",
+        "reactivate": "再開",
+        "deleteAccount": "アカウントを削除",
+        "switchMode": "モードを切り替え",
+        "createWorkOrder": "作業指示を作成",
+        "stopAi": "AIを停止"
+      },
+      "title": {
+        "invite": "保守担当者を招待",
+        "edit": "保守担当者を編集",
+        "editNamed": "{name} を編集",
+        "resend": "{name} への招待を再送信",
+        "signOut": "{name} をすべての端末からサインアウト",
+        "suspend": "{name} を停止",
+        "reactivate": "{name} を再開",
+        "deleteAccount": "{name} のアカウントを削除",
+        "setMode": "{code} を{mode, select, fixed {定周期} actuated {適応} manual {手動} ai { AI} other {{mode}}}に切り替え",
+        "setTiming": "{code} の信号時間を変更",
+        "acknowledge": "アラートを確認",
+        "workOrder": "作業指示のドラフトを作成",
+        "stop": "緊急停止",
+        "shifts": "{names} のシフトを変更",
+        "leave": "休暇を登録",
+        "leaveNamed": "{name} の休暇を登録",
+        "assign": "ゾーンの割り当てを変更",
+        "assignTo": "{name} を {zone} に割り当て",
+        "assignRemove": "{name} を {zone} から外す"
+      },
+      "row": {
+        "name": "氏名",
+        "username": "ユーザー名",
+        "role": "役割",
+        "zone": "ゾーン",
+        "zones": "ゾーン",
+        "title": "肩書き",
+        "phone": "電話番号",
+        "permissions": "権限",
+        "invite": "招待",
+        "sessions": "セッション",
+        "account": "アカウント",
+        "alert": "アラート",
+        "note": "メモ",
+        "incident": "インシデント",
+        "team": "担当班",
+        "from": "開始",
+        "to": "終了",
+        "autonomy": "自律動作",
+        "aiChanges": "AI による変更",
+        "junctionMode": "{code} のモード",
+        "timing": "{param, select, thru {直進の青時間} left {左折の青時間} minGreen {最短の青時間} maxGreen {最長の青時間} other {{param}}}",
+        "dayPerson": "{w, select, mon {月 {n}日} tue {火 {n}日} wed {水 {n}日} thu {木 {n}日} fri {金 {n}日} sat {土 {n}日} sun {日 {n}日} other {}}・{name}"
+      },
+      "value": {
+        "none": "なし",
+        "pending": "保留中",
+        "newLink": "新しいリンク",
+        "open": "有効",
+        "closed": "終了",
+        "suspended": "停止中",
+        "active": "有効",
+        "uncovered": "担当なし",
+        "deleted": "削除済み",
+        "acknowledged": "確認済み",
+        "workOrderDrafted": "作業指示のドラフト",
+        "on": "オン",
+        "off": "オフ",
+        "reverted": "元に戻す",
+        "mode": "{mode, select, fixed {定周期} actuated {適応} manual {手動} ai { AI} other {{mode}}}",
+        "template": "{template, select, trainee {研修生} technician {信号技師} senior {上級技師} other {{template}}}",
+        "shift": "{kind, select, M {朝勤} E {夕勤} N {夜勤} other {勤務外}}",
+        "role": "{role, select, primary {プライマリ} backup {バックアップ} other {未割当}}",
+        "zoneRole": "{zone}・{role, select, primary {プライマリ} backup {バックアップ} other {{role}}}",
+        "accountStatus": "@{username}・{status, select, on {勤務中} off {勤務外} leave {休暇中} invited {招待済み} suspended {停止中} other {{status}}}",
+        "day": "{w, select, mon {月 {n}日} tue {火 {n}日} wed {水 {n}日} thu {木 {n}日} fri {金 {n}日} sat {土 {n}日} sun {日 {n}日} other {}}",
+        "seconds": "{seconds} 秒",
+        "secondsSteps": "まず {seconds} 秒、その後{count, plural, other {残り # 段階}}",
+        "permissions": "{p1, select, control {制御} mode {モード} manual {手動} preempt {優先} other {}}{ps1, select, more {、} other {}}{p2, select, control {制御} mode {モード} manual {手動} preempt {優先} other {}}{ps2, select, more {、} other {}}{p3, select, control {制御} mode {モード} manual {手動} preempt {優先} other {}}{ps3, select, more {、} other {}}{p4, select, control {制御} mode {モード} manual {手動} preempt {優先} other {}}",
+        "zones": "{z1}{r1, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs1, select, more {、} other {}}{z2}{r2, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs2, select, more {、} other {}}{z3}{r3, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs3, select, more {、} other {}}{z4}{r4, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs4, select, more {、} other {}}{z5}{r5, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs5, select, more {、} other {}}{z6}{r6, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs6, select, more {、} other {}}{z7}{r7, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs7, select, more {、} other {}}{z8}{r8, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs8, select, more {、} other {}}{z9}{r9, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs9, select, more {、} other {}}{z10}{r10, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs10, select, more {、} other {}}{z11}{r11, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs11, select, more {、} other {}}{z12}{r12, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs12, select, more {、} other {}}{z13}{r13, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs13, select, more {、} other {}}{z14}{r14, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs14, select, more {、} other {}}{z15}{r15, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs15, select, more {、} other {}}{z16}{r16, select, primary {・プライマリ} backup {・バックアップ} other {}}"
+      },
+      "field": {
+        "username": "ユーザー名",
+        "usernamePlaceholder": "名前を小文字で",
+        "roleIn": "{zone} での役割（primary または backup）",
+        "inviteEmail": "招待先のメールアドレス",
+        "emailPlaceholderNoName": "名前@greenwave.rajshahi.gov.bd"
+      },
+      "check": {
+        "noMaintainer": "{username} という保守担当者はいません。",
+        "noZone": "{zone} というゾーンはありません。",
+        "noJunction": "「{code}」の交差点は利用できません。",
+        "twoPrimaries": "{zone} のプライマリが 2 名になります（{names} と {name}）。",
+        "backupExists": "{zone} にはすでにバックアップがいます（{names}）。",
+        "usernameNeeded": "ユーザー名が必要です。名前から作れる文字がありません。",
+        "usernameTaken": "ユーザー名「{username}」は使用済みです。",
+        "usernameFree": "ユーザー名「{username}」は使用できます。",
+        "emailRegistered": "そのメールアドレスはすでに登録されています。",
+        "permissions": "{template, select, trainee {研修生} technician {信号技師} senior {上級技師} other {{template}}}の権限：アラートを確認{p1, select, control {、制御を取得} mode {、モードを切り替え} manual {、手動制御} preempt {、優先制御} other {}}{p2, select, control {、制御を取得} mode {、モードを切り替え} manual {、手動制御} preempt {、優先制御} other {}}{p3, select, control {、制御を取得} mode {、モードを切り替え} manual {、手動制御} preempt {、優先制御} other {}}{p4, select, control {、制御を取得} mode {、モードを切り替え} manual {、手動制御} preempt {、優先制御} other {}}。",
+        "loses": "{name} は{p1, select, control {制御} mode {モード} manual {手動} preempt {優先} other {}}{ps1, select, more {、} other {}}{p2, select, control {制御} mode {モード} manual {手動} preempt {優先} other {}}{ps2, select, more {、} other {}}{p3, select, control {制御} mode {モード} manual {手動} preempt {優先} other {}}{ps3, select, more {、} other {}}{p4, select, control {制御} mode {モード} manual {手動} preempt {優先} other {}}を失います。",
+        "nothingChanges": "変更されるものはありません。",
+        "runsAsYou": "あなたの権限で、あなたとして実行されます。",
+        "alreadyAccepted": "{name} はすでに招待を受け入れています。",
+        "oldLinkStops": "新しいリンクを発行した時点で、古いリンクは無効になります。",
+        "tokensStop": "保持しているすべてのトークンが無効になり、接続中のセッションも切断されます。",
+        "alreadySuspended": "{name} はすでに停止中です。",
+        "releasesLocks": "制御中の交差点はありません。停止により保持しているすべてのロックが解放されます。",
+        "assignmentsStay": "{count, plural, other {ゾーンの割り当ては # 件残ります}}。再開すれば担当が元に戻ります。",
+        "notSuspended": "{name} は停止中ではありません。",
+        "restoredZones": "サインインが復元され、{zones} を担当します。",
+        "restoredNoZone": "サインインが復元されます。担当ゾーンはありません。",
+        "auditKept": "監査記録は{count, plural, other {#件保持され}}、削除済みユーザーとして表示されます。",
+        "cannotBeUndone": "この操作は元に戻せません。復帰の可能性がある場合は、停止のままにしてください。",
+        "normalPath": "通常のコマンド経路を通ります。現在の青が終わり、黄と全赤になります。",
+        "recentChange": "{who, select, anonymous {誰か} other {{who}}}が{ago, select, just {つい先ほど} other {{minutes} 分前}}に{mode, select, fixed {定周期} actuated {適応} manual {手動} ai { AI} other {{mode}}}モードへ変更しました。今回の切り替えは監査ログに記録され、理由が相手に伝わります。",
+        "alreadyThatMode": "{code} はすでにそのモードです。",
+        "aiOutsideScope": "この交差点は AI の対象外です",
+        "aiModeMax": "AI モードで運用できるのは {max} 箇所までです",
+        "outsideLimits": "{param, select, thru {直進の青時間} left {左折の青時間} minGreen {最短の青時間} maxGreen {最長の青時間} other {{param}}} {seconds} 秒は安全範囲（{min}～{max} 秒）を外れています。",
+        "shortestLonger": "最短の青時間を最長の青時間より長くすることはできません。",
+        "largeChange": "変更幅が現在値の {percent}% を超えるため、今回は最初の段階のみを適用します。",
+        "cooldown": "{code} は {minutes} 分前に変更されています。クールダウンは {cooldown} 分です。",
+        "insideLimits": "安全範囲内です。",
+        "alertUnavailable": "そのアラートは利用できません。",
+        "alertAlready": "そのアラートはすでに{state, select, open {未対応} acknowledged {確認済み} resolved {解決済み} other {{state}}}です。",
+        "alertKept": "注意喚起は止まりますが、アラート自体は保持されます。",
+        "partOfIncident": "このアラートはより大きなインシデントの一部です。確認しても、そのインシデントは終了しません。",
+        "incidentGone": "そのインシデントは存在しません。",
+        "inboxDraft": "ドラフトとしてエージェントの受信箱に入ります。現場班には何も送信されません。",
+        "everythingReverts": "AI が適用したすべてのパラメータが、{count, plural, other {# 箇所の交差点}}で元に戻ります。",
+        "junctionsKeepRunning": "交差点は適応制御のまま動き続けます。停止は AI の影響を取り除くだけで、信号は止めません。",
+        "unknownMaintainers": "{names} という保守担当者はいません。",
+        "weekOk": "この週はすべての規則を満たしています。",
+        "rest": "{w, select, mon {月 {n}日} tue {火 {n}日} wed {水 {n}日} thu {木 {n}日} fri {金 {n}日} sat {土 {n}日} sun {日 {n}日} other {}}：{name} の{kind, select, M {朝勤} E {夕勤} N {夜勤} other {}}は {time} に始まります。これは{pw, select, mon {月 {pn}日} tue {火 {pn}日} wed {水 {pn}日} thu {木 {pn}日} fri {金 {pn}日} sat {土 {pn}日} sun {日 {pn}日} other {}}の{pkind, select, M {朝勤} E {夕勤} N {夜勤} other {}}が終わる時刻です。最低休憩は {hours} 時間です。",
+        "coverGoes": "{kind, select, M {朝勤} E {夕勤} N {夜勤} other {}}の{w1, select, mon {月 {n1}日} tue {火 {n1}日} wed {水 {n1}日} thu {木 {n1}日} fri {金 {n1}日} sat {土 {n1}日} sun {日 {n1}日} other {}}{ws1, select, more {、} other {}}{w2, select, mon {月 {n2}日} tue {火 {n2}日} wed {水 {n2}日} thu {木 {n2}日} fri {金 {n2}日} sat {土 {n2}日} sun {日 {n2}日} other {}}{ws2, select, more {、} other {}}{w3, select, mon {月 {n3}日} tue {火 {n3}日} wed {水 {n3}日} thu {木 {n3}日} fri {金 {n3}日} sat {土 {n3}日} sun {日 {n3}日} other {}}{ws3, select, more {、} other {}}{w4, select, mon {月 {n4}日} tue {火 {n4}日} wed {水 {n4}日} thu {木 {n4}日} fri {金 {n4}日} sat {土 {n4}日} sun {日 {n4}日} other {}}{ws4, select, more {、} other {}}{w5, select, mon {月 {n5}日} tue {火 {n5}日} wed {水 {n5}日} thu {木 {n5}日} fri {金 {n5}日} sat {土 {n5}日} sun {日 {n5}日} other {}}{ws5, select, more {、} other {}}{w6, select, mon {月 {n6}日} tue {火 {n6}日} wed {水 {n6}日} thu {木 {n6}日} fri {金 {n6}日} sat {土 {n6}日} sun {日 {n6}日} other {}}{ws6, select, more {、} other {}}{w7, select, mon {月 {n7}日} tue {火 {n7}日} wed {水 {n7}日} thu {木 {n7}日} fri {金 {n7}日} sat {土 {n7}日} sun {日 {n7}日} other {}}のカバー人数は {from} 名から {to} 名に変わります。",
+        "coverStill": "{kind, select, M {朝勤} E {夕勤} N {夜勤} other {}}の{w1, select, mon {月 {n1}日} tue {火 {n1}日} wed {水 {n1}日} thu {木 {n1}日} fri {金 {n1}日} sat {土 {n1}日} sun {日 {n1}日} other {}}{ws1, select, more {、} other {}}{w2, select, mon {月 {n2}日} tue {火 {n2}日} wed {水 {n2}日} thu {木 {n2}日} fri {金 {n2}日} sat {土 {n2}日} sun {日 {n2}日} other {}}{ws2, select, more {、} other {}}{w3, select, mon {月 {n3}日} tue {火 {n3}日} wed {水 {n3}日} thu {木 {n3}日} fri {金 {n3}日} sat {土 {n3}日} sun {日 {n3}日} other {}}{ws3, select, more {、} other {}}{w4, select, mon {月 {n4}日} tue {火 {n4}日} wed {水 {n4}日} thu {木 {n4}日} fri {金 {n4}日} sat {土 {n4}日} sun {日 {n4}日} other {}}{ws4, select, more {、} other {}}{w5, select, mon {月 {n5}日} tue {火 {n5}日} wed {水 {n5}日} thu {木 {n5}日} fri {金 {n5}日} sat {土 {n5}日} sun {日 {n5}日} other {}}{ws5, select, more {、} other {}}{w6, select, mon {月 {n6}日} tue {火 {n6}日} wed {水 {n6}日} thu {木 {n6}日} fri {金 {n6}日} sat {土 {n6}日} sun {日 {n6}日} other {}}{ws6, select, more {、} other {}}{w7, select, mon {月 {n7}日} tue {火 {n7}日} wed {水 {n7}日} thu {木 {n7}日} fri {金 {n7}日} sat {土 {n7}日} sun {日 {n7}日} other {}}のカバーは維持されます：{x1, select, mon {月 {y1}日 {c1}} tue {火 {y1}日 {c1}} wed {水 {y1}日 {c1}} thu {木 {y1}日 {c1}} fri {金 {y1}日 {c1}} sat {土 {y1}日 {c1}} sun {日 {y1}日 {c1}} other {}}{xs1, select, more {、} other {}}{x2, select, mon {月 {y2}日 {c2}} tue {火 {y2}日 {c2}} wed {水 {y2}日 {c2}} thu {木 {y2}日 {c2}} fri {金 {y2}日 {c2}} sat {土 {y2}日 {c2}} sun {日 {y2}日 {c2}} other {}}{xs2, select, more {、} other {}}{x3, select, mon {月 {y3}日 {c3}} tue {火 {y3}日 {c3}} wed {水 {y3}日 {c3}} thu {木 {y3}日 {c3}} fri {金 {y3}日 {c3}} sat {土 {y3}日 {c3}} sun {日 {y3}日 {c3}} other {}}{xs3, select, more {、} other {}}{x4, select, mon {月 {y4}日 {c4}} tue {火 {y4}日 {c4}} wed {水 {y4}日 {c4}} thu {木 {y4}日 {c4}} fri {金 {y4}日 {c4}} sat {土 {y4}日 {c4}} sun {日 {y4}日 {c4}} other {}}{xs4, select, more {、} other {}}{x5, select, mon {月 {y5}日 {c5}} tue {火 {y5}日 {c5}} wed {水 {y5}日 {c5}} thu {木 {y5}日 {c5}} fri {金 {y5}日 {c5}} sat {土 {y5}日 {c5}} sun {日 {y5}日 {c5}} other {}}{xs5, select, more {、} other {}}{x6, select, mon {月 {y6}日 {c6}} tue {火 {y6}日 {c6}} wed {水 {y6}日 {c6}} thu {木 {y6}日 {c6}} fri {金 {y6}日 {c6}} sat {土 {y6}日 {c6}} sun {日 {y6}日 {c6}} other {}}{xs6, select, more {、} other {}}{x7, select, mon {月 {y7}日 {c7}} tue {火 {y7}日 {c7}} wed {水 {y7}日 {c7}} thu {木 {y7}日 {c7}} fri {金 {y7}日 {c7}} sat {土 {y7}日 {c7}} sun {日 {y7}日 {c7}} other {}}。",
+        "coverLeft": "{kind, select, M {朝勤} E {夕勤} N {夜勤} other {}}の{w1, select, mon {月 {n1}日} tue {火 {n1}日} wed {水 {n1}日} thu {木 {n1}日} fri {金 {n1}日} sat {土 {n1}日} sun {日 {n1}日} other {}}{ws1, select, more {、} other {}}{w2, select, mon {月 {n2}日} tue {火 {n2}日} wed {水 {n2}日} thu {木 {n2}日} fri {金 {n2}日} sat {土 {n2}日} sun {日 {n2}日} other {}}{ws2, select, more {、} other {}}{w3, select, mon {月 {n3}日} tue {火 {n3}日} wed {水 {n3}日} thu {木 {n3}日} fri {金 {n3}日} sat {土 {n3}日} sun {日 {n3}日} other {}}{ws3, select, more {、} other {}}{w4, select, mon {月 {n4}日} tue {火 {n4}日} wed {水 {n4}日} thu {木 {n4}日} fri {金 {n4}日} sat {土 {n4}日} sun {日 {n4}日} other {}}{ws4, select, more {、} other {}}{w5, select, mon {月 {n5}日} tue {火 {n5}日} wed {水 {n5}日} thu {木 {n5}日} fri {金 {n5}日} sat {土 {n5}日} sun {日 {n5}日} other {}}{ws5, select, more {、} other {}}{w6, select, mon {月 {n6}日} tue {火 {n6}日} wed {水 {n6}日} thu {木 {n6}日} fri {金 {n6}日} sat {土 {n6}日} sun {日 {n6}日} other {}}{ws6, select, more {、} other {}}{w7, select, mon {月 {n7}日} tue {火 {n7}日} wed {水 {n7}日} thu {木 {n7}日} fri {金 {n7}日} sat {土 {n7}日} sun {日 {n7}日} other {}}のカバーが外れます：{x1, select, mon {月 {y1}日 {c1}} tue {火 {y1}日 {c1}} wed {水 {y1}日 {c1}} thu {木 {y1}日 {c1}} fri {金 {y1}日 {c1}} sat {土 {y1}日 {c1}} sun {日 {y1}日 {c1}} other {}}{xs1, select, more {、} other {}}{x2, select, mon {月 {y2}日 {c2}} tue {火 {y2}日 {c2}} wed {水 {y2}日 {c2}} thu {木 {y2}日 {c2}} fri {金 {y2}日 {c2}} sat {土 {y2}日 {c2}} sun {日 {y2}日 {c2}} other {}}{xs2, select, more {、} other {}}{x3, select, mon {月 {y3}日 {c3}} tue {火 {y3}日 {c3}} wed {水 {y3}日 {c3}} thu {木 {y3}日 {c3}} fri {金 {y3}日 {c3}} sat {土 {y3}日 {c3}} sun {日 {y3}日 {c3}} other {}}{xs3, select, more {、} other {}}{x4, select, mon {月 {y4}日 {c4}} tue {火 {y4}日 {c4}} wed {水 {y4}日 {c4}} thu {木 {y4}日 {c4}} fri {金 {y4}日 {c4}} sat {土 {y4}日 {c4}} sun {日 {y4}日 {c4}} other {}}{xs4, select, more {、} other {}}{x5, select, mon {月 {y5}日 {c5}} tue {火 {y5}日 {c5}} wed {水 {y5}日 {c5}} thu {木 {y5}日 {c5}} fri {金 {y5}日 {c5}} sat {土 {y5}日 {c5}} sun {日 {y5}日 {c5}} other {}}{xs5, select, more {、} other {}}{x6, select, mon {月 {y6}日 {c6}} tue {火 {y6}日 {c6}} wed {水 {y6}日 {c6}} thu {木 {y6}日 {c6}} fri {金 {y6}日 {c6}} sat {土 {y6}日 {c6}} sun {日 {y6}日 {c6}} other {}}{xs6, select, more {、} other {}}{x7, select, mon {月 {y7}日 {c7}} tue {火 {y7}日 {c7}} wed {水 {y7}日 {c7}} thu {木 {y7}日 {c7}} fri {金 {y7}日 {c7}} sat {土 {y7}日 {c7}} sun {日 {y7}日 {c7}} other {}}。",
+        "leaveOrder": "終了日は開始日より前にできません。",
+        "leaveClash": "{name} にはすでに{k1, select, M {朝勤 } E {夕勤 } N {夜勤 } other {}}{w1, select, mon {月 {n1}日} tue {火 {n1}日} wed {水 {n1}日} thu {木 {n1}日} fri {金 {n1}日} sat {土 {n1}日} sun {日 {n1}日} other {}}{ks1, select, more {、} other {}}{k2, select, M {朝勤 } E {夕勤 } N {夜勤 } other {}}{w2, select, mon {月 {n2}日} tue {火 {n2}日} wed {水 {n2}日} thu {木 {n2}日} fri {金 {n2}日} sat {土 {n2}日} sun {日 {n2}日} other {}}{ks2, select, more {、} other {}}{k3, select, M {朝勤 } E {夕勤 } N {夜勤 } other {}}{w3, select, mon {月 {n3}日} tue {火 {n3}日} wed {水 {n3}日} thu {木 {n3}日} fri {金 {n3}日} sat {土 {n3}日} sun {日 {n3}日} other {}}{ks3, select, more {、} other {}}{k4, select, M {朝勤 } E {夕勤 } N {夜勤 } other {}}{w4, select, mon {月 {n4}日} tue {火 {n4}日} wed {水 {n4}日} thu {木 {n4}日} fri {金 {n4}日} sat {土 {n4}日} sun {日 {n4}日} other {}}{ks4, select, more {、} other {}}{k5, select, M {朝勤 } E {夕勤 } N {夜勤 } other {}}{w5, select, mon {月 {n5}日} tue {火 {n5}日} wed {水 {n5}日} thu {木 {n5}日} fri {金 {n5}日} sat {土 {n5}日} sun {日 {n5}日} other {}}{ks5, select, more {、} other {}}{k6, select, M {朝勤 } E {夕勤 } N {夜勤 } other {}}{w6, select, mon {月 {n6}日} tue {火 {n6}日} wed {水 {n6}日} thu {木 {n6}日} fri {金 {n6}日} sat {土 {n6}日} sun {日 {n6}日} other {}}{ks6, select, more {、} other {}}{k7, select, M {朝勤 } E {夕勤 } N {夜勤 } other {}}{w7, select, mon {月 {n7}日} tue {火 {n7}日} wed {水 {n7}日} thu {木 {n7}日} fri {金 {n7}日} sat {土 {n7}日} sun {日 {n7}日} other {}}があります。これらのシフトは解除するまで残ります。",
+        "noShiftBooked": "その日にシフトは登録されていません。",
+        "suspendedCoversNothing": "{name} は停止中で、何も担当していません。",
+        "inviteNotAccepted": "{name} はまだ招待を受け入れていません。",
+        "zoneCovers": "{zone} は {count, plural, other {# 箇所の交差点}}を担当します：{codes}。"
+      },
+      "fix": {
+        "swap": "{w, select, mon {月 {n}日} tue {火 {n}日} wed {水 {n}日} thu {木 {n}日} fri {金 {n}日} sat {土 {n}日} sun {日 {n}日} other {}}を {name} と入れ替え：{mine, select, M {朝勤} E {夕勤} N {夜勤} other {}} ↔ {theirs, select, M {朝勤} E {夕勤} N {夜勤} other {}}"
+      },
+      "done": {
+        "recorded": "監査ログに記録されます。",
+        "inviteExpires": "招待は {hours} 時間で期限切れになります。監査ログに記録されます。",
+        "linkShownOnce": "リンクはこの画面に一度だけ表示されます。",
+        "accountDeleted": "アカウントを削除しました。監査記録は保持されます。",
+        "waitingInbox": "エージェントの受信箱で待機中です。"
+      }
+    },
+    "inbox": {
+      "flapping": {
+        "title": "ハードウェアアラートが断続的に発生: {rule}",
+        "analysis": "{rule} は過去 {minutes, plural, other {# 分}}の間に、{total, plural, other {# 交差点}}中 {junctions} 交差点で {count, plural, other {# 件のアラート}}を発生させ、中央値 {median} 秒（p95 で {p95} 秒）で自行解除しました。アラートが開く前に条件が {debounce} 秒間継続するようにすれば、実際の障害を隠すことなくこれらの 95% を吸収できます。"
+      },
+      "debounce": {
+        "title": "{rule} のデバウンスを {seconds} 秒に設定",
+        "whyCounts": "{hours, plural, other {# 時間}}の間に {junctions, plural, other {# 交差点}}で {count, plural, other {# 件のアラート}}",
+        "whyOpen": "開放時間の中央値 {median} 秒、p95 {p95} 秒",
+        "whySelfCleared": "そのうち {count, plural, other {# 件}}が 2 分以内に自行解除"
+      },
+      "junction": {
+        "title": "{minutes, plural, other {# 分}}の間に {code} で {count, plural, other {# 件のアラート}}",
+        "analysisCause": "{code} {name} は {minutes, plural, other {# 分}}の間に {count, plural, other {# 件のアラート}}を発生させました（{rules}）。監査ログには最初の発生の直前にこの交差点で「{action}」が記録されており、これが有力な原因です。",
+        "analysisNoCause": "{code} {name} は {minutes, plural, other {# 分}}の間に {count, plural, other {# 件のアラート}}を発生させました（{rules}）。監査ログには最初の発生の直前の記録がなく、原因はまだ見えていません。"
+      },
+      "mode": {
+        "title": "{code} を適応制御に戻す",
+        "whyWait": "切り替え後の平均待ち時間は {avgWait} 秒で、適応制御時の {baseline} 秒を上回っています",
+        "whyRatio": "自身の適応時の基準の {ratio} 倍"
+      },
+      "maxOut": {
+        "title": "{code} の最大青時間を延長",
+        "whyShare": "直近の青時間の {percent}% が上限に達しました",
+        "whyCeiling": "上限は設定された上限値 {seconds} 秒の範囲内です"
+      },
+      "wave": {
+        "title": "{road} のグリーンウェーブ",
+        "whyJunctions": "同一道路上の {count, plural, other {# 交差点}}、間隔は {distances}",
+        "whyOffsets": "{speed} km/h の進行速度に対するオフセット {offsets}",
+        "whyCycle": "周期は {seconds} 秒に固定"
+      },
+      "workOrder": {
+        "title": "作業指示書: {incident}",
+        "why": "インシデント「{incident}」から作成"
+      },
+      "decision": {
+        "title": "AI の判断",
+        "applied": "適用済み: {changes}",
+        "proposedOnly": "提案のみ — 何も適用されていません",
+        "refused": "拒否: {reason}"
+      },
+      "briefing": {
+        "title": "シフトブリーフィング · {from}–{to}"
+      },
+      "aiNote": {
+        "en": "AI が英語で書いた文章です。",
+        "ja": "AI が日本語で書いた文章です。",
+        "zh": "AI が中国語で書いた文章です。",
+        "ko": "AI が韓国語で書いた文章です。"
+      }
+    },
+    "maintainers": {
+      "coverage": {
+        "nobodyOnShift": "現在このゾーンで勤務中の人はいません。",
+        "backupOnlyNoPrimary": "バックアップのみでカバーされています。プライマリの割り当てがありません。",
+        "backupOnly": "バックアップのみでカバーされています。{name} は{status, select, on {勤務中} off {勤務外} leave {休暇中} invited {招待済み} suspended {停止中} other {{status}}}です。",
+        "noBackup": "バックアップの割り当てがありません。",
+        "backupUnavailable": "バックアップが利用できません（{name}：{status, select, on {勤務中} off {勤務外} leave {休暇中} invited {招待済み} suspended {停止中} other {{status}}}）。"
+      },
+      "shift": {
+        "unknown": "不明な保守担当者です。",
+        "suspended": "{name} は停止中のため、シフトを割り当てることはできません。",
+        "invited": "{name} はまだ招待を受け入れていません。",
+        "leave": "{name} は {from} から {to} まで休暇中です。",
+        "rest": "{day} の{kind, select, M {朝勤} E {夕勤} N {夜勤} other {}}の後の休憩は {hours} 時間しかありません。最低 {min} 時間が必要です。"
+      }
+    }
   }
 }

@@ -175,9 +175,9 @@ describe('a card is built by the server', () => {
     const card = await read(id);
     expect(card.status).toBe(200);
     expect(card.body.data.preview.fields).toHaveLength(1);
-    expect(card.body.data.preview.rows.map((row: { label: string }) => row.label)).toContain(
-      'Role'
-    );
+    expect(
+      card.body.data.preview.rows.map((row: { label: { text: string } }) => row.label.text)
+    ).toContain('Role');
 
     // The email is a field the person supplies; without it the card cannot be approved.
     const without = await approve(id, {});
@@ -226,7 +226,7 @@ describe('a card is built by the server', () => {
     const bad = card.body.data.preview.checks.find(
       (check: { level: string }) => check.level === 'bad'
     );
-    expect(bad.text).toMatch(/Minimum rest is 8 h/);
+    expect(bad.text.text).toMatch(/Minimum rest is 8 h/);
     expect(card.body.data.preview.fixes.length).toBeGreaterThan(0);
 
     const blocked = await approve(id);
@@ -678,7 +678,7 @@ describe('every action kind', () => {
     });
 
     const card = await read(id);
-    expect(card.body.data.preview.doneNote).toBe(
+    expect(card.body.data.preview.doneNote.text).toBe(
       'Invite expires in 48 h. Recorded in the audit log.'
     );
     expect((await approve(id)).status).toBe(200);
@@ -705,8 +705,8 @@ describe('every action kind', () => {
     expect(fields[1].value).toBe('primary');
     // The uniqueness check is on the card, for the username it suggests.
     expect(
-      card.body.data.preview.checks.some((check: { text: string }) =>
-        check.text.includes('“rahim” is free')
+      card.body.data.preview.checks.some((check: { text: { text: string } }) =>
+        check.text.text.includes('“rahim” is free')
       )
     ).toBe(true);
 
@@ -741,8 +741,8 @@ describe('every action kind', () => {
     const card = await read(id);
     expect(card.body.data.preview.fields[0]).toMatchObject({ name: 'username', value: 'rahim2' });
     expect(
-      card.body.data.preview.checks.some((check: { text: string }) =>
-        check.text.includes('“rahim2” is free')
+      card.body.data.preview.checks.some((check: { text: { text: string } }) =>
+        check.text.text.includes('“rahim2” is free')
       )
     ).toBe(true);
   });

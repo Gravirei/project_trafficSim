@@ -5,7 +5,13 @@ import { UserModel } from '../../../models/user.model';
 import type { Role } from '../../../models/user.model';
 import type { AgentConfig } from '../../../models/ai.model';
 import { actionByKind } from './registry';
-import type { ActionActor, ActionContext, ActionDefinition, ActionPreview } from './types';
+import type {
+  ActionActor,
+  ActionContext,
+  ActionDefinition,
+  ActionPreview,
+  PreviewText,
+} from './types';
 
 /**
  * The life of an action: proposed, read, fixed, approved, cancelled, undone.
@@ -61,13 +67,19 @@ function parse<S extends z.ZodTypeAny>(def: ActionDefinition<S>, raw: unknown): 
   return parsed.data;
 }
 
-function hasBadCheck(preview: ActionPreview): string | null {
-  return preview.checks.find((check) => check.level === 'bad')?.text ?? null;
+/** The English sentence a keyed text carries, or the plain string it is. */
+export function english(value: PreviewText | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  return typeof value === 'string' ? value : (value.text ?? value.key);
 }
 
-/** A one-line summary the model is shown instead of the card. */
+function hasBadCheck(preview: ActionPreview): string | null {
+  return english(preview.checks.find((check) => check.level === 'bad')?.text);
+}
+
+/** A one-line summary the model is shown instead of the card, in English. */
 export function summarise(preview: ActionPreview): string {
-  return preview.title;
+  return english(preview.title) ?? '';
 }
 
 export async function createAction(
@@ -207,7 +219,7 @@ export async function approveAction(
   // The world may have moved since the card was built.
   const fresh = await def.preview(ctx, params);
   if (fresh.fields && fresh.fields.length > 0) {
-    const names = fresh.fields.map((field) => field.label).join(', ');
+    const names = fresh.fields.map((field) => english(field.label)).join(', ');
     throw new ActionError(400, `This card still needs: ${names}.`);
   }
   const bad = hasBadCheck(fresh);

@@ -1,11 +1,14 @@
 import { REST_HOURS, SHIFT_LABEL, shiftWindow, type ShiftKind } from './time';
+import { text, type I18nText } from '../i18n/text';
+import { KEYS } from '../i18n/keys/maintainers';
 
 /**
  * The rules a week of shifts has to satisfy, applied before anything is saved.
  *
  * Every violation is returned with a message an operator can act on, because a
  * save that fails with only the first problem sends them round the loop once
- * per mistake.
+ * per mistake. The message is a key with its parameters, so the console writes
+ * it in the reader's language; the English sentence travels beside it.
  */
 
 export interface ShiftRow {
@@ -39,7 +42,7 @@ export interface ShiftUser {
 export interface ShiftViolation {
   userId: number;
   day: string;
-  message: string;
+  message: I18nText;
 }
 
 function firstName(name: string): string {
@@ -80,21 +83,35 @@ export function validateShifts(opts: {
     if (row.kind === null) continue;
     const user = users.get(row.userId);
     if (!user) {
-      violations.push({ userId: row.userId, day: row.day, message: 'Unknown maintainer.' });
+      violations.push({
+        userId: row.userId,
+        day: row.day,
+        message: text(KEYS.shift.unknown, 'Unknown maintainer.'),
+      });
       continue;
     }
     if (user.status === 'suspended') {
       violations.push({
         userId: row.userId,
         day: row.day,
-        message: `${firstName(user.name)} is suspended and cannot be given shifts.`,
+        message: text(
+          KEYS.shift.suspended,
+          `${firstName(user.name)} is suspended and cannot be given shifts.`,
+          { name: firstName(user.name) }
+        ),
       });
     }
     if (user.invited) {
       violations.push({
         userId: row.userId,
         day: row.day,
-        message: `${firstName(user.name)} has not accepted the invite yet.`,
+        message: text(
+          KEYS.shift.invited,
+          `${firstName(user.name)} has not accepted the invite yet.`,
+          {
+            name: firstName(user.name),
+          }
+        ),
       });
     }
     const leave = opts.leaves.find(
@@ -104,7 +121,11 @@ export function validateShifts(opts: {
       violations.push({
         userId: row.userId,
         day: row.day,
-        message: `${firstName(user.name)} is on leave ${leave.fromDay} to ${leave.toDay}.`,
+        message: text(
+          KEYS.shift.leave,
+          `${firstName(user.name)} is on leave ${leave.fromDay} to ${leave.toDay}.`,
+          { name: firstName(user.name), from: leave.fromDay, to: leave.toDay }
+        ),
       });
     }
   }
@@ -128,7 +149,11 @@ export function validateShifts(opts: {
         violations.push({
           userId,
           day: current.day,
-          message: `Only ${hours} h rest after the ${SHIFT_LABEL[previous.kind].toLowerCase()} shift on ${previous.day}; at least ${REST_HOURS} h is required.`,
+          message: text(
+            KEYS.shift.rest,
+            `Only ${hours} h rest after the ${SHIFT_LABEL[previous.kind].toLowerCase()} shift on ${previous.day}; at least ${REST_HOURS} h is required.`,
+            { hours, kind: previous.kind, day: previous.day, min: REST_HOURS }
+          ),
         });
       }
     }

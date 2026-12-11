@@ -4,14 +4,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
+import { useServerText } from '@/lib/i18n/serverText';
 import type {
   ApiInboxCounts,
   ApiInboxFolder,
   ApiInboxItem,
   ApiInboxItemDetail,
   ApiInboxList,
+  ApiServerText,
 } from '@/lib/api/types';
 import {
+  AiLanguageNote,
   AlertPane,
   BriefingPane,
   DecisionPane,
@@ -39,6 +42,12 @@ const CLOCK = {
   minute: '2-digit',
   hour12: false,
 } as const;
+
+/** What a row carries beside the shared contract. */
+type InboxRow = ApiInboxItem & { analysisLanguage?: string | null };
+
+/** The folded-away muted alerts, with the incident's keyed title. */
+type MutedRow = NonNullable<ApiInboxList['muted']> & { incidentTitleI18n?: ApiServerText | null };
 
 const FOLDERS: Array<{ key: ApiInboxFolder; nameKey: string; colour: string }> = [
   { key: 'need', nameKey: 'folder.need', colour: 'var(--pink-2)' },
@@ -90,6 +99,7 @@ export function InboxView() {
   const t = useTranslations('inbox');
   const format = useFormatter();
   const labels = useInboxLabels();
+  const serverText = useServerText();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -324,7 +334,8 @@ export function InboxView() {
                 {t('list.empty')}
               </div>
             ) : (
-              list.items.map((item) => {
+              list.items.map((row) => {
+                const item = row as InboxRow;
                 const tag = stateTag(item);
                 return (
                   <div
@@ -343,7 +354,7 @@ export function InboxView() {
                     }}
                   >
                     <span className="dot" aria-hidden="true" />
-                    <span className="ttl">{item.title}</span>
+                    <span className="ttl">{serverText(item.titleI18n ?? item.title)}</span>
                     <span className="tm">{format.dateTime(new Date(item.time), CLOCK)}</span>
                     <span className="pv">{item.preview}</span>
                     <span className="meta">
@@ -362,6 +373,7 @@ export function InboxView() {
                         </span>
                       )}
                       {item.muted && <span className="state">{t('state.muted')}</span>}
+                      <AiLanguageNote language={item.analysisLanguage} className="state" />
                     </span>
                   </div>
                 );
@@ -374,8 +386,13 @@ export function InboxView() {
                   count: list.muted.count,
                   b: (chunks) => <b>{chunks}</b>,
                 })}
-                {list.muted.incidentTitle
-                  ? ` · ${t('list.mutedPartOf', { title: list.muted.incidentTitle })}`
+                {(list.muted as MutedRow).incidentTitle
+                  ? ` · ${t('list.mutedPartOf', {
+                      title: serverText(
+                        (list.muted as MutedRow).incidentTitleI18n ??
+                          (list.muted as MutedRow).incidentTitle
+                      ),
+                    })}`
                   : ''}{' '}
                 ·{' '}
                 <button type="button" onClick={() => setUrl('alert', null)}>

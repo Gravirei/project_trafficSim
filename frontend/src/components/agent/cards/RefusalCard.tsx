@@ -2,12 +2,16 @@
 
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
+import { useServerText } from '@/lib/i18n/serverText';
 import type { ApiRefusalItem } from '@/lib/api/types';
 import { levelLabel, levelOf } from './levels';
 
 /**
  * The refusal card: the things the assistant can never do, and where a person
  * does them instead. One card lists everything a turn refused.
+ *
+ * The title and the explanation are message keys with their parameters, so the
+ * refusal is written in the reader's language.
  */
 
 const ROUTES: Record<string, string> = {
@@ -17,11 +21,12 @@ const ROUTES: Record<string, string> = {
 
 export function RefusalCard({ items }: { items: ApiRefusalItem[] }) {
   const t = useTranslations('agent');
+  const serverText = useServerText();
   const level = levelOf(3);
   const tabs = items
     .flatMap((item) => item.tabs)
     .filter((tab, index, all) => all.findIndex((other) => other.tab === tab.tab) === index);
-  const heading = items.length === 1 ? items[0].title : t('refusal.cannotDo');
+  const heading = items.length === 1 ? serverText(items[0].title) : t('refusal.cannotDo');
 
   return (
     <section className="axc-card c3 axc-refuse" role="region" aria-labelledby="axc-refusal-title">
@@ -37,8 +42,8 @@ export function RefusalCard({ items }: { items: ApiRefusalItem[] }) {
         <div>
           {items.map((item) => (
             <div key={item.topic}>
-              {items.length > 1 && <b>{item.title}</b>}
-              <div>{item.explanation}</div>
+              {items.length > 1 && <b>{serverText(item.title)}</b>}
+              <div>{serverText(item.explanation)}</div>
             </div>
           ))}
         </div>

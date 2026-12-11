@@ -1,4 +1,5 @@
 import pool from '../config/db';
+import { KEYS } from '../lib/i18n/keys/alerts';
 import type { DeviceRow } from './deviceSimulator';
 
 /**
@@ -11,6 +12,10 @@ import type { DeviceRow } from './deviceSimulator';
  * A rule may only have one live alert per junction. When its condition
  * persists, the existing alert is left alone; when it clears, the alert
  * resolves without operator action.
+ *
+ * Every rule writes two things: the English sentence, which the audit log, the
+ * CSV and the model read, and the message key with its parameters, which the
+ * console renders in the reader's language.
  */
 
 export type Severity = 'info' | 'warning' | 'critical';
@@ -41,6 +46,17 @@ export interface Rule {
   severity: Severity;
   title: (input: RuleInput) => string;
   detail: (input: RuleInput) => string;
+  /** The message key the console renders the title with. */
+  titleKey: string;
+  /**
+   * The message key the console renders the detail with. A rule whose detail
+   * has more than one shape picks the key that matches the sentence `detail`
+   * wrote, so a word such as a comms state is translated rather than passed in
+   * as an English parameter.
+   */
+  detailKey: (input: RuleInput) => string;
+  /** The parameters those two keys are rendered with. */
+  params: (input: RuleInput) => Record<string, string | number>;
   fires: (input: RuleInput) => boolean;
 }
 
@@ -56,6 +72,13 @@ export const RULES: Rule[] = [
     title: (i) => `Queue overflow on ${i.code}`,
     detail: (i) =>
       `An approach is holding ${Math.max(...i.queues)} vehicles, above the ${QUEUE_OVERFLOW} threshold.`,
+    titleKey: KEYS.queueOverflow.title,
+    detailKey: () => KEYS.queueOverflow.detail,
+    params: (i) => ({
+      code: i.code,
+      queue: Math.max(...i.queues),
+      threshold: QUEUE_OVERFLOW,
+    }),
     fires: (i) => i.queues.length > 0 && Math.max(...i.queues) > QUEUE_OVERFLOW,
   },
   {
@@ -64,6 +87,13 @@ export const RULES: Rule[] = [
     title: (i) => `Long wait at ${i.code}`,
     detail: (i) =>
       `A vehicle has waited ${Math.round(i.currentMaxWait)}s, above ${LONG_WAIT_SECONDS}s.`,
+    titleKey: KEYS.longWait.title,
+    detailKey: () => KEYS.longWait.detail,
+    params: (i) => ({
+      code: i.code,
+      seconds: Math.round(i.currentMaxWait),
+      threshold: LONG_WAIT_SECONDS,
+    }),
     // Deliberately the current wait, not the lifetime maximum: a maximum that
     // only ever rises would open this alert once and never resolve it.
     fires: (i) => i.currentMaxWait > LONG_WAIT_SECONDS,
@@ -74,6 +104,13 @@ export const RULES: Rule[] = [
     title: (i) => `Detector fault at ${i.code}`,
     detail: (i) =>
       `${i.device?.detector_faults ?? 0} of ${i.device?.detector_total ?? 0} detector loops report a fault. Actuated phasing is degraded.`,
+    titleKey: KEYS.detectorFault.title,
+    detailKey: () => KEYS.detectorFault.detail,
+    params: (i) => ({
+      code: i.code,
+      faults: i.device?.detector_faults ?? 0,
+      total: i.device?.detector_total ?? 0,
+    }),
     fires: (i) => (i.device?.detector_faults ?? 0) > 0,
   },
   {
@@ -82,6 +119,20 @@ export const RULES: Rule[] = [
     title: (i) => `Comms loss at ${i.code}`,
     detail: (i) =>
       `The cabinet has not reported for ${Math.round(i.heartbeatAge)}s and is ${i.device?.comms_state ?? 'unknown'}.`,
+    titleKey: KEYS.commsLoss.title,
+    detailKey: (i) => {
+      switch (i.device?.comms_state) {
+        case 'online':
+          return KEYS.commsLoss.detailOnline;
+        case 'degraded':
+          return KEYS.commsLoss.detailDegraded;
+        case 'offline':
+          return KEYS.commsLoss.detailOffline;
+        default:
+          return KEYS.commsLoss.detailUnknown;
+      }
+    },
+    params: (i) => ({ code: i.code, seconds: Math.round(i.heartbeatAge) }),
     // Pure: the heartbeat age is supplied rather than read from the clock, so
     // the same input always produces the same verdict.
     fires: (i) => {
@@ -95,6 +146,9 @@ export const RULES: Rule[] = [
     severity: 'warning',
     title: (i) => `${i.code} running on battery`,
     detail: () => 'Mains power is not detected; the cabinet is on battery backup.',
+    titleKey: KEYS.batteryPower.title,
+    detailKey: () => KEYS.batteryPower.detail,
+    params: (i) => ({ code: i.code }),
     fires: (i) => i.device?.power_state === 'battery',
   },
   {
@@ -102,6 +156,9 @@ export const RULES: Rule[] = [
     severity: 'warning',
     title: (i) => `Phase stuck at ${i.code}`,
     detail: (i) => `The controller has held the same phase for ${Math.round(i.phaseAge)}s.`,
+    titleKey: KEYS.phaseDrift.title,
+    detailKey: () => KEYS.phaseDrift.detail,
+    params: (i) => ({ code: i.code, seconds: Math.round(i.phaseAge) }),
     fires: (i) => i.phaseAge > PHASE_STUCK_SECONDS && i.mode !== 'manual',
   },
   {
@@ -112,6 +169,10 @@ export const RULES: Rule[] = [
       i.aiFallbackAge === null
         ? 'The AI layer is not active for this junction.'
         : 'The AI review did not apply and the controller kept its previous parameters.',
+    titleKey: KEYS.aiFallback.title,
+    detailKey: (i) =>
+      i.aiFallbackAge === null ? KEYS.aiFallback.detailInactive : KEYS.aiFallback.detailKept,
+    params: (i) => ({ code: i.code }),
     fires: (i) => i.aiFallbackAge !== null && i.aiFallbackAge < 300,
   },
 ];
@@ -123,6 +184,12 @@ export interface AlertRow {
   severity: Severity;
   title: string;
   detail: string | null;
+  /** The message key the console renders the title with; null before V029. */
+  title_key: string | null;
+  /** The message key the console renders the detail with; null before V029. */
+  detail_key: string | null;
+  /** The parameters those keys are rendered with; empty for a backfilled row. */
+  params: Record<string, string | number> | null;
   state: 'open' | 'acknowledged' | 'resolved';
   opened_at: string;
   acknowledged_by: number | null;
@@ -202,11 +269,22 @@ export class AlertEngine {
 
       fired.push(rule.name);
       await pool.query(
-        `INSERT INTO alerts (junction_id, rule, severity, title, detail)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO alerts (junction_id, rule, severity, title, detail, title_key, detail_key, params)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
          ON CONFLICT (junction_id, rule) WHERE state <> 'resolved'
-         DO UPDATE SET title = EXCLUDED.title, detail = EXCLUDED.detail`,
-        [input.junctionId, rule.name, rule.severity, rule.title(input), rule.detail(input)]
+         DO UPDATE SET title = EXCLUDED.title, detail = EXCLUDED.detail,
+                       title_key = EXCLUDED.title_key, detail_key = EXCLUDED.detail_key,
+                       params = EXCLUDED.params`,
+        [
+          input.junctionId,
+          rule.name,
+          rule.severity,
+          rule.title(input),
+          rule.detail(input),
+          rule.titleKey,
+          rule.detailKey(input),
+          JSON.stringify(rule.params(input)),
+        ]
       );
     }
 
@@ -227,7 +305,8 @@ export class AlertEngine {
     }
 
     const result = await pool.query<AlertRow>(
-      `SELECT id, junction_id, rule, severity, title, detail, state, opened_at,
+      `SELECT id, junction_id, rule, severity, title, detail, title_key, detail_key, params,
+              state, opened_at,
               acknowledged_by, acknowledged_at, ack_note, resolved_at,
               incident_id, muted
          FROM alerts
@@ -241,7 +320,8 @@ export class AlertEngine {
 
   async findById(alertId: string): Promise<AlertRow | null> {
     const result = await pool.query<AlertRow>(
-      `SELECT id, junction_id, rule, severity, title, detail, state, opened_at,
+      `SELECT id, junction_id, rule, severity, title, detail, title_key, detail_key, params,
+              state, opened_at,
               acknowledged_by, acknowledged_at, ack_note, resolved_at,
               incident_id, muted
          FROM alerts WHERE id = $1`,

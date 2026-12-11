@@ -15,6 +15,8 @@ import {
   updateMaintainer,
 } from '../../../maintainers/service';
 import { PERMISSIONS, TEMPLATES } from '../../../maintainers/permissions';
+import { text } from '../../../i18n/text';
+import { KEYS, slotParams } from '../../../i18n/keys/cards';
 import { objectSchema } from '../../tools/types';
 import {
   auditMeta,
@@ -24,6 +26,7 @@ import {
   type Check,
   type DiffRow,
   type Field,
+  type PreviewText,
 } from '../types';
 
 /**
@@ -41,10 +44,6 @@ const TEMPLATE_NAME: Record<string, string> = {
   senior: 'Senior technician',
 };
 
-const PERMISSION_NAME: Record<string, string> = Object.fromEntries(
-  PERMISSIONS.map((permission) => [permission, permission])
-);
-
 const PERMISSION_TEXT: Record<string, string> = {
   control: 'take control',
   mode: 'switch mode',
@@ -52,13 +51,65 @@ const PERMISSION_TEXT: Record<string, string> = {
   preempt: 'pre-empt',
 };
 
-function permissionLine(template: string): string {
+/** The four permissions the message files know by name. */
+const KNOWN_PERMISSIONS = new Set<string>(PERMISSIONS);
+
+/** The role template as a card shows it: the name, or the id if we do not know it. */
+function templateValue(template: string): PreviewText {
+  const english = TEMPLATE_NAME[template] ?? template;
+  return text(KEYS.value.template, english, { template });
+}
+
+/** A list of permissions as a card shows it, or the ids if one is unknown. */
+function permissionValue(ids: string[]): PreviewText {
+  if (ids.length === 0) return text(KEYS.value.none, 'none');
+  const english = ids.join(', ');
+  if (!ids.every((id) => KNOWN_PERMISSIONS.has(id))) return english;
+  return text(
+    KEYS.value.permissions,
+    english,
+    slotParams({ names: ['p'], items: ids.map((id) => ({ p: id })), max: 4, sep: 'ps' })
+  );
+}
+
+/** A zone with the role held in it, or just the zone. */
+function zoneValue(name: string, role?: 'primary' | 'backup'): PreviewText {
+  if (role === undefined) return name;
+  return text(KEYS.value.zoneRole, `${name} · ${role}`, { zone: name, role });
+}
+
+/** Every zone a person covers, with the role held in each. */
+function zonesValue(entries: Array<{ name: string; role: 'primary' | 'backup' }>): PreviewText {
+  if (entries.length === 0) return text(KEYS.value.none, 'none');
+  return text(
+    KEYS.value.zones,
+    entries.map((entry) => `${entry.name} · ${entry.role}`).join(', '),
+    slotParams({
+      names: ['z', 'r'],
+      items: entries.map((entry) => ({ z: entry.name, r: entry.role })),
+      max: 16,
+      sep: 'zs',
+    })
+  );
+}
+
+function permissionLine(template: string): PreviewText {
   const held = TEMPLATES[template as keyof typeof TEMPLATES] ?? [];
   const names = [
     'acknowledge alerts',
     ...held.map((permission) => PERMISSION_TEXT[permission] ?? permission),
   ];
-  return `${TEMPLATE_NAME[template] ?? template} permissions: ${names.join(', ')}.`;
+  const english = `${TEMPLATE_NAME[template] ?? template} permissions: ${names.join(', ')}.`;
+  if (!held.every((permission) => KNOWN_PERMISSIONS.has(permission))) return english;
+  return text(KEYS.check.permissions, english, {
+    template,
+    ...slotParams({
+      names: ['p'],
+      items: held.map((permission) => ({ p: permission })),
+      max: 4,
+      sep: 'ps',
+    }),
+  });
 }
 
 function firstName(name: string): string {
@@ -188,7 +239,9 @@ const inviteAction: ActionDefinition<typeof inviteSchema> = {
   async preview(_ctx, params): Promise<ActionPreview> {
     const checks: Check[] = [];
     const fields: Field[] = [];
-    const rows: DiffRow[] = [{ label: 'Name', before: '—', after: params.fullName }];
+    const rows: DiffRow[] = [
+      { label: text(KEYS.row.name, 'Name'), before: '—', after: params.fullName },
+    ];
 
     // A username the model gave, or one the card suggests and the person may
     // change before approving.
@@ -196,18 +249,22 @@ const inviteAction: ActionDefinition<typeof inviteSchema> = {
     if (params.username === undefined) {
       fields.push({
         name: 'username',
-        label: 'Username',
-        placeholder: username || 'first name, lowercase',
+        label: text(KEYS.field.username, 'Username'),
+        placeholder: username || text(KEYS.field.usernamePlaceholder, 'first name, lowercase'),
         value: username,
         type: 'text',
       });
     } else {
-      rows.push({ label: 'Username', before: '—', after: params.username });
+      rows.push({
+        label: text(KEYS.row.username, 'Username'),
+        before: '—',
+        after: params.username,
+      });
     }
     rows.push({
-      label: 'Role',
+      label: text(KEYS.row.role, 'Role'),
       before: '—',
-      after: TEMPLATE_NAME[params.template] ?? params.template,
+      after: templateValue(params.template),
     });
 
     const zones = await coverage();
@@ -219,7 +276,10 @@ const inviteAction: ActionDefinition<typeof inviteSchema> = {
           candidate.slug.toLowerCase() === entry.zone.toLowerCase()
       );
       if (!zone) {
-        checks.push({ level: 'bad', text: `No zone called ${entry.zone}.` });
+        checks.push({
+          level: 'bad',
+          text: text(KEYS.check.noZone, `No zone called ${entry.zone}.`, { zone: entry.zone }),
+        });
         continue;
       }
       const role = entry.role ?? 'primary';
@@ -227,21 +287,30 @@ const inviteAction: ActionDefinition<typeof inviteSchema> = {
       if (entry.role === undefined) {
         fields.push({
           name: `role:${entry.zone}`,
-          label: `Role in ${zone.name} (primary or backup)`,
+          label: text(KEYS.field.roleIn, `Role in ${zone.name} (primary or backup)`, {
+            zone: zone.name,
+          }),
           placeholder: 'primary',
           value: 'primary',
           type: 'text',
         });
-        rows.push({ label: 'Zone', before: '—', after: zone.name });
+        rows.push({ label: text(KEYS.row.zone, 'Zone'), before: '—', after: zone.name });
       } else {
-        rows.push({ label: 'Zone', before: '—', after: `${zone.name} · ${entry.role}` });
+        rows.push({
+          label: text(KEYS.row.zone, 'Zone'),
+          before: '—',
+          after: zoneValue(zone.name, entry.role),
+        });
       }
       if (role === 'primary' && zone.primaries.length > 0) {
+        const names = zone.primaries.map((person) => firstName(person.name)).join(', ');
         checks.push({
           level: 'warn',
-          text: `${zone.name} will have two primaries (${zone.primaries
-            .map((person) => firstName(person.name))
-            .join(', ')} and ${firstName(params.fullName)}).`,
+          text: text(
+            KEYS.check.twoPrimaries,
+            `${zone.name} will have two primaries (${names} and ${firstName(params.fullName)}).`,
+            { zone: zone.name, names, name: firstName(params.fullName) }
+          ),
         });
       }
     }
@@ -250,35 +319,54 @@ const inviteAction: ActionDefinition<typeof inviteSchema> = {
     if (username === '') {
       checks.push({
         level: 'warn',
-        text: 'A username is needed: the name has no letters to build one from.',
+        text: text(
+          KEYS.check.usernameNeeded,
+          'A username is needed: the name has no letters to build one from.'
+        ),
       });
     } else if (taken) {
-      checks.push({ level: 'bad', text: `The username “${username}” is taken.` });
+      checks.push({
+        level: 'bad',
+        text: text(KEYS.check.usernameTaken, `The username “${username}” is taken.`, { username }),
+      });
     } else {
-      checks.push({ level: 'ok', text: `Username “${username}” is free.` });
+      checks.push({
+        level: 'ok',
+        text: text(KEYS.check.usernameFree, `Username “${username}” is free.`, { username }),
+      });
     }
     if (params.email && (await UserModel.findByEmail(params.email))) {
-      checks.push({ level: 'bad', text: `That email address is already registered.` });
+      checks.push({
+        level: 'bad',
+        text: text(KEYS.check.emailRegistered, 'That email address is already registered.'),
+      });
     }
     checks.push({ level: 'ok', text: permissionLine(params.template) });
 
     if (!params.email) {
       fields.push({
         name: 'email',
-        label: 'Email for the invite',
-        placeholder: `${username || 'first name'}@greenwave.rajshahi.gov.bd`,
+        label: text(KEYS.field.inviteEmail, 'Email for the invite'),
+        placeholder:
+          username === ''
+            ? text(KEYS.field.emailPlaceholderNoName, 'first name@greenwave.rajshahi.gov.bd')
+            : `${username}@greenwave.rajshahi.gov.bd`,
         type: 'email',
       });
     }
 
     return {
-      title: 'Invite a maintainer',
-      verb: 'Create invite',
+      title: text(KEYS.title.invite, 'Invite a maintainer'),
+      verb: text(KEYS.verb.createInvite, 'Create invite'),
       rows,
       checks,
       fields: fields.length > 0 ? fields : undefined,
       undoable: false,
-      doneNote: `Invite expires in ${INVITE_TTL_HOURS} h. Recorded in the audit log.`,
+      doneNote: text(
+        KEYS.done.inviteExpires,
+        `Invite expires in ${INVITE_TTL_HOURS} h. Recorded in the audit log.`,
+        { hours: INVITE_TTL_HOURS }
+      ),
       // Only what the card was built from: a value the person edits in a field
       // is not part of the state the card describes.
       fingerprint: fingerprint({
@@ -420,10 +508,17 @@ const updateAction: ActionDefinition<typeof updateSchema> = {
     const person = await findPerson(params.username);
     if (!person) {
       return {
-        title: 'Edit a maintainer',
-        verb: 'Approve',
+        title: text(KEYS.title.edit, 'Edit a maintainer'),
+        verb: text(KEYS.verb.approve, 'Approve'),
         rows: [],
-        checks: [{ level: 'bad', text: `No maintainer called ${params.username}.` }],
+        checks: [
+          {
+            level: 'bad',
+            text: text(KEYS.check.noMaintainer, `No maintainer called ${params.username}.`, {
+              username: params.username,
+            }),
+          },
+        ],
         undoable: false,
         fingerprint: fingerprint(params),
       };
@@ -432,54 +527,85 @@ const updateAction: ActionDefinition<typeof updateSchema> = {
     const rows: DiffRow[] = [];
     const checks: Check[] = [];
     if (params.fullName !== undefined && params.fullName !== person.fullName) {
-      rows.push({ label: 'Name', before: person.fullName, after: params.fullName });
+      rows.push({
+        label: text(KEYS.row.name, 'Name'),
+        before: person.fullName,
+        after: params.fullName,
+      });
     }
     if (params.title !== undefined) {
-      rows.push({ label: 'Title', before: '—', after: params.title ?? '—' });
+      rows.push({
+        label: text(KEYS.row.title, 'Title'),
+        before: '—',
+        after: params.title ?? '—',
+      });
     }
     if (params.phone !== undefined) {
-      rows.push({ label: 'Phone', before: '—', after: params.phone ?? '—' });
+      rows.push({
+        label: text(KEYS.row.phone, 'Phone'),
+        before: '—',
+        after: params.phone ?? '—',
+      });
     }
     if (params.permissions) {
       rows.push({
-        label: 'Permissions',
-        before: person.permissions.map((p) => PERMISSION_NAME[p] ?? p).join(', ') || 'none',
-        after: params.permissions.join(', ') || 'none',
+        label: text(KEYS.row.permissions, 'Permissions'),
+        before: permissionValue(person.permissions),
+        after: permissionValue(params.permissions),
       });
       const wanted: string[] = params.permissions;
       const lost = person.permissions.filter((p) => !wanted.includes(p));
       if (lost.length > 0) {
+        const name = firstName(person.fullName);
         checks.push({
           level: 'warn',
-          text: `${firstName(person.fullName)} loses ${lost.join(', ')}.`,
+          text: text(KEYS.check.loses, `${name} loses ${lost.join(', ')}.`, {
+            name,
+            ...slotParams({
+              names: ['p'],
+              items: lost.map((p) => ({ p })),
+              max: 4,
+              sep: 'ps',
+            }),
+          }),
         });
       }
     }
     if (params.zones) {
       const zones = await coverage();
-      const before = person.zones.map((zone) => `${zone.name} · ${zone.role}`).join(', ') || 'none';
-      const after =
-        params.zones.map((entry) => `${entry.zone} · ${entry.role}`).join(', ') || 'none';
-      rows.push({ label: 'Zones', before, after });
+      rows.push({
+        label: text(KEYS.row.zones, 'Zones'),
+        before: zonesValue(person.zones.map((zone) => ({ name: zone.name, role: zone.role }))),
+        after: zonesValue(params.zones.map((entry) => ({ name: entry.zone, role: entry.role }))),
+      });
       for (const entry of params.zones) {
         if (!zones.some((zone) => zone.name.toLowerCase() === entry.zone.toLowerCase())) {
-          checks.push({ level: 'bad', text: `No zone called ${entry.zone}.` });
+          checks.push({
+            level: 'bad',
+            text: text(KEYS.check.noZone, `No zone called ${entry.zone}.`, { zone: entry.zone }),
+          });
         }
       }
     }
     if (rows.length === 0) {
-      checks.push({ level: 'warn', text: 'Nothing would change.' });
+      checks.push({
+        level: 'warn',
+        text: text(KEYS.check.nothingChanges, 'Nothing would change.'),
+      });
     } else if (checks.length === 0) {
-      checks.push({ level: 'ok', text: 'Runs as you, with your permissions.' });
+      checks.push({
+        level: 'ok',
+        text: text(KEYS.check.runsAsYou, 'Runs as you, with your permissions.'),
+      });
     }
 
     return {
-      title: `Edit ${person.fullName}`,
-      verb: 'Approve',
+      title: text(KEYS.title.editNamed, `Edit ${person.fullName}`, { name: person.fullName }),
+      verb: text(KEYS.verb.approve, 'Approve'),
       rows,
       checks,
       undoable: true,
-      doneNote: 'Recorded in the audit log.',
+      doneNote: text(KEYS.done.recorded, 'Recorded in the audit log.'),
       fingerprint: fingerprint({
         person: person.id,
         fullName: person.fullName,
@@ -558,22 +684,47 @@ const resendAction: ActionDefinition<typeof usernameSchema> = {
   async preview(_ctx, params): Promise<ActionPreview> {
     const person = await findPerson(params.username);
     const checks: Check[] = [];
-    if (!person) checks.push({ level: 'bad', text: `No maintainer called ${params.username}.` });
-    else if (person.status !== 'invited') {
-      checks.push({ level: 'bad', text: `${person.fullName} has already accepted the invite.` });
+    if (!person) {
+      checks.push({
+        level: 'bad',
+        text: text(KEYS.check.noMaintainer, `No maintainer called ${params.username}.`, {
+          username: params.username,
+        }),
+      });
+    } else if (person.status !== 'invited') {
+      checks.push({
+        level: 'bad',
+        text: text(
+          KEYS.check.alreadyAccepted,
+          `${person.fullName} has already accepted the invite.`,
+          {
+            name: person.fullName,
+          }
+        ),
+      });
     } else {
       checks.push({
         level: 'ok',
-        text: 'The old link stops working the moment the new one is issued.',
+        text: text(
+          KEYS.check.oldLinkStops,
+          'The old link stops working the moment the new one is issued.'
+        ),
       });
     }
+    const name = person?.fullName ?? params.username;
     return {
-      title: `Resend ${person?.fullName ?? params.username}'s invite`,
-      verb: 'Resend invite',
-      rows: [{ label: 'Invite', before: 'Pending', after: 'New link' }],
+      title: text(KEYS.title.resend, `Resend ${name}'s invite`, { name }),
+      verb: text(KEYS.verb.resendInvite, 'Resend invite'),
+      rows: [
+        {
+          label: text(KEYS.row.invite, 'Invite'),
+          before: text(KEYS.value.pending, 'Pending'),
+          after: text(KEYS.value.newLink, 'New link'),
+        },
+      ],
       checks,
       undoable: false,
-      doneNote: 'The link is shown once, on your screen.',
+      doneNote: text(KEYS.done.linkShownOnce, 'The link is shown once, on your screen.'),
       fingerprint: fingerprint({ person: person?.id ?? null, status: person?.status ?? null }),
     };
   },
@@ -603,20 +754,36 @@ const signOutAction: ActionDefinition<typeof usernameSchema> = {
   async preview(_ctx, params): Promise<ActionPreview> {
     const person = await findPerson(params.username);
     const checks: Check[] = [];
-    if (!person) checks.push({ level: 'bad', text: `No maintainer called ${params.username}.` });
-    else {
+    if (!person) {
+      checks.push({
+        level: 'bad',
+        text: text(KEYS.check.noMaintainer, `No maintainer called ${params.username}.`, {
+          username: params.username,
+        }),
+      });
+    } else {
       checks.push({
         level: 'ok',
-        text: 'Every token they hold stops working, and any live connection is dropped.',
+        text: text(
+          KEYS.check.tokensStop,
+          'Every token they hold stops working, and any live connection is dropped.'
+        ),
       });
     }
+    const name = person?.fullName ?? params.username;
     return {
-      title: `Sign ${person?.fullName ?? params.username} out everywhere`,
-      verb: 'Sign out',
-      rows: [{ label: 'Sessions', before: 'Open', after: 'Closed' }],
+      title: text(KEYS.title.signOut, `Sign ${name} out everywhere`, { name }),
+      verb: text(KEYS.verb.signOut, 'Sign out'),
+      rows: [
+        {
+          label: text(KEYS.row.sessions, 'Sessions'),
+          before: text(KEYS.value.open, 'Open'),
+          after: text(KEYS.value.closed, 'Closed'),
+        },
+      ],
       checks,
       undoable: false,
-      doneNote: 'Recorded in the audit log.',
+      doneNote: text(KEYS.done.recorded, 'Recorded in the audit log.'),
       fingerprint: fingerprint({ person: person?.id ?? null }),
     };
   },
@@ -643,31 +810,59 @@ const suspendAction: ActionDefinition<typeof usernameSchema> = {
   async preview(_ctx, params): Promise<ActionPreview> {
     const person = await findPerson(params.username);
     const checks: Check[] = [];
-    if (!person) checks.push({ level: 'bad', text: `No maintainer called ${params.username}.` });
-    else {
+    if (!person) {
+      checks.push({
+        level: 'bad',
+        text: text(KEYS.check.noMaintainer, `No maintainer called ${params.username}.`, {
+          username: params.username,
+        }),
+      });
+    } else {
       if (person.status === 'suspended') {
-        checks.push({ level: 'bad', text: `${person.fullName} is already suspended.` });
+        checks.push({
+          level: 'bad',
+          text: text(KEYS.check.alreadySuspended, `${person.fullName} is already suspended.`, {
+            name: person.fullName,
+          }),
+        });
       }
       checks.push({
         level: 'ok',
-        text: 'No junction is under their control: the suspension releases every lock they hold.',
+        text: text(
+          KEYS.check.releasesLocks,
+          'No junction is under their control: the suspension releases every lock they hold.'
+        ),
       });
+      const count = person.zones.length;
       checks.push({
         level: 'warn',
-        text: `${person.zones.length} zone assignment(s) stay, so reactivating restores their cover.`,
+        text: text(
+          KEYS.check.assignmentsStay,
+          `${count} zone assignment${count === 1 ? '' : 's'} stay, so reactivating restores their cover.`,
+          { count }
+        ),
       });
     }
+    const name = person?.fullName ?? params.username;
     return {
-      title: `Suspend ${person?.fullName ?? params.username}`,
-      verb: 'Suspend',
+      title: text(KEYS.title.suspend, `Suspend ${name}`, { name }),
+      verb: text(KEYS.verb.suspend, 'Suspend'),
       typed: person?.username ?? params.username,
       rows: [
-        { label: 'Account', before: person ? `@${person.username}` : '—', after: 'Suspended' },
-        { label: 'Zones', before: person ? String(person.zones.length) : '—', after: 'Uncovered' },
+        {
+          label: text(KEYS.row.account, 'Account'),
+          before: person ? `@${person.username}` : '—',
+          after: text(KEYS.value.suspended, 'Suspended'),
+        },
+        {
+          label: text(KEYS.row.zones, 'Zones'),
+          before: person ? String(person.zones.length) : '—',
+          after: text(KEYS.value.uncovered, 'Uncovered'),
+        },
       ],
       checks,
       undoable: true,
-      doneNote: 'Recorded in the audit log.',
+      doneNote: text(KEYS.done.recorded, 'Recorded in the audit log.'),
       fingerprint: fingerprint({ person: person?.id ?? null, status: person?.status ?? null }),
     };
   },
@@ -700,23 +895,47 @@ const reactivateAction: ActionDefinition<typeof usernameSchema> = {
   async preview(_ctx, params): Promise<ActionPreview> {
     const person = await findPerson(params.username);
     const checks: Check[] = [];
-    if (!person) checks.push({ level: 'bad', text: `No maintainer called ${params.username}.` });
-    else if (person.status !== 'suspended') {
-      checks.push({ level: 'bad', text: `${person.fullName} is not suspended.` });
+    if (!person) {
+      checks.push({
+        level: 'bad',
+        text: text(KEYS.check.noMaintainer, `No maintainer called ${params.username}.`, {
+          username: params.username,
+        }),
+      });
+    } else if (person.status !== 'suspended') {
+      checks.push({
+        level: 'bad',
+        text: text(KEYS.check.notSuspended, `${person.fullName} is not suspended.`, {
+          name: person.fullName,
+        }),
+      });
     } else {
+      const zones = person.zones.map((zone) => zone.name).join(', ');
       checks.push({
         level: 'ok',
-        text: `Sign-in is restored, and they cover ${person.zones.map((z) => z.name).join(', ') || 'no zone'}.`,
+        text:
+          zones === ''
+            ? text(KEYS.check.restoredNoZone, 'Sign-in is restored, and they cover no zone.')
+            : text(KEYS.check.restoredZones, `Sign-in is restored, and they cover ${zones}.`, {
+                zones,
+              }),
       });
     }
+    const name = person?.fullName ?? params.username;
     return {
-      title: `Reactivate ${person?.fullName ?? params.username}`,
-      verb: 'Reactivate',
+      title: text(KEYS.title.reactivate, `Reactivate ${name}`, { name }),
+      verb: text(KEYS.verb.reactivate, 'Reactivate'),
       typed: person?.username ?? params.username,
-      rows: [{ label: 'Account', before: 'Suspended', after: 'Active' }],
+      rows: [
+        {
+          label: text(KEYS.row.account, 'Account'),
+          before: text(KEYS.value.suspended, 'Suspended'),
+          after: text(KEYS.value.active, 'Active'),
+        },
+      ],
       checks,
       undoable: true,
-      doneNote: 'Recorded in the audit log.',
+      doneNote: text(KEYS.done.recorded, 'Recorded in the audit log.'),
       fingerprint: fingerprint({ person: person?.id ?? null, status: person?.status ?? null }),
     };
   },
@@ -749,36 +968,60 @@ const deleteAction: ActionDefinition<typeof usernameSchema> = {
   async preview(_ctx, params): Promise<ActionPreview> {
     const person = await findPerson(params.username);
     const checks: Check[] = [];
-    if (!person) checks.push({ level: 'bad', text: `No maintainer called ${params.username}.` });
-    else {
+    if (!person) {
+      checks.push({
+        level: 'bad',
+        text: text(KEYS.check.noMaintainer, `No maintainer called ${params.username}.`, {
+          username: params.username,
+        }),
+      });
+    } else {
       const audit = await pool.query<{ n: string }>(
         'SELECT COUNT(*)::text AS n FROM audit_log WHERE actor_id = $1',
         [person.id]
       );
+      const count = Number(audit.rows[0]?.n ?? 0);
       checks.push({
         level: 'ok',
-        text: `${audit.rows[0]?.n ?? 0} audit entries are kept, and will show as a deleted user.`,
+        text: text(
+          KEYS.check.auditKept,
+          `${count} audit ${count === 1 ? 'entry is' : 'entries are'} kept, and will show as a deleted user.`,
+          { count }
+        ),
       });
       checks.push({
         level: 'warn',
-        text: 'This cannot be undone. If they might come back, keep them suspended instead.',
+        text: text(
+          KEYS.check.cannotBeUndone,
+          'This cannot be undone. If they might come back, keep them suspended instead.'
+        ),
       });
     }
+    const name = person?.fullName ?? params.username;
     return {
-      title: `Delete ${person?.fullName ?? params.username}'s account`,
-      verb: 'Delete account',
+      title: text(KEYS.title.deleteAccount, `Delete ${name}'s account`, { name }),
+      verb: text(KEYS.verb.deleteAccount, 'Delete account'),
       typed: person?.username ?? params.username,
       rows: [
         {
-          label: 'Account',
-          before: person ? `@${person.username} · ${person.status}` : '—',
-          after: 'Deleted',
+          label: text(KEYS.row.account, 'Account'),
+          before: person
+            ? text(KEYS.value.accountStatus, `@${person.username} · ${person.status}`, {
+                username: person.username,
+                status: person.status,
+              })
+            : '—',
+          after: text(KEYS.value.deleted, 'Deleted'),
         },
-        { label: 'Zones', before: person ? String(person.zones.length) : '—', after: '—' },
+        {
+          label: text(KEYS.row.zones, 'Zones'),
+          before: person ? String(person.zones.length) : '—',
+          after: '—',
+        },
       ],
       checks,
       undoable: false,
-      doneNote: 'Account deleted. Audit entries kept.',
+      doneNote: text(KEYS.done.accountDeleted, 'Account deleted. Audit entries kept.'),
       fingerprint: fingerprint({ person: person?.id ?? null }),
     };
   },

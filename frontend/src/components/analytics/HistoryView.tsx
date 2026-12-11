@@ -8,6 +8,8 @@ import { useSession } from '@/components/auth/SessionProvider';
 import { ChartCanvas } from '@/components/charts/ChartCanvas';
 import { alpha, type ChartColors } from '@/components/charts/theme';
 import { NETWORK_TIME_ZONE, fromLocalInput, toLocalInput } from '@/lib/format';
+import { alertDetail, alertTitle, type KeyedAlert } from '@/lib/i18n/alertText';
+import { useServerText } from '@/lib/i18n/serverText';
 import type {
   ApiHistoryEvent,
   ApiHistoryRow,
@@ -16,6 +18,9 @@ import type {
 } from '@/lib/api/types';
 import { HistoryTable, rowWait } from './HistoryTable';
 import { usePanel } from './usePanel';
+
+/** An alert in the event stream, with the key and parameters it now carries. */
+type KeyedEvent = ApiHistoryEvent & KeyedAlert;
 
 const INTERVAL_COLOR: Record<string, string> = {
   G: '#3fcfb6',
@@ -174,6 +179,7 @@ function MiniJunction({
 export function HistoryView() {
   const t = useTranslations('history');
   const format = useFormatter();
+  const serverText = useServerText();
   const { api, status } = useSession();
   const router = useRouter();
   const pathname = usePathname();
@@ -856,32 +862,37 @@ export function HistoryView() {
                   <span className="ev" style={{ cursor: 'default' }}>
                     <span className="day">{group.day}</span>
                   </span>
-                  {group.items.map((event) => (
-                    <button
-                      key={`${event.kind}-${event.id}`}
-                      type="button"
-                      className="ev"
-                      onClick={() => jumpTo(event.at)}
-                    >
-                      <span className="tm">{format.dateTime(new Date(event.at), CLOCK)}</span>
-                      <span>
-                        <b>
-                          <span className={`sev ${event.severity}`} />
-                          {event.title}
-                        </b>
-                        <span className="d">
-                          {event.detail ?? event.rule ?? event.tag}
-                          {event.resolvedAt
-                            ? ` · ${t('events.resolved', {
-                                time: format.dateTime(new Date(event.resolvedAt), CLOCK),
-                              })}`
-                            : event.state
-                              ? ` · ${event.state}`
-                              : ''}
+                  {group.items.map((row) => {
+                    const event = row as KeyedEvent;
+                    return (
+                      <button
+                        key={`${event.kind}-${event.id}`}
+                        type="button"
+                        className="ev"
+                        onClick={() => jumpTo(event.at)}
+                      >
+                        <span className="tm">{format.dateTime(new Date(event.at), CLOCK)}</span>
+                        <span>
+                          <b>
+                            <span className={`sev ${event.severity}`} />
+                            {serverText(alertTitle(event))}
+                          </b>
+                          <span className="d">
+                            {event.detail_key
+                              ? serverText(alertDetail(event))
+                              : (event.detail ?? event.rule ?? event.tag)}
+                            {event.resolvedAt
+                              ? ` · ${t('events.resolved', {
+                                  time: format.dateTime(new Date(event.resolvedAt), CLOCK),
+                                })}`
+                              : event.state
+                                ? ` · ${event.state}`
+                                : ''}
+                          </span>
                         </span>
-                      </span>
-                    </button>
-                  ))}
+                      </button>
+                    );
+                  })}
                 </div>
               ))
             )}

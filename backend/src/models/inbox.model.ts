@@ -1,4 +1,5 @@
 import pool from '../config/db';
+import type { I18nText } from '../lib/i18n/text';
 
 /**
  * The Agent inbox: incidents, suggestions, briefings and their read state.
@@ -6,6 +7,10 @@ import pool from '../config/db';
  * Security: every value is a bound parameter. `junction_ids` is a text array
  * the analysers fill from junction ids the database already holds, and the
  * routes scope every read to the junctions the caller may see.
+ *
+ * Every row keeps the English it was written with — the audit log, the work
+ * order and the model read that — and, beside it, the message key with its
+ * parameters that the console renders in the reader's language.
  */
 
 export type ItemKind = 'suggestion' | 'incident' | 'alert' | 'decision' | 'briefing';
@@ -15,10 +20,16 @@ export interface IncidentRow {
   key: string;
   kind: string;
   title: string;
+  /** The title as a message key and its parameters; null before V030. */
+  title_i18n: I18nText | null;
   severity: string;
   rules: string[];
   junction_ids: string[];
   analysis: string;
+  /** The analysis as a message key, when a template wrote it. */
+  analysis_i18n: I18nText | null;
+  /** The language a model wrote the prose in, when a model wrote it. */
+  analysis_language: string | null;
   confidence: number;
   steps: unknown;
   status: string;
@@ -32,7 +43,15 @@ export interface SuggestionRow {
   kind: string;
   junction_ids: string[];
   title: string;
+  /** The title as a message key and its parameters; null before V030. */
+  title_i18n: I18nText | null;
   why: string[];
+  /** The same lines as message keys; empty when a model wrote them. */
+  why_i18n: I18nText[];
+  /** The analysis as a message key, when a template wrote one. */
+  analysis_i18n: I18nText | null;
+  /** The language a model wrote the prose in, when a model wrote it. */
+  analysis_language: string | null;
   action: Record<string, unknown>;
   test: unknown;
   test_reason: string | null;
@@ -61,16 +80,35 @@ function num(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** A stored message key with its parameters, or null when the row has none. */
+function keyed(value: unknown): I18nText | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const entry = value as Partial<I18nText>;
+  return typeof entry.key === 'string' && entry.key !== '' ? (entry as I18nText) : null;
+}
+
+function keyedList(value: unknown): I18nText[] {
+  if (!Array.isArray(value)) return [];
+  return value.map(keyed).filter((entry): entry is I18nText => entry !== null);
+}
+
+function language(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
 function toIncident(row: Record<string, unknown>): IncidentRow {
   return {
     id: String(row.id),
     key: String(row.key),
     kind: String(row.kind),
     title: String(row.title),
+    title_i18n: keyed(row.title_i18n),
     severity: String(row.severity),
     rules: (row.rules as string[]) ?? [],
     junction_ids: (row.junction_ids as string[]) ?? [],
     analysis: String(row.analysis ?? ''),
+    analysis_i18n: keyed(row.analysis_i18n),
+    analysis_language: language(row.analysis_language),
     confidence: num(row.confidence),
     steps: row.steps ?? [],
     status: String(row.status),
@@ -86,7 +124,11 @@ function toSuggestion(row: Record<string, unknown>): SuggestionRow {
     kind: String(row.kind),
     junction_ids: (row.junction_ids as string[]) ?? [],
     title: String(row.title),
+    title_i18n: keyed(row.title_i18n),
     why: (row.why as string[]) ?? [],
+    why_i18n: keyedList(row.why_i18n),
+    analysis_i18n: keyed(row.analysis_i18n),
+    analysis_language: language(row.analysis_language),
     action: (row.action as Record<string, unknown>) ?? {},
     test: row.test ?? null,
     test_reason:
@@ -106,9 +148,9 @@ function toSuggestion(row: Record<string, unknown>): SuggestionRow {
 }
 
 const INCIDENT_COLUMNS =
-  'id, key, kind, title, severity, rules, junction_ids, analysis, confidence, steps, status, opened_at, resolved_at';
+  'id, key, kind, title, title_i18n, severity, rules, junction_ids, analysis, analysis_i18n, analysis_language, confidence, steps, status, opened_at, resolved_at';
 const SUGGESTION_COLUMNS =
-  'id, key, kind, junction_ids, title, why, action, test, test_reason, safety, confidence, risk, status, decided_by, decided_at, reason, source, created_at, expires_at';
+  'id, key, kind, junction_ids, title, title_i18n, why, why_i18n, analysis_i18n, analysis_language, action, test, test_reason, safety, confidence, risk, status, decided_by, decided_at, reason, source, created_at, expires_at';
 
 export const InboxModel = {
   /**
@@ -119,29 +161,41 @@ export const InboxModel = {
     key: string;
     kind: string;
     title: string;
+    /** The title as a message key and its parameters. */
+    titleI18n?: I18nText | null;
     severity: string;
     rules: string[];
     junctionIds: string[];
     analysis: string;
+    /** The analysis as a message key, when a template wrote it. */
+    analysisI18n?: I18nText | null;
+    /** The language a model wrote the prose in, when a model wrote it. */
+    analysisLanguage?: string | null;
     confidence: number;
     steps?: unknown;
   }): Promise<IncidentRow> {
     const result = await pool.query(
-      `INSERT INTO incident (key, kind, title, severity, rules, junction_ids, analysis, confidence, steps)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)
+      `INSERT INTO incident (key, kind, title, title_i18n, severity, rules, junction_ids, analysis,
+                             analysis_i18n, analysis_language, confidence, steps)
+       VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9::jsonb,$10,$11,$12::jsonb)
        ON CONFLICT (key) WHERE status = 'open' DO UPDATE SET
-         title = EXCLUDED.title, severity = EXCLUDED.severity, rules = EXCLUDED.rules,
+         title = EXCLUDED.title, title_i18n = EXCLUDED.title_i18n,
+         severity = EXCLUDED.severity, rules = EXCLUDED.rules,
          junction_ids = EXCLUDED.junction_ids, analysis = EXCLUDED.analysis,
+         analysis_i18n = EXCLUDED.analysis_i18n, analysis_language = EXCLUDED.analysis_language,
          confidence = EXCLUDED.confidence, steps = EXCLUDED.steps
        RETURNING ${INCIDENT_COLUMNS}`,
       [
         entry.key,
         entry.kind,
         entry.title,
+        entry.titleI18n ? JSON.stringify(entry.titleI18n) : null,
         entry.severity,
         entry.rules,
         entry.junctionIds,
         entry.analysis,
+        entry.analysisI18n ? JSON.stringify(entry.analysisI18n) : null,
+        entry.analysisLanguage ?? null,
         entry.confidence,
         JSON.stringify(entry.steps ?? []),
       ]
@@ -198,7 +252,11 @@ export const InboxModel = {
     kind: string;
     junctionIds: string[];
     title: string;
+    /** The title as a message key and its parameters. */
+    titleI18n?: I18nText | null;
     why: string[];
+    /** The same lines as message keys, one per line, when templates wrote them. */
+    whyI18n?: I18nText[];
     action: Record<string, unknown>;
     test?: unknown;
     testReason?: string | null;
@@ -206,25 +264,30 @@ export const InboxModel = {
     confidence: number;
     risk: string;
     source: string;
+    /** The language a model wrote the prose in, when a model wrote it. */
+    analysisLanguage?: string | null;
     expiresAt?: Date | null;
   }): Promise<SuggestionRow> {
     const result = await pool.query(
       `INSERT INTO suggestion
-         (key, kind, junction_ids, title, why, action, test, test_reason, safety,
-          confidence, risk, source, expires_at)
-       VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb,$8,$9::jsonb,$10,$11,$12,$13)
+         (key, kind, junction_ids, title, title_i18n, why, why_i18n, action, test, test_reason,
+          safety, confidence, risk, source, analysis_language, expires_at)
+       VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11::jsonb,$12,$13,$14,$15,$16)
        ON CONFLICT (key) WHERE status IN ('pending','snoozed') DO UPDATE SET
-         title = EXCLUDED.title, why = EXCLUDED.why, action = EXCLUDED.action,
+         title = EXCLUDED.title, title_i18n = EXCLUDED.title_i18n,
+         why = EXCLUDED.why, why_i18n = EXCLUDED.why_i18n, action = EXCLUDED.action,
          test = EXCLUDED.test, test_reason = EXCLUDED.test_reason,
          safety = EXCLUDED.safety, confidence = EXCLUDED.confidence, risk = EXCLUDED.risk,
-         expires_at = EXCLUDED.expires_at
+         analysis_language = EXCLUDED.analysis_language, expires_at = EXCLUDED.expires_at
        RETURNING ${SUGGESTION_COLUMNS}`,
       [
         entry.key,
         entry.kind,
         entry.junctionIds,
         entry.title,
+        entry.titleI18n ? JSON.stringify(entry.titleI18n) : null,
         JSON.stringify(entry.why),
+        JSON.stringify(entry.whyI18n ?? []),
         JSON.stringify(entry.action),
         entry.test === undefined ? null : JSON.stringify(entry.test),
         entry.testReason ?? null,
@@ -232,6 +295,7 @@ export const InboxModel = {
         entry.confidence,
         entry.risk,
         entry.source,
+        entry.analysisLanguage ?? null,
         entry.expiresAt ?? null,
       ]
     );

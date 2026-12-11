@@ -11,6 +11,8 @@ import { emergencyStop } from '../../emergencyStop';
 import { boundsFromLimits, cooldownRemaining, planSteps } from '../../safety';
 import { findJunctionByCode } from '../../tools/lookup';
 import { objectSchema } from '../../tools/types';
+import { text } from '../../../i18n/text';
+import { KEYS } from '../../../i18n/keys/cards';
 import {
   auditMeta,
   fingerprint,
@@ -20,6 +22,7 @@ import {
   type ActionPreview,
   type Check,
   type DiffRow,
+  type PreviewText,
 } from '../types';
 
 /**
@@ -38,6 +41,30 @@ const MODE_NAME: Record<string, string> = {
 };
 
 const adminOnly = (actor: ActionActor): boolean => actor.role === 'ADMIN';
+
+/** A control mode as a card shows it: the name, or the id if we do not know it. */
+function modeValue(mode: string): PreviewText {
+  return text(KEYS.value.mode, MODE_NAME[mode] ?? mode, { mode });
+}
+
+/** A number of seconds as a card shows it. */
+function secondsValue(seconds: number): PreviewText {
+  return text(KEYS.value.seconds, `${seconds} s`, { seconds });
+}
+
+/**
+ * The AI guard speaks English. A card shows the same refusal in the reader's
+ * language, so the two sentences it can return are recognised and re-sent as
+ * keyed texts; anything else is shown as it came.
+ */
+function aiRefusalCheck(refusal: string): PreviewText {
+  if (refusal === 'This junction is outside the AI scope') {
+    return text(KEYS.check.aiOutsideScope, refusal);
+  }
+  const max = /^Only (\d+) junctions may run in AI mode$/.exec(refusal);
+  if (max) return text(KEYS.check.aiModeMax, refusal, { max: Number(max[1]) });
+  return refusal;
+}
 
 async function junctionFor(ctx: ActionContext, code: string) {
   const junction = await findJunctionByCode(code);
@@ -80,11 +107,21 @@ const setModeAction: ActionDefinition<typeof setModeSchema> = {
     const junction = await junctionFor(ctx, params.code);
     if (!junction) {
       return {
-        title: `Switch ${params.code} to ${MODE_NAME[params.mode]}`,
-        verb: 'Switch mode',
+        title: text(KEYS.title.setMode, `Switch ${params.code} to ${MODE_NAME[params.mode]}`, {
+          code: params.code,
+          mode: params.mode,
+        }),
+        verb: text(KEYS.verb.switchMode, 'Switch mode'),
         typed: params.code.toUpperCase(),
         rows: [],
-        checks: [{ level: 'bad', text: `No junction "${params.code}" is available to you.` }],
+        checks: [
+          {
+            level: 'bad',
+            text: text(KEYS.check.noJunction, `No junction "${params.code}" is available to you.`, {
+              code: params.code,
+            }),
+          },
+        ],
         undoable: false,
         fingerprint: fingerprint(params),
       };
@@ -105,39 +142,60 @@ const setModeAction: ActionDefinition<typeof setModeSchema> = {
 
     checks.push({
       level: 'ok',
-      text: 'Goes through the normal command path: the current green finishes, then yellow and all-red.',
+      text: text(
+        KEYS.check.normalPath,
+        'Goes through the normal command path: the current green finishes, then yellow and all-red.'
+      ),
     });
     if (change && since !== null && since < 180 && current !== params.mode) {
+      const who = change.actor ?? 'anonymous';
       checks.push({
         level: 'warn',
-        text: `${change.actor ?? 'Someone'} set ${MODE_NAME[current] ?? current} mode ${
-          since <= 0 ? 'just now' : `${since} min ago`
-        }. Your switch is noted in the audit log so they see why.`,
+        text: text(
+          KEYS.check.recentChange,
+          `${change.actor ?? 'Someone'} set ${MODE_NAME[current] ?? current} mode ${
+            since <= 0 ? 'just now' : `${since} min ago`
+          }. Your switch is noted in the audit log so they see why.`,
+          {
+            who,
+            mode: current,
+            ago: since <= 0 ? 'just' : 'other',
+            minutes: since <= 0 ? 0 : since,
+          }
+        ),
       });
     }
     if (params.mode === 'ai') {
       const refusal = await aiModeRefusal(junction.id, 'ai');
-      if (refusal) checks.push({ level: 'bad', text: refusal });
+      if (refusal) checks.push({ level: 'bad', text: aiRefusalCheck(refusal) });
     }
     if (current === params.mode) {
-      checks.push({ level: 'warn', text: `${junction.code} is already in that mode.` });
+      checks.push({
+        level: 'warn',
+        text: text(KEYS.check.alreadyThatMode, `${junction.code} is already in that mode.`, {
+          code: junction.code,
+        }),
+      });
     }
 
     return {
-      title: `Switch ${junction.code} to ${MODE_NAME[params.mode]}`,
-      verb: 'Switch mode',
+      title: text(KEYS.title.setMode, `Switch ${junction.code} to ${MODE_NAME[params.mode]}`, {
+        code: junction.code,
+        mode: params.mode,
+      }),
+      verb: text(KEYS.verb.switchMode, 'Switch mode'),
       typed: junction.code,
       junction: junction.code,
       rows: [
         {
-          label: `${junction.code} mode`,
-          before: MODE_NAME[current] ?? current,
-          after: MODE_NAME[params.mode],
+          label: text(KEYS.row.junctionMode, `${junction.code} mode`, { code: junction.code }),
+          before: modeValue(current),
+          after: modeValue(params.mode),
         },
       ],
       checks,
       undoable: current !== params.mode,
-      doneNote: 'Recorded in the audit log.',
+      doneNote: text(KEYS.done.recorded, 'Recorded in the audit log.'),
       fingerprint: fingerprint({ junction: junction.id, mode: current }),
     };
   },
@@ -219,10 +277,17 @@ const setTimingAction: ActionDefinition<typeof setTimingSchema> = {
     const junction = await junctionFor(ctx, params.code);
     if (!junction) {
       return {
-        title: `Change ${params.code}'s timing`,
-        verb: 'Approve',
+        title: text(KEYS.title.setTiming, `Change ${params.code}'s timing`, { code: params.code }),
+        verb: text(KEYS.verb.approve, 'Approve'),
         rows: [],
-        checks: [{ level: 'bad', text: `No junction "${params.code}" is available to you.` }],
+        checks: [
+          {
+            level: 'bad',
+            text: text(KEYS.check.noJunction, `No junction "${params.code}" is available to you.`, {
+              code: params.code,
+            }),
+          },
+        ],
         undoable: false,
         fingerprint: fingerprint(params),
       };
@@ -253,7 +318,7 @@ const setTimingAction: ActionDefinition<typeof setTimingSchema> = {
           : param === 'left'
             ? bounds.leftRange
             : [bounds.minGreenFloor, bounds.maxGreenCeiling];
-      const label =
+      const name =
         param === 'thru'
           ? 'Through green'
           : param === 'left'
@@ -261,64 +326,97 @@ const setTimingAction: ActionDefinition<typeof setTimingSchema> = {
             : param === 'minGreen'
               ? 'Shortest green'
               : 'Longest green';
+      const label = text(KEYS.row.timing, name, { param });
 
       if (target < range[0] || target > range[1]) {
         checks.push({
           level: 'bad',
-          text: `${label} ${target} s is outside the safety limits (${range[0]}–${range[1]} s).`,
+          text: text(
+            KEYS.check.outsideLimits,
+            `${name} ${target} s is outside the safety limits (${range[0]}–${range[1]} s).`,
+            { param, seconds: target, min: range[0], max: range[1] }
+          ),
         });
-        rows.push({ label, before: `${from} s`, after: `${target} s` });
+        rows.push({ label, before: secondsValue(from), after: secondsValue(target) });
         continue;
       }
 
       const steps = planSteps(from, target, limits.stepPct);
       if (steps.length > 1) stepped = true;
+      const more = steps.length - 1;
       rows.push({
         label,
-        before: `${from} s`,
+        before: secondsValue(from),
         after:
           steps.length > 1
-            ? `${steps[0]} s now, then ${steps.length - 1} more step(s)`
-            : `${target} s`,
+            ? text(
+                KEYS.value.secondsSteps,
+                `${steps[0]} s now, then ${more} more step${more === 1 ? '' : 's'}`,
+                { seconds: steps[0], count: more }
+              )
+            : secondsValue(target),
       });
     }
 
     if (rows.length === 0) {
-      checks.push({ level: 'warn', text: 'Nothing would change.' });
+      checks.push({
+        level: 'warn',
+        text: text(KEYS.check.nothingChanges, 'Nothing would change.'),
+      });
     }
     if (
       params.minGreen !== undefined &&
       params.maxGreen !== undefined &&
       params.minGreen > params.maxGreen
     ) {
-      checks.push({ level: 'bad', text: 'The shortest green cannot be longer than the longest.' });
+      checks.push({
+        level: 'bad',
+        text: text(
+          KEYS.check.shortestLonger,
+          'The shortest green cannot be longer than the longest.'
+        ),
+      });
     }
     if (stepped) {
       checks.push({
         level: 'warn',
-        text: `The change is larger than ${limits.stepPct}% of the current value, so only the first step is applied now.`,
+        text: text(
+          KEYS.check.largeChange,
+          `The change is larger than ${limits.stepPct}% of the current value, so only the first step is applied now.`,
+          { percent: limits.stepPct }
+        ),
       });
     }
 
     const wait = cooldownRemaining(await AiModel.lastAppliedAt(junction.id), limits.cooldownMin);
     if (wait > 0) {
+      const minutes = Math.ceil(wait);
       checks.push({
         level: 'bad',
-        text: `${junction.code} was changed ${Math.ceil(wait)} min ago; the cooldown is ${limits.cooldownMin} min.`,
+        text: text(
+          KEYS.check.cooldown,
+          `${junction.code} was changed ${minutes} min ago; the cooldown is ${limits.cooldownMin} min.`,
+          { code: junction.code, minutes, cooldown: limits.cooldownMin }
+        ),
       });
     }
     if (checks.length === 0) {
-      checks.push({ level: 'ok', text: 'Inside the safety limits.' });
+      checks.push({
+        level: 'ok',
+        text: text(KEYS.check.insideLimits, 'Inside the safety limits.'),
+      });
     }
 
     return {
-      title: `Change ${junction.code}'s timing`,
-      verb: 'Approve',
+      title: text(KEYS.title.setTiming, `Change ${junction.code}'s timing`, {
+        code: junction.code,
+      }),
+      verb: text(KEYS.verb.approve, 'Approve'),
       junction: junction.code,
       rows,
       checks,
       undoable: true,
-      doneNote: 'Recorded in the audit log.',
+      doneNote: text(KEYS.done.recorded, 'Recorded in the audit log.'),
       fingerprint: fingerprint({ junction: junction.id, current }),
     };
   },
@@ -424,10 +522,15 @@ const acknowledgeAction: ActionDefinition<typeof acknowledgeSchema> = {
       alert && (ctx.junctionIds === null || ctx.junctionIds.includes(alert.junction_id));
     if (!alert || !inScope) {
       return {
-        title: 'Acknowledge an alert',
-        verb: 'Acknowledge',
+        title: text(KEYS.title.acknowledge, 'Acknowledge an alert'),
+        verb: text(KEYS.verb.acknowledge, 'Acknowledge'),
         rows: [],
-        checks: [{ level: 'bad', text: 'That alert is not available to you.' }],
+        checks: [
+          {
+            level: 'bad',
+            text: text(KEYS.check.alertUnavailable, 'That alert is not available to you.'),
+          },
+        ],
         undoable: false,
         fingerprint: fingerprint(params),
       };
@@ -435,30 +538,47 @@ const acknowledgeAction: ActionDefinition<typeof acknowledgeSchema> = {
 
     const checks: Check[] = [];
     if (alert.state !== 'open') {
-      checks.push({ level: 'bad', text: `That alert is already ${alert.state}.` });
+      checks.push({
+        level: 'bad',
+        text: text(KEYS.check.alertAlready, `That alert is already ${alert.state}.`, {
+          state: alert.state,
+        }),
+      });
     } else {
       checks.push({
         level: 'ok',
-        text: 'It stops asking for attention; the alert itself is kept.',
+        text: text(
+          KEYS.check.alertKept,
+          'It stops asking for attention; the alert itself is kept.'
+        ),
       });
     }
     if (alert.muted || alert.incident_id) {
       checks.push({
         level: 'warn',
-        text: 'This alert is part of a wider incident, so acknowledging it does not close that.',
+        text: text(
+          KEYS.check.partOfIncident,
+          'This alert is part of a wider incident, so acknowledging it does not close that.'
+        ),
       });
     }
 
     return {
-      title: 'Acknowledge an alert',
-      verb: 'Acknowledge',
+      title: text(KEYS.title.acknowledge, 'Acknowledge an alert'),
+      verb: text(KEYS.verb.acknowledge, 'Acknowledge'),
       rows: [
-        { label: 'Alert', before: alert.title, after: 'Acknowledged' },
-        ...(params.note ? [{ label: 'Note', before: '—', after: params.note }] : []),
+        {
+          label: text(KEYS.row.alert, 'Alert'),
+          before: alert.title,
+          after: text(KEYS.value.acknowledged, 'Acknowledged'),
+        },
+        ...(params.note
+          ? [{ label: text(KEYS.row.note, 'Note'), before: '—', after: params.note }]
+          : []),
       ],
       checks,
       undoable: false,
-      doneNote: 'Recorded in the audit log.',
+      doneNote: text(KEYS.done.recorded, 'Recorded in the audit log.'),
       fingerprint: fingerprint({ alert: alert.id, state: alert.state }),
     };
   },
@@ -506,29 +626,38 @@ const workOrderAction: ActionDefinition<typeof workOrderSchema> = {
     const incident = await InboxModel.getIncident(String(params.incidentId));
     if (!incident) {
       return {
-        title: 'Draft a work order',
-        verb: 'Create work order',
+        title: text(KEYS.title.workOrder, 'Draft a work order'),
+        verb: text(KEYS.verb.createWorkOrder, 'Create work order'),
         rows: [],
-        checks: [{ level: 'bad', text: 'That incident no longer exists.' }],
+        checks: [
+          { level: 'bad', text: text(KEYS.check.incidentGone, 'That incident no longer exists.') },
+        ],
         undoable: false,
         fingerprint: fingerprint(params),
       };
     }
     return {
-      title: 'Draft a work order',
-      verb: 'Create work order',
+      title: text(KEYS.title.workOrder, 'Draft a work order'),
+      verb: text(KEYS.verb.createWorkOrder, 'Create work order'),
       rows: [
-        { label: 'Incident', before: incident.title, after: 'Work order drafted' },
-        { label: 'Team', before: '—', after: params.assigneeTeam },
+        {
+          label: text(KEYS.row.incident, 'Incident'),
+          before: incident.title,
+          after: text(KEYS.value.workOrderDrafted, 'Work order drafted'),
+        },
+        { label: text(KEYS.row.team, 'Team'), before: '—', after: params.assigneeTeam },
       ],
       checks: [
         {
           level: 'ok',
-          text: 'It goes to the Agent inbox as a draft. Nothing is sent to the field team.',
+          text: text(
+            KEYS.check.inboxDraft,
+            'It goes to the Agent inbox as a draft. Nothing is sent to the field team.'
+          ),
         },
       ],
       undoable: false,
-      doneNote: 'Waiting in the Agent inbox.',
+      doneNote: text(KEYS.done.waitingInbox, 'Waiting in the Agent inbox.'),
       fingerprint: fingerprint({ incident: incident.id, ...params }),
     };
   },
@@ -561,26 +690,42 @@ const emergencyStopAction: ActionDefinition<typeof stopSchema> = {
   async preview(): Promise<ActionPreview> {
     const open = await AiModel.openApplied();
     const junctions = [...new Set(open.map((row) => row.junction_id))];
+    const count = junctions.length;
     return {
-      title: 'Emergency stop',
-      verb: 'Stop the AI',
+      title: text(KEYS.title.stop, 'Emergency stop'),
+      verb: text(KEYS.verb.stopAi, 'Stop the AI'),
       typed: 'stop',
       rows: [
-        { label: 'Autonomy', before: 'On', after: 'Off' },
-        { label: 'AI changes', before: String(open.length), after: 'Reverted' },
+        {
+          label: text(KEYS.row.autonomy, 'Autonomy'),
+          before: text(KEYS.value.on, 'On'),
+          after: text(KEYS.value.off, 'Off'),
+        },
+        {
+          label: text(KEYS.row.aiChanges, 'AI changes'),
+          before: String(open.length),
+          after: text(KEYS.value.reverted, 'Reverted'),
+        },
       ],
       checks: [
         {
           level: 'ok',
-          text: `Every AI-applied parameter goes back, across ${junctions.length} junction(s).`,
+          text: text(
+            KEYS.check.everythingReverts,
+            `Every AI-applied parameter goes back, across ${count} junction${count === 1 ? '' : 's'}.`,
+            { count }
+          ),
         },
         {
           level: 'warn',
-          text: 'Junctions keep running adaptively: the stop removes the AI’s influence, it does not stop the signals.',
+          text: text(
+            KEYS.check.junctionsKeepRunning,
+            'Junctions keep running adaptively: the stop removes the AI’s influence, it does not stop the signals.'
+          ),
         },
       ],
       undoable: false,
-      doneNote: 'Recorded in the audit log.',
+      doneNote: text(KEYS.done.recorded, 'Recorded in the audit log.'),
       fingerprint: fingerprint({ open: open.length, junctions }),
     };
   },

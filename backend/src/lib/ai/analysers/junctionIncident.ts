@@ -1,3 +1,5 @@
+import { text } from '../../i18n/text';
+import { KEYS } from '../../i18n/keys/inbox';
 import { round, type AlertSample, type CommandSample, type Finding } from './types';
 
 /**
@@ -54,6 +56,15 @@ export function findJunctionIncidents(input: JunctionIncidentInput): JunctionInc
         (c) => c.junctionId === junctionId && c.at.getTime() >= lookback && c.at.getTime() <= first
       ) ?? null;
 
+    const ruleNames = rules.map((r) => r.replace(/_/g, ' ')).join(', ');
+    const title = `${alerts.length} alerts at ${junction.code} in ${WINDOW_MINUTES} minutes`;
+    const analysis =
+      `${junction.code} ${junction.name} raised ${alerts.length} alerts in ${WINDOW_MINUTES} minutes ` +
+      `(${ruleNames}). ` +
+      (cause
+        ? `The audit log shows "${cause.action}" on this junction just before the first one, which is the likely cause.`
+        : 'The audit log shows nothing on this junction just before the first one, so the cause is not yet visible.');
+
     findings.push({
       key: `junction:${junctionId}`,
       junctionId,
@@ -64,13 +75,25 @@ export function findJunctionIncidents(input: JunctionIncidentInput): JunctionInc
       cause: cause ? cause.action : null,
       severity: alerts.some((a) => a.severity === 'critical') ? 'critical' : 'warning',
       confidence: round(Math.min(0.95, 0.55 + alerts.length * 0.06 + (cause ? 0.15 : 0)), 2),
-      title: `${alerts.length} alerts at ${junction.code} in ${WINDOW_MINUTES} minutes`,
-      analysis:
-        `${junction.code} ${junction.name} raised ${alerts.length} alerts in ${WINDOW_MINUTES} minutes ` +
-        `(${rules.map((r) => r.replace(/_/g, ' ')).join(', ')}). ` +
-        (cause
-          ? `The audit log shows "${cause.action}" on this junction just before the first one, which is the likely cause.`
-          : 'The audit log shows nothing on this junction just before the first one, so the cause is not yet visible.'),
+      title,
+      titleI18n: text(KEYS.junction.title, title, {
+        count: alerts.length,
+        code: junction.code,
+        minutes: WINDOW_MINUTES,
+      }),
+      analysis,
+      analysisI18n: text(
+        cause ? KEYS.junction.analysisCause : KEYS.junction.analysisNoCause,
+        analysis,
+        {
+          code: junction.code,
+          name: junction.name,
+          count: alerts.length,
+          minutes: WINDOW_MINUTES,
+          rules: ruleNames,
+          ...(cause ? { action: cause.action } : {}),
+        }
+      ),
     });
   }
 

@@ -8,6 +8,8 @@ import { JunctionDeskView } from '@/components/desk/JunctionDeskView';
 import { NetworkMapCanvas } from '@/components/map/NetworkMapCanvas';
 import { useNetworkData } from '@/components/map/useNetworkData';
 import { Sparkline } from './Sparkline';
+import { alertDetail, alertTitle } from '@/lib/i18n/alertText';
+import { useServerText } from '@/lib/i18n/serverText';
 import { isOffline, levelOf, queueColour, totalQueue, type LiveJunction } from '@/lib/network/map';
 
 const HISTORY_SAMPLE_MS = 30_000;
@@ -40,6 +42,7 @@ export function DashboardView() {
   const tm = useTranslations('map');
   const format = useFormatter();
   const now = useNow({ updateInterval: RELATIVE_REFRESH_MS });
+  const serverText = useServerText();
   const router = useRouter();
   const params = useSearchParams();
   const { junctions, links, alerts, loading } = useNetworkData();
@@ -434,9 +437,11 @@ export function DashboardView() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className={`sev ${alert.severity}`} title={alert.severity} />
-                      <span className="truncate">{alert.title}</span>
+                      <span className="truncate">{serverText(alertTitle(alert))}</span>
                     </div>
-                    <div className="faint truncate text-[11.5px]">{alert.detail ?? ''}</div>
+                    <div className="faint truncate text-[11.5px]">
+                      {serverText(alertDetail(alert))}
+                    </div>
                   </div>
                   <span className="faint mono">
                     {format.relativeTime(new Date(alert.opened_at), now)}

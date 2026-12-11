@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useServerText } from '@/lib/i18n/serverText';
 import type { ApiJunction, ApiJunctionLink, ApiMaintainer, ApiZoneCoverage } from '@/lib/api/types';
 import { avatarColour, initials, useMaintainerFormat } from './shared';
 
@@ -50,6 +51,7 @@ export function CoverageTab({
   busy: boolean;
 }) {
   const t = useTranslations('maintainers');
+  const serverText = useServerText();
   const { num, statusLabel } = useMaintainerFormat();
 
   const [highlight, setHighlight] = useState<number | null>(null);
@@ -257,7 +259,7 @@ export function CoverageTab({
               {zone.warnings.length > 0 ? (
                 zone.warnings.map((warning, index) => (
                   <div key={index} className={`warnline ${warning.level === 'bad' ? 'bad' : ''}`}>
-                    {warning.text}
+                    {serverText(warning.text)}
                   </div>
                 ))
               ) : (

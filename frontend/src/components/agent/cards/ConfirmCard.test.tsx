@@ -12,8 +12,9 @@ import type { ApiAssistantAction } from '@/lib/api/types';
  * share with these components.
  *
  * The card's own labels come from the message files, so the render reads the
- * real English ones. next-intl's provider is not used: it comes from the
- * workspace's second copy of React, which cannot share hooks with this render.
+ * real English ones, and so do the `server` keys a card's sentences arrive as.
+ * next-intl's provider is not used: it comes from the workspace's second copy
+ * of React, which cannot share hooks with this render.
  */
 
 vi.mock('@/components/auth/SessionProvider', () => ({
@@ -22,14 +23,30 @@ vi.mock('@/components/auth/SessionProvider', () => ({
 
 vi.mock('next-intl', async () => {
   const { default: messages } = await import('@/messages/en.json');
-  const lookup = (key: string): string => {
-    const value = key
+  const table: Record<string, unknown> = messages;
+  const at = (key: string): unknown =>
+    key
       .split('.')
-      .reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], messages);
+      .reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], table);
+  const lookup = (key: string): string => {
+    const value = at(key);
     return typeof value === 'string' ? value : key;
   };
   return {
-    useTranslations: (namespace: string) => (key: string) => lookup(`${namespace}.${key}`),
+    // The namespace is left out for the text the API sends, which is keyed
+    // from the root; `has` and `raw` are what `useServerText` reads.
+    useTranslations: (namespace?: string) => {
+      const path = (key: string): string => (namespace ? `${namespace}.${key}` : key);
+      const translate = (key: string, params?: Record<string, string | number>): string =>
+        lookup(path(key)).replace(/\{(\w+)\}/g, (whole: string, name: string) => {
+          const value = params?.[name];
+          return value === undefined ? whole : String(value);
+        });
+      return Object.assign(translate, {
+        has: (key: string) => at(path(key)) !== undefined,
+        raw: (key: string) => at(path(key)),
+      });
+    },
   };
 });
 

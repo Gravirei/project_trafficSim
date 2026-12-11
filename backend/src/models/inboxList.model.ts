@@ -1,5 +1,8 @@
 import pool from '../config/db';
 import { InboxModel } from './inbox.model';
+import { text, type I18nText } from '../lib/i18n/text';
+import { KEYS as ALERT_KEYS } from '../lib/i18n/keys/alerts';
+import { KEYS as INBOX_KEYS } from '../lib/i18n/keys/inbox';
 
 /**
  * The merged Agent inbox: suggestions, incidents, alerts, AI decisions and
@@ -8,6 +11,9 @@ import { InboxModel } from './inbox.model';
  * Security: every value is a bound parameter. The scope is a text array of the
  * junction ids the caller controls — an empty array means no rows at all, and
  * null means every junction.
+ *
+ * Every row keeps the English it was written with and carries, beside it, the
+ * message key and parameters the console renders in the reader's language.
  */
 
 export type ItemKind = 'suggestion' | 'incident' | 'alert' | 'decision' | 'briefing';
@@ -31,6 +37,10 @@ export interface InboxItem {
   id: string;
   kind: ItemKind;
   title: string;
+  /** The title as a message key and its parameters; null for an old row. */
+  titleI18n: I18nText | null;
+  /** The language a model wrote the title in, when a model wrote it. */
+  analysisLanguage: string | null;
   preview: string;
   junctions: string[];
   time: string;
@@ -45,6 +55,8 @@ export interface MutedSummary {
   count: number;
   incidentId: string | null;
   incidentTitle: string | null;
+  /** The incident's title as a message key, when it has one. */
+  incidentTitleI18n: I18nText | null;
 }
 
 export interface ListResult {
@@ -100,10 +112,23 @@ function truncate(text: string, length = 160): string {
   return flat.length > length ? `${flat.slice(0, length - 1)}…` : flat;
 }
 
+/**
+ * An alert's stored title or detail as a message key with its parameters. A
+ * row written before the keys, or backfilled without parameters, keeps its
+ * English: the console falls back to it when a placeholder has no parameter.
+ */
+function alertText(key: unknown, params: unknown, english: string): I18nText | null {
+  if (typeof key !== 'string' || key === '') return null;
+  const values = (params as Record<string, string | number> | null) ?? undefined;
+  return text(key, english, values);
+}
+
 interface Draft {
   id: string;
   kind: ItemKind;
   title: string;
+  titleI18n: I18nText | null;
+  analysisLanguage: string | null;
   preview: string;
   junctionIds: string[];
   time: string;
@@ -122,7 +147,7 @@ async function collect(junctionIds: string[] | null, read: Set<string>): Promise
 
   const suggestionParams: unknown[] = [];
   const suggestions = await pool.query<Record<string, unknown>>(
-    `SELECT id, junction_ids, title, why, action, status, created_at
+    `SELECT id, junction_ids, title, title_i18n, why, action, status, analysis_language, created_at
        FROM suggestion
       WHERE NOT (status = 'snoozed' AND expires_at > NOW())
         ${scopeOverlap(suggestionParams, junctionIds, 'junction_ids')}
@@ -138,6 +163,8 @@ async function collect(junctionIds: string[] | null, read: Set<string>): Promise
       id: `s:${id}`,
       kind: 'suggestion',
       title: String(row.title),
+      titleI18n: (row.title_i18n as I18nText | null) ?? null,
+      analysisLanguage: (row.analysis_language as string | null) ?? null,
       preview: truncate(why[0] ?? JSON.stringify(row.action ?? {})),
       junctionIds: (row.junction_ids as string[]) ?? [],
       time: iso(row.created_at),
@@ -149,7 +176,7 @@ async function collect(junctionIds: string[] | null, read: Set<string>): Promise
 
   const incidentParams: unknown[] = [];
   const incidents = await pool.query<Record<string, unknown>>(
-    `SELECT id, title, analysis, junction_ids, status, opened_at
+    `SELECT id, title, title_i18n, analysis, junction_ids, status, analysis_language, opened_at
        FROM incident
       WHERE true ${scopeOverlap(incidentParams, junctionIds, 'junction_ids')}
       ORDER BY opened_at DESC LIMIT 100`,
@@ -162,6 +189,8 @@ async function collect(junctionIds: string[] | null, read: Set<string>): Promise
       id: `i:${id}`,
       kind: 'incident',
       title: String(row.title),
+      titleI18n: (row.title_i18n as I18nText | null) ?? null,
+      analysisLanguage: (row.analysis_language as string | null) ?? null,
       preview: truncate(String(row.analysis ?? '')),
       junctionIds: (row.junction_ids as string[]) ?? [],
       time: iso(row.opened_at),
@@ -173,7 +202,7 @@ async function collect(junctionIds: string[] | null, read: Set<string>): Promise
 
   const alertParams: unknown[] = [];
   const alerts = await pool.query<Record<string, unknown>>(
-    `SELECT id, junction_id, rule, title, state, muted, opened_at
+    `SELECT id, junction_id, rule, title, title_key, params, state, muted, opened_at
        FROM alerts
       WHERE true ${scopeAny(alertParams, junctionIds, 'junction_id')}
       ORDER BY opened_at DESC LIMIT 200`,
@@ -186,6 +215,8 @@ async function collect(junctionIds: string[] | null, read: Set<string>): Promise
       id: `a:${id}`,
       kind: 'alert',
       title: String(row.title),
+      titleI18n: alertText(row.title_key, row.params, String(row.title)),
+      analysisLanguage: null,
       preview: `${String(row.rule).replace(/_/g, ' ')} · ${state}`,
       junctionIds: [String(row.junction_id)],
       time: iso(row.opened_at),
@@ -207,16 +238,25 @@ async function collect(junctionIds: string[] | null, read: Set<string>): Promise
     const id = String(row.id);
     const applied = (row.applied as Record<string, unknown> | null) ?? {};
     const hasApplied = Object.keys(applied).length > 0;
+    const changes = Object.entries(applied)
+      .map(([key, value]) => `${key} → ${String(value)}`)
+      .join(', ');
+    const reason = String(row.reject_reason ?? 'no reason recorded');
+    const title = hasApplied
+      ? `Applied: ${changes}`
+      : row.accepted
+        ? 'Proposed only — nothing was applied'
+        : `Refused: ${reason}`;
     drafts.push({
       id: `d:${id}`,
       kind: 'decision',
-      title: hasApplied
-        ? `Applied: ${Object.entries(applied)
-            .map(([key, value]) => `${key} → ${String(value)}`)
-            .join(', ')}`
+      title,
+      titleI18n: hasApplied
+        ? text(INBOX_KEYS.decision.applied, title, { changes })
         : row.accepted
-          ? 'Proposed only — nothing was applied'
-          : `Refused: ${String(row.reject_reason ?? 'no reason recorded')}`,
+          ? text(INBOX_KEYS.decision.proposedOnly, title)
+          : text(INBOX_KEYS.decision.refused, title, { reason }),
+      analysisLanguage: null,
       preview: truncate(String(row.reasoning ?? row.reject_reason ?? '')),
       junctionIds: row.junction_id === null ? [] : [String(row.junction_id)],
       time: iso(row.decided_at),
@@ -231,10 +271,15 @@ async function collect(junctionIds: string[] | null, read: Set<string>): Promise
   );
   for (const row of briefings.rows) {
     const id = String(row.id);
+    const from = iso(row.window_from).slice(11, 16);
+    const to = iso(row.window_to).slice(11, 16);
+    const title = `Shift briefing · ${from}–${to}`;
     drafts.push({
       id: `b:${id}`,
       kind: 'briefing',
-      title: `Shift briefing · ${iso(row.window_from).slice(11, 16)}–${iso(row.window_to).slice(11, 16)}`,
+      title,
+      titleI18n: text(INBOX_KEYS.briefing.title, title, { from, to }),
+      analysisLanguage: null,
       preview: truncate(String(row.body ?? '')),
       junctionIds: [],
       time: iso(row.created_at),
@@ -261,6 +306,8 @@ async function collect(junctionIds: string[] | null, read: Set<string>): Promise
         id: draft.id,
         kind: draft.kind,
         title: draft.title,
+        titleI18n: draft.titleI18n,
+        analysisLanguage: draft.analysisLanguage,
         preview: draft.preview,
         junctions: draft.junctionIds.map((id) => codes.get(id) ?? id),
         time: draft.time,
@@ -332,11 +379,12 @@ export const InboxListModel = {
         n: string;
         incident_id: string | null;
         title: string | null;
+        title_i18n: I18nText | null;
       }>(
-        `SELECT COUNT(*)::text AS n, a.incident_id, i.title
+        `SELECT COUNT(*)::text AS n, a.incident_id, i.title, i.title_i18n
            FROM alerts a LEFT JOIN incident i ON i.id = a.incident_id
           WHERE a.muted ${scopeAny(params, opts.junctionIds, 'a.junction_id')}
-          GROUP BY a.incident_id, i.title
+          GROUP BY a.incident_id, i.title, i.title_i18n
           ORDER BY COUNT(*) DESC LIMIT 1`,
         params
       );
@@ -345,6 +393,7 @@ export const InboxListModel = {
         count: Number(top?.n ?? 0),
         incidentId: top?.incident_id ? `i:${top.incident_id}` : null,
         incidentTitle: top?.title ?? null,
+        incidentTitleI18n: top?.title_i18n ?? null,
       };
     }
 
@@ -505,6 +554,10 @@ export interface ItemDetail {
   id: string;
   kind: ItemKind;
   title: string;
+  /** The title as a message key and its parameters; null for an old row. */
+  titleI18n: I18nText | null;
+  /** The language a model wrote the prose in, when a model wrote it. */
+  analysisLanguage: string | null;
   junctions: string[];
   time: string;
   state: string | null;
@@ -544,6 +597,8 @@ export const InboxDetailModel = {
         id: `s:${row.id}`,
         kind,
         title: row.title,
+        titleI18n: row.title_i18n,
+        analysisLanguage: row.analysis_language,
         junctions: await codes(row.junction_ids),
         time: row.created_at,
         state: row.status === 'pending' ? 'needs-approval' : row.status,
@@ -552,6 +607,7 @@ export const InboxDetailModel = {
         data: {
           suggestionKind: row.kind,
           why: row.why,
+          whyI18n: row.why_i18n,
           action: row.action,
           test: row.test,
           testReason: row.test_reason,
@@ -579,6 +635,8 @@ export const InboxDetailModel = {
         id: `i:${row.id}`,
         kind,
         title: row.title,
+        titleI18n: row.title_i18n,
+        analysisLanguage: row.analysis_language,
         junctions: await codes(row.junction_ids),
         time: row.opened_at,
         state: row.status === 'open' ? null : row.status,
@@ -589,6 +647,7 @@ export const InboxDetailModel = {
           severity: row.severity,
           rules: row.rules,
           analysis: row.analysis,
+          analysisI18n: row.analysis_i18n,
           confidence: row.confidence,
           steps: row.steps,
           status: row.status,
@@ -602,7 +661,8 @@ export const InboxDetailModel = {
 
     if (kind === 'alert') {
       const row = await pool.query<Record<string, unknown>>(
-        `SELECT a.id, a.junction_id, a.rule, a.severity, a.title, a.detail, a.state,
+        `SELECT a.id, a.junction_id, a.rule, a.severity, a.title, a.detail, a.title_key, a.detail_key,
+                a.params, a.state,
                 a.opened_at, a.resolved_at, a.acknowledged_at, a.ack_note, a.muted,
                 a.incident_id, i.title AS incident_title, j.code AS code, j.name AS junction_name
            FROM alerts a
@@ -622,11 +682,15 @@ export const InboxDetailModel = {
             [String(alert.rule)]
           )
         : null;
+      const triage = triageNote(alert);
+      const title = String(alert.title);
 
       return {
         id: `a:${String(alert.id)}`,
         kind,
-        title: String(alert.title),
+        title,
+        titleI18n: alertText(alert.title_key, alert.params, title),
+        analysisLanguage: null,
         junctions: [String(alert.code ?? junctionId)],
         time: iso(alert.opened_at),
         state: String(alert.state),
@@ -636,6 +700,10 @@ export const InboxDetailModel = {
           rule: alert.rule,
           severity: alert.severity,
           detail: alert.detail,
+          // The alert's own columns, as the engine wrote them.
+          title_key: alert.title_key ?? null,
+          detail_key: alert.detail_key ?? null,
+          params: alert.params ?? {},
           junctionId,
           junctionName: alert.junction_name,
           muted: alert.muted === true,
@@ -645,7 +713,8 @@ export const InboxDetailModel = {
           incidentId: alert.incident_id ? `i:${String(alert.incident_id)}` : null,
           incidentTitle: alert.incident_title ?? null,
           mutedCount: mutedCount ? Number(mutedCount.rows[0]?.n ?? 0) : 0,
-          triage: triageNote(alert),
+          triage: triage.note,
+          triageI18n: triage.i18n,
         },
       };
     }
@@ -675,6 +744,8 @@ export const InboxDetailModel = {
         id: `d:${String(decision.id)}`,
         kind,
         title: 'AI decision',
+        titleI18n: text(INBOX_KEYS.decision.title, 'AI decision'),
+        analysisLanguage: null,
         junctions: decision.code ? [String(decision.code)] : [],
         time: iso(decision.decided_at),
         state: applied.rows.length > 0 ? 'applied' : 'not-applied',
@@ -704,10 +775,15 @@ export const InboxDetailModel = {
 
     const briefing = await InboxModel.getBriefing(numericId);
     if (!briefing) return null;
+    const from = briefing.window_from.slice(11, 16);
+    const to = briefing.window_to.slice(11, 16);
+    const title = `Shift briefing · ${from}–${to}`;
     return {
       id: `b:${briefing.id}`,
       kind: 'briefing',
-      title: `Shift briefing · ${briefing.window_from.slice(11, 16)}–${briefing.window_to.slice(11, 16)}`,
+      title,
+      titleI18n: text(INBOX_KEYS.briefing.title, title, { from, to }),
+      analysisLanguage: null,
       junctions: [],
       time: briefing.created_at,
       state: null,
@@ -719,20 +795,25 @@ export const InboxDetailModel = {
 };
 
 /** The agent's note on an alert, from what it knows about it. */
-function triageNote(alert: Record<string, unknown>): string {
+function triageNote(alert: Record<string, unknown>): { note: string; i18n: I18nText } {
   const muted = alert.muted === true;
   const incidentTitle = alert.incident_title ? String(alert.incident_title) : null;
 
   if (muted && incidentTitle) {
-    return `Muted and grouped under “${incidentTitle}”. The agent muted it because the same rule fires across the network and clears on its own; it is part of that pattern rather than a fault of its own.`;
+    const note = `Muted and grouped under “${incidentTitle}”. The agent muted it because the same rule fires across the network and clears on its own; it is part of that pattern rather than a fault of its own.`;
+    return { note, i18n: text(ALERT_KEYS.triage.muted, note, { incident: incidentTitle }) };
   }
   if (incidentTitle) {
-    return `Linked to “${incidentTitle}”. The incident is what the agent thinks is happening at this junction.`;
+    const note = `Linked to “${incidentTitle}”. The incident is what the agent thinks is happening at this junction.`;
+    return { note, i18n: text(ALERT_KEYS.triage.linked, note, { incident: incidentTitle }) };
   }
   if (alert.state === 'resolved') {
-    return 'Resolved without anyone acting. No action suggested.';
+    const note = 'Resolved without anyone acting. No action suggested.';
+    return { note, i18n: text(ALERT_KEYS.triage.resolved, note) };
   }
-  return 'No incident groups this alert and the agent has proposed nothing for it. Acknowledge it if you have looked.';
+  const note =
+    'No incident groups this alert and the agent has proposed nothing for it. Acknowledge it if you have looked.';
+  return { note, i18n: text(ALERT_KEYS.triage.none, note) };
 }
 
 /** A work-order draft a person can edit before sending. */

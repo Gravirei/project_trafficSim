@@ -1,3 +1,5 @@
+import { text } from '../../i18n/text';
+import { KEYS } from '../../i18n/keys/inbox';
 import { median, quantile, round, type AlertSample, type Finding } from './types';
 
 /**
@@ -70,6 +72,15 @@ export function findFlappingRules(input: FlappingInput): FlappingFinding[] {
     const p95 = quantile(durations, 0.95);
     const debounceSeconds = Math.max(MIN_DEBOUNCE_SECONDS, Math.ceil(p95));
     const share = junctionIds.length / input.junctionCount;
+    const ruleName = rule.replace(/_/g, ' ');
+
+    const title = `Hardware alerts flapping: ${ruleName}`;
+    const analysis =
+      `${ruleName} opened ${alerts.length} alerts on ${junctionIds.length} of ` +
+      `${input.junctionCount} junctions in the last ${input.windowMinutes} minutes, and cleared itself ` +
+      `in ${round(median(durations))} s at the median (${round(p95)} s at p95). ` +
+      `A condition that holds for ${debounceSeconds} s before the alert opens would cover ` +
+      `95% of these without hiding a real fault.`;
 
     findings.push({
       key: `flapping:${rule}`,
@@ -86,13 +97,19 @@ export function findFlappingRules(input: FlappingInput): FlappingFinding[] {
         Math.min(0.98, 0.6 + share * 0.3 + Math.min(alerts.length, 1000) / 5000),
         2
       ),
-      title: `Hardware alerts flapping: ${rule.replace(/_/g, ' ')}`,
-      analysis:
-        `${rule.replace(/_/g, ' ')} opened ${alerts.length} alerts on ${junctionIds.length} of ` +
-        `${input.junctionCount} junctions in the last ${input.windowMinutes} minutes, and cleared itself ` +
-        `in ${round(median(durations))} s at the median (${round(p95)} s at p95). ` +
-        `A condition that holds for ${debounceSeconds} s before the alert opens would cover ` +
-        `95% of these without hiding a real fault.`,
+      title,
+      titleI18n: text(KEYS.flapping.title, title, { rule: ruleName }),
+      analysis,
+      analysisI18n: text(KEYS.flapping.analysis, analysis, {
+        rule: ruleName,
+        count: alerts.length,
+        junctions: junctionIds.length,
+        total: input.junctionCount,
+        minutes: input.windowMinutes,
+        median: round(median(durations)),
+        p95: round(p95),
+        debounce: debounceSeconds,
+      }),
     });
   }
 

@@ -5,6 +5,8 @@ import { ExperimentRunner, seedFrom } from '../../../engine/experimentRunner';
 import { simServer } from '../../../engine/simServer';
 import { boundsFromLimits, type Limits } from '../agentConfig';
 import { logger } from '../../../config/logger';
+import { text } from '../../i18n/text';
+import { KEYS } from '../../i18n/keys/inbox';
 import { findFlappingRules } from './flapping';
 import { findJunctionIncidents } from './junctionIncident';
 import { findModeMismatches } from './modeMismatch';
@@ -19,6 +21,10 @@ import type { AlertSample, CommandSample, JunctionSample } from './types';
  * Nothing here calls a model. A model, when one is configured, may only
  * rewrite the prose a finding carries; the numbers and the action come from the
  * analyser, so the inbox fills with or without one.
+ *
+ * Every line of prose written here is a template, so it is written twice: the
+ * English the row keeps, and the message key with its parameters that the
+ * console renders in the reader's language.
  */
 
 /**
@@ -231,10 +237,12 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
       key: finding.key,
       kind: 'flapping',
       title: finding.title,
+      titleI18n: finding.titleI18n,
       severity: finding.severity,
       rules: [finding.rule],
       junctionIds: finding.junctionIds,
       analysis: finding.analysis,
+      analysisI18n: finding.analysisI18n ?? null,
       confidence: finding.confidence,
       steps: [
         `Debounce ${finding.rule} by ${finding.debounceSeconds} s`,
@@ -245,15 +253,34 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
     incidents++;
 
     const action = { rule: finding.rule, debounceS: finding.debounceSeconds };
+    const ruleName = finding.rule.replace(/_/g, ' ');
+    const title = `Debounce ${ruleName} to ${finding.debounceSeconds} s`;
+    const why = [
+      `${finding.openCount} alerts in ${FLAPPING_WINDOW_MINUTES / 60} hours across ${finding.junctionIds.length} junctions`,
+      `median open time ${finding.medianOpenSeconds} s, p95 ${finding.p95OpenSeconds} s`,
+      `${finding.selfCleared} of them cleared themselves in under two minutes`,
+    ];
     await InboxModel.upsertSuggestion({
       key: `rule:${finding.rule}`,
       kind: 'rule',
       junctionIds: [],
-      title: `Debounce ${finding.rule.replace(/_/g, ' ')} to ${finding.debounceSeconds} s`,
-      why: [
-        `${finding.openCount} alerts in ${FLAPPING_WINDOW_MINUTES / 60} hours across ${finding.junctionIds.length} junctions`,
-        `median open time ${finding.medianOpenSeconds} s, p95 ${finding.p95OpenSeconds} s`,
-        `${finding.selfCleared} of them cleared themselves in under two minutes`,
+      title,
+      titleI18n: text(KEYS.debounce.title, title, {
+        rule: ruleName,
+        seconds: finding.debounceSeconds,
+      }),
+      why,
+      whyI18n: [
+        text(KEYS.debounce.whyCounts, why[0], {
+          count: finding.openCount,
+          hours: FLAPPING_WINDOW_MINUTES / 60,
+          junctions: finding.junctionIds.length,
+        }),
+        text(KEYS.debounce.whyOpen, why[1], {
+          median: finding.medianOpenSeconds,
+          p95: finding.p95OpenSeconds,
+        }),
+        text(KEYS.debounce.whySelfCleared, why[2], { count: finding.selfCleared }),
       ],
       action,
       test: null,
@@ -283,10 +310,12 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
       key: finding.key,
       kind: 'junction',
       title: finding.title,
+      titleI18n: finding.titleI18n,
       severity: finding.severity,
       rules: finding.rules,
       junctionIds: [finding.junctionId],
       analysis: finding.analysis,
+      analysisI18n: finding.analysisI18n ?? null,
       confidence: finding.confidence,
       steps: ['Check the junction desk', 'Look at the history for the same window'],
     });
@@ -347,14 +376,23 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
       logger.warn({ err, junction: junction.junctionId }, 'mode variant run failed');
     }
 
+    const why = [
+      `Average wait ${finding.avgWait} s since the switch, vs ${finding.baselineWait} s under adaptive`,
+      `${finding.ratio}× its own adaptive baseline`,
+    ];
     await InboxModel.upsertSuggestion({
       key: finding.key,
       kind: 'mode',
       junctionIds: [junction.junctionId],
       title: finding.title,
-      why: [
-        `Average wait ${finding.avgWait} s since the switch, vs ${finding.baselineWait} s under adaptive`,
-        `${finding.ratio}× its own adaptive baseline`,
+      titleI18n: finding.titleI18n,
+      why,
+      whyI18n: [
+        text(KEYS.mode.whyWait, why[0], {
+          avgWait: finding.avgWait,
+          baseline: finding.baselineWait,
+        }),
+        text(KEYS.mode.whyRatio, why[1], { ratio: finding.ratio }),
       ],
       action,
       test,
@@ -377,14 +415,20 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
     maxCeil: config.limits.maxCeil,
   })) {
     const action = { maxGreen: finding.proposedMaxGreen };
+    const why = [
+      `${Math.round(finding.maxOutShare * 100)}% of recent greens reached the maximum`,
+      `The cap is inside the configured ceiling of ${config.limits.maxCeil} s`,
+    ];
     await InboxModel.upsertSuggestion({
       key: finding.key,
       kind: 'timing',
       junctionIds: [finding.junctionId],
       title: finding.title,
-      why: [
-        `${Math.round(finding.maxOutShare * 100)}% of recent greens reached the maximum`,
-        `The cap is inside the configured ceiling of ${config.limits.maxCeil} s`,
+      titleI18n: finding.titleI18n,
+      why,
+      whyI18n: [
+        text(KEYS.maxOut.whyShare, why[0], { percent: Math.round(finding.maxOutShare * 100) }),
+        text(KEYS.maxOut.whyCeiling, why[1], { seconds: config.limits.maxCeil }),
       ],
       action,
       test: null,
@@ -469,18 +513,35 @@ async function findWaveSuggestions(limits: Limits, expiresAt: Date): Promise<num
     if (!plan) continue;
 
     const action = waveAction(plan, corridor);
+    const title = `Green wave on ${corridor.road}`;
+    const why = [
+      `${corridor.junctionIds.length} junctions on one road, ${corridor.lengths.join(' m and ')} m apart`,
+      `Offsets ${plan.junctions
+        .slice(1)
+        .map((junction) => `${junction.code} +${junction.offsetS} s`)
+        .join(', ')} for ${plan.speedKmh} km/h progression`,
+      `Cycle held at ${plan.cycleS} s`,
+    ];
     await InboxModel.upsertSuggestion({
       key: `wave:${corridor.road}`,
       kind: 'wave',
       junctionIds: corridor.junctionIds,
-      title: `Green wave on ${corridor.road}`,
-      why: [
-        `${corridor.junctionIds.length} junctions on one road, ${corridor.lengths.join(' m and ')} m apart`,
-        `Offsets ${plan.junctions
-          .slice(1)
-          .map((junction) => `${junction.code} +${junction.offsetS} s`)
-          .join(', ')} for ${plan.speedKmh} km/h progression`,
-        `Cycle held at ${plan.cycleS} s`,
+      title,
+      titleI18n: text(KEYS.wave.title, title, { road: corridor.road }),
+      why,
+      whyI18n: [
+        text(KEYS.wave.whyJunctions, why[0], {
+          count: corridor.junctionIds.length,
+          distances: corridor.lengths.map((length) => `${length} m`).join(' · '),
+        }),
+        text(KEYS.wave.whyOffsets, why[1], {
+          offsets: plan.junctions
+            .slice(1)
+            .map((junction) => `${junction.code} +${junction.offsetS} s`)
+            .join(', '),
+          speed: plan.speedKmh,
+        }),
+        text(KEYS.wave.whyCycle, why[2], { seconds: plan.cycleS }),
       ],
       action,
       test: null,

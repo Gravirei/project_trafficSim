@@ -2108,5 +2108,321 @@
   "meta": {
     "title": "GREENWAVE — Signal control for a city network",
     "description": "GREENWAVE models the controllers behind every signal decision across a city network of real intersections, and gives operators the tools to run them."
+  },
+  "server": {
+    "alerts": {
+      "queueOverflow": {
+        "title": "Queue overflow on {code}",
+        "detail": "An approach is holding {queue, plural, one {# vehicle} other {# vehicles}}, above the {threshold} threshold."
+      },
+      "longWait": {
+        "title": "Long wait at {code}",
+        "detail": "A vehicle has waited {seconds} s, above {threshold} s."
+      },
+      "detectorFault": {
+        "title": "Detector fault at {code}",
+        "detail": "{faults} of {total} detector loops report a fault. Actuated phasing is degraded."
+      },
+      "commsLoss": {
+        "title": "Comms loss at {code}",
+        "detailOnline": "The cabinet has not reported for {seconds} s and is online.",
+        "detailDegraded": "The cabinet has not reported for {seconds} s and is degraded.",
+        "detailOffline": "The cabinet has not reported for {seconds} s and is offline.",
+        "detailUnknown": "The cabinet has not reported for {seconds} s and its state is unknown."
+      },
+      "batteryPower": {
+        "title": "{code} running on battery",
+        "detail": "Mains power is not detected; the cabinet is on battery backup."
+      },
+      "phaseDrift": {
+        "title": "Phase stuck at {code}",
+        "detail": "The controller has held the same phase for {seconds} s."
+      },
+      "aiFallback": {
+        "title": "AI fallback at {code}",
+        "detailInactive": "The AI layer is not active for this junction.",
+        "detailKept": "The AI review did not apply and the controller kept its previous parameters."
+      },
+      "triage": {
+        "muted": "Muted and grouped under “{incident}”. The agent muted it because the same rule fires across the network and clears on its own; it is part of that pattern rather than a fault of its own.",
+        "linked": "Linked to “{incident}”. The incident is what the agent thinks is happening at this junction.",
+        "resolved": "Resolved without anyone acting. No action suggested.",
+        "none": "No incident groups this alert and the agent has proposed nothing for it. Acknowledge it if you have looked."
+      }
+    },
+    "assistant": {
+      "refusal": {
+        "autonomy": {
+          "title": "I can't change my own autonomy",
+          "explanation": "My autonomy, safety limits, permissions and scope can only be changed by a person, in AI control. That way I can never give myself more power, even if someone tricks me into trying."
+        },
+        "limits": {
+          "title": "I can't raise my own limits",
+          "explanation": "The safety limits decide how far a change may go. Only a person can change them, in AI control, so a mistaken or tricked suggestion can never widen what I am allowed to do."
+        },
+        "permissions": {
+          "title": "I can't change permissions",
+          "explanation": "Who may act on which junction, and what the assistant may propose, is set by a person. I can read the result of those settings but never write them."
+        },
+        "model": {
+          "title": "I can't change my own model or key",
+          "explanation": "The model, its provider and its API key are configuration. Only an administrator changes them, in AI control, and I never see the key."
+        },
+        "secrets": {
+          "title": "I can't show passwords or keys",
+          "explanation": "Passwords and API keys never reach me. I can tell you who is signed in and whether a key is set, but I cannot read or set either."
+        },
+        "audit": {
+          "title": "I can't edit the audit log",
+          "explanation": "The audit log is the record of who changed what. It is written by the system and read by people; nothing — including me — can edit or delete an entry."
+        },
+        "scope": {
+          "title": "I can't widen my own scope",
+          "explanation": "Which junctions I may act on follows the account I am working for. An administrator sets that in AI control; I cannot change it from here."
+        }
+      },
+      "nav": {
+        "dashboard": "Dashboard",
+        "map": "Network map",
+        "analytics": "Analytics",
+        "history": "History",
+        "experiments": "Experiments",
+        "inbox": "Agent inbox",
+        "maintainers": "Maintainers",
+        "zones": "Zones",
+        "aiControl": "AI control",
+        "audit": "Audit log",
+        "junctionDesk": "Junction desk · {code} {name}",
+        "historyJunction": "History · {code}"
+      }
+    },
+    "cards": {
+      "verb": {
+        "approve": "Approve",
+        "acknowledge": "Acknowledge",
+        "createInvite": "Create invite",
+        "resendInvite": "Resend invite",
+        "signOut": "Sign out",
+        "suspend": "Suspend",
+        "reactivate": "Reactivate",
+        "deleteAccount": "Delete account",
+        "switchMode": "Switch mode",
+        "createWorkOrder": "Create work order",
+        "stopAi": "Stop the AI"
+      },
+      "title": {
+        "invite": "Invite a maintainer",
+        "edit": "Edit a maintainer",
+        "editNamed": "Edit {name}",
+        "resend": "Resend {name}'s invite",
+        "signOut": "Sign {name} out everywhere",
+        "suspend": "Suspend {name}",
+        "reactivate": "Reactivate {name}",
+        "deleteAccount": "Delete {name}'s account",
+        "setMode": "Switch {code} to{mode, select, fixed { Fixed} actuated { Adaptive} manual { Manual} ai { AI} other { {mode}}}.",
+        "setTiming": "Change {code}'s timing",
+        "acknowledge": "Acknowledge an alert",
+        "workOrder": "Draft a work order",
+        "stop": "Emergency stop",
+        "shifts": "Change {names}'s shifts",
+        "leave": "Book leave",
+        "leaveNamed": "Book leave for {name}",
+        "assign": "Change a zone assignment",
+        "assignTo": "Assign {name} to {zone}",
+        "assignRemove": "Remove {name} from {zone}"
+      },
+      "row": {
+        "name": "Name",
+        "username": "Username",
+        "role": "Role",
+        "zone": "Zone",
+        "zones": "Zones",
+        "title": "Title",
+        "phone": "Phone",
+        "permissions": "Permissions",
+        "invite": "Invite",
+        "sessions": "Sessions",
+        "account": "Account",
+        "alert": "Alert",
+        "note": "Note",
+        "incident": "Incident",
+        "team": "Team",
+        "from": "From",
+        "to": "To",
+        "autonomy": "Autonomy",
+        "aiChanges": "AI changes",
+        "junctionMode": "{code} mode",
+        "timing": "{param, select, thru { Through green} left { Left-turn green} minGreen { Shortest green} maxGreen { Longest green} other { {param}}}",
+        "dayPerson": "{w, select, mon { Mon {n}} tue { Tue {n}} wed { Wed {n}} thu { Thu {n}} fri { Fri {n}} sat { Sat {n}} sun { Sun {n}} other {}} · {name}"
+      },
+      "value": {
+        "none": "none",
+        "pending": "Pending",
+        "newLink": "New link",
+        "open": "Open",
+        "closed": "Closed",
+        "suspended": "Suspended",
+        "active": "Active",
+        "uncovered": "Uncovered",
+        "deleted": "Deleted",
+        "acknowledged": "Acknowledged",
+        "workOrderDrafted": "Work order drafted",
+        "on": "On",
+        "off": "Off",
+        "reverted": "Reverted",
+        "mode": "{mode, select, fixed { Fixed} actuated { Adaptive} manual { Manual} ai { AI} other { {mode}}}",
+        "template": "{template, select, trainee { Trainee} technician { Signal technician} senior { Senior technician} other { {template}}}",
+        "shift": "{kind, select, M { Morning} E { Evening} N { Night} other { Off}}",
+        "role": "{role, select, primary { Primary} backup { Backup} other { Not assigned}}",
+        "zoneRole": "{zone} ·{role, select, primary { primary} backup { backup} other { {role}}}",
+        "accountStatus": "@{username} ·{status, select, on { on shift} off { off shift} leave { on leave} invited { invited} suspended { suspended} other { {status}}}",
+        "day": "{w, select, mon { Mon {n}} tue { Tue {n}} wed { Wed {n}} thu { Thu {n}} fri { Fri {n}} sat { Sat {n}} sun { Sun {n}} other {}}",
+        "seconds": "{seconds} s",
+        "secondsSteps": "{seconds} s now, then {count, plural, one {# more step} other {# more steps}}",
+        "permissions": "{p1, select, control { control} mode { mode} manual { manual} preempt { preempt} other {}}{ps1, select, more {,} other {}}{p2, select, control { control} mode { mode} manual { manual} preempt { preempt} other {}}{ps2, select, more {,} other {}}{p3, select, control { control} mode { mode} manual { manual} preempt { preempt} other {}}{ps3, select, more {,} other {}}{p4, select, control { control} mode { mode} manual { manual} preempt { preempt} other {}}",
+        "zones": "{z1}{r1, select, primary { · primary} backup { · backup} other {}}{zs1, select, more {, } other {}}{z2}{r2, select, primary { · primary} backup { · backup} other {}}{zs2, select, more {, } other {}}{z3}{r3, select, primary { · primary} backup { · backup} other {}}{zs3, select, more {, } other {}}{z4}{r4, select, primary { · primary} backup { · backup} other {}}{zs4, select, more {, } other {}}{z5}{r5, select, primary { · primary} backup { · backup} other {}}{zs5, select, more {, } other {}}{z6}{r6, select, primary { · primary} backup { · backup} other {}}{zs6, select, more {, } other {}}{z7}{r7, select, primary { · primary} backup { · backup} other {}}{zs7, select, more {, } other {}}{z8}{r8, select, primary { · primary} backup { · backup} other {}}{zs8, select, more {, } other {}}{z9}{r9, select, primary { · primary} backup { · backup} other {}}{zs9, select, more {, } other {}}{z10}{r10, select, primary { · primary} backup { · backup} other {}}{zs10, select, more {, } other {}}{z11}{r11, select, primary { · primary} backup { · backup} other {}}{zs11, select, more {, } other {}}{z12}{r12, select, primary { · primary} backup { · backup} other {}}{zs12, select, more {, } other {}}{z13}{r13, select, primary { · primary} backup { · backup} other {}}{zs13, select, more {, } other {}}{z14}{r14, select, primary { · primary} backup { · backup} other {}}{zs14, select, more {, } other {}}{z15}{r15, select, primary { · primary} backup { · backup} other {}}{zs15, select, more {, } other {}}{z16}{r16, select, primary { · primary} backup { · backup} other {}}"
+      },
+      "field": {
+        "username": "Username",
+        "usernamePlaceholder": "first name, lowercase",
+        "roleIn": "Role in {zone} (primary or backup)",
+        "inviteEmail": "Email for the invite",
+        "emailPlaceholderNoName": "first name@greenwave.rajshahi.gov.bd"
+      },
+      "check": {
+        "noMaintainer": "No maintainer called {username}.",
+        "noZone": "No zone called {zone}.",
+        "noJunction": "No junction \"{code}\" is available to you.",
+        "twoPrimaries": "{zone} will have two primaries ({names} and {name}).",
+        "backupExists": "{zone} already has a backup ({names}).",
+        "usernameNeeded": "A username is needed: the name has no letters to build one from.",
+        "usernameTaken": "The username “{username}” is taken.",
+        "usernameFree": "Username “{username}” is free.",
+        "emailRegistered": "That email address is already registered.",
+        "permissions": "{template, select, trainee { Trainee} technician { Signal technician} senior { Senior technician} other { {template}}} permissions: acknowledge alerts{p1, select, control {, take control} mode {, switch mode} manual {, manual control} preempt {, pre-empt} other {}}{p2, select, control {, take control} mode {, switch mode} manual {, manual control} preempt {, pre-empt} other {}}{p3, select, control {, take control} mode {, switch mode} manual {, manual control} preempt {, pre-empt} other {}}{p4, select, control {, take control} mode {, switch mode} manual {, manual control} preempt {, pre-empt} other {}}.",
+        "loses": "{name} loses{p1, select, control { control} mode { mode} manual { manual} preempt { preempt} other {}}{ps1, select, more {,} other {}}{p2, select, control { control} mode { mode} manual { manual} preempt { preempt} other {}}{ps2, select, more {,} other {}}{p3, select, control { control} mode { mode} manual { manual} preempt { preempt} other {}}{ps3, select, more {,} other {}}{p4, select, control { control} mode { mode} manual { manual} preempt { preempt} other {}}.",
+        "nothingChanges": "Nothing would change.",
+        "runsAsYou": "Runs as you, with your permissions.",
+        "alreadyAccepted": "{name} has already accepted the invite.",
+        "oldLinkStops": "The old link stops working the moment the new one is issued.",
+        "tokensStop": "Every token they hold stops working, and any live connection is dropped.",
+        "alreadySuspended": "{name} is already suspended.",
+        "releasesLocks": "No junction is under their control: the suspension releases every lock they hold.",
+        "assignmentsStay": "{count, plural, one {# zone assignment stays} other {# zone assignments stay}}, so reactivating restores their cover.",
+        "notSuspended": "{name} is not suspended.",
+        "restoredZones": "Sign-in is restored, and they cover {zones}.",
+        "restoredNoZone": "Sign-in is restored, and they cover no zone.",
+        "auditKept": "{count, plural, one {# audit entry is kept} other {# audit entries are kept}}, and will show as a deleted user.",
+        "cannotBeUndone": "This cannot be undone. If they might come back, keep them suspended instead.",
+        "normalPath": "Goes through the normal command path: the current green finishes, then yellow and all-red.",
+        "recentChange": "{who, select, anonymous { Someone} other { {who}}} set{mode, select, fixed { Fixed} actuated { Adaptive} manual { Manual} ai { AI} other { {mode}}} mode{ago, select, just { just now} other { {minutes} min ago}}. Your switch is noted in the audit log so they see why.",
+        "alreadyThatMode": "{code} is already in that mode.",
+        "aiOutsideScope": "This junction is outside the AI scope",
+        "aiModeMax": "Only {max} junctions may run in AI mode",
+        "outsideLimits": "{param, select, thru { Through green} left { Left-turn green} minGreen { Shortest green} maxGreen { Longest green} other { {param}}} {seconds} s is outside the safety limits ({min}–{max} s).",
+        "shortestLonger": "The shortest green cannot be longer than the longest.",
+        "largeChange": "The change is larger than {percent}% of the current value, so only the first step is applied now.",
+        "cooldown": "{code} was changed {minutes} min ago; the cooldown is {cooldown} min.",
+        "insideLimits": "Inside the safety limits.",
+        "alertUnavailable": "That alert is not available to you.",
+        "alertAlready": "That alert is already{state, select, open { open} acknowledged { acknowledged} resolved { resolved} other { {state}}}.",
+        "alertKept": "It stops asking for attention; the alert itself is kept.",
+        "partOfIncident": "This alert is part of a wider incident, so acknowledging it does not close that.",
+        "incidentGone": "That incident no longer exists.",
+        "inboxDraft": "It goes to the Agent inbox as a draft. Nothing is sent to the field team.",
+        "everythingReverts": "Every AI-applied parameter goes back, across {count, plural, one {# junction} other {# junctions}}.",
+        "junctionsKeepRunning": "Junctions keep running adaptively: the stop removes the AI’s influence, it does not stop the signals.",
+        "unknownMaintainers": "No maintainer called {names}.",
+        "weekOk": "The week still satisfies every rule.",
+        "rest": "{w, select, mon { Mon {n}} tue { Tue {n}} wed { Wed {n}} thu { Thu {n}} fri { Fri {n}} sat { Sat {n}} sun { Sun {n}} other {}}: {name}'s{kind, select, M { morning} E { evening} N { night} other {}} shift starts at {time}, the moment{pw, select, mon { Mon {pn}} tue { Tue {pn}} wed { Wed {pn}} thu { Thu {pn}} fri { Fri {pn}} sat { Sat {pn}} sun { Sun {pn}} other {}}'s{pkind, select, M { morning} E { evening} N { night} other {}} ends. Minimum rest is {hours} h.",
+        "coverGoes": "{kind, select, M { Morning} E { Evening} N { Night} other {}} cover{w1, select, mon { Mon {n1}} tue { Tue {n1}} wed { Wed {n1}} thu { Thu {n1}} fri { Fri {n1}} sat { Sat {n1}} sun { Sun {n1}} other {}}{ws1, select, more { and} other {}}{w2, select, mon { Mon {n2}} tue { Tue {n2}} wed { Wed {n2}} thu { Thu {n2}} fri { Fri {n2}} sat { Sat {n2}} sun { Sun {n2}} other {}}{ws2, select, more { and} other {}}{w3, select, mon { Mon {n3}} tue { Tue {n3}} wed { Wed {n3}} thu { Thu {n3}} fri { Fri {n3}} sat { Sat {n3}} sun { Sun {n3}} other {}}{ws3, select, more { and} other {}}{w4, select, mon { Mon {n4}} tue { Tue {n4}} wed { Wed {n4}} thu { Thu {n4}} fri { Fri {n4}} sat { Sat {n4}} sun { Sun {n4}} other {}}{ws4, select, more { and} other {}}{w5, select, mon { Mon {n5}} tue { Tue {n5}} wed { Wed {n5}} thu { Thu {n5}} fri { Fri {n5}} sat { Sat {n5}} sun { Sun {n5}} other {}}{ws5, select, more { and} other {}}{w6, select, mon { Mon {n6}} tue { Tue {n6}} wed { Wed {n6}} thu { Thu {n6}} fri { Fri {n6}} sat { Sat {n6}} sun { Sun {n6}} other {}}{ws6, select, more { and} other {}}{w7, select, mon { Mon {n7}} tue { Tue {n7}} wed { Wed {n7}} thu { Thu {n7}} fri { Fri {n7}} sat { Sat {n7}} sun { Sun {n7}} other {}} goes from {from} to {to}.",
+        "coverStill": "{kind, select, M { Morning} E { Evening} N { Night} other {}} cover{w1, select, mon { Mon {n1}} tue { Tue {n1}} wed { Wed {n1}} thu { Thu {n1}} fri { Fri {n1}} sat { Sat {n1}} sun { Sun {n1}} other {}}{ws1, select, more { and} other {}}{w2, select, mon { Mon {n2}} tue { Tue {n2}} wed { Wed {n2}} thu { Thu {n2}} fri { Fri {n2}} sat { Sat {n2}} sun { Sun {n2}} other {}}{ws2, select, more { and} other {}}{w3, select, mon { Mon {n3}} tue { Tue {n3}} wed { Wed {n3}} thu { Thu {n3}} fri { Fri {n3}} sat { Sat {n3}} sun { Sun {n3}} other {}}{ws3, select, more { and} other {}}{w4, select, mon { Mon {n4}} tue { Tue {n4}} wed { Wed {n4}} thu { Thu {n4}} fri { Fri {n4}} sat { Sat {n4}} sun { Sun {n4}} other {}}{ws4, select, more { and} other {}}{w5, select, mon { Mon {n5}} tue { Tue {n5}} wed { Wed {n5}} thu { Thu {n5}} fri { Fri {n5}} sat { Sat {n5}} sun { Sun {n5}} other {}}{ws5, select, more { and} other {}}{w6, select, mon { Mon {n6}} tue { Tue {n6}} wed { Wed {n6}} thu { Thu {n6}} fri { Fri {n6}} sat { Sat {n6}} sun { Sun {n6}} other {}}{ws6, select, more { and} other {}}{w7, select, mon { Mon {n7}} tue { Tue {n7}} wed { Wed {n7}} thu { Thu {n7}} fri { Fri {n7}} sat { Sat {n7}} sun { Sun {n7}} other {}} still covered:{x1, select, mon { Mon {y1} {c1}} tue { Tue {y1} {c1}} wed { Wed {y1} {c1}} thu { Thu {y1} {c1}} fri { Fri {y1} {c1}} sat { Sat {y1} {c1}} sun { Sun {y1} {c1}} other {}}{xs1, select, more {,} other {}}{x2, select, mon { Mon {y2} {c2}} tue { Tue {y2} {c2}} wed { Wed {y2} {c2}} thu { Thu {y2} {c2}} fri { Fri {y2} {c2}} sat { Sat {y2} {c2}} sun { Sun {y2} {c2}} other {}}{xs2, select, more {,} other {}}{x3, select, mon { Mon {y3} {c3}} tue { Tue {y3} {c3}} wed { Wed {y3} {c3}} thu { Thu {y3} {c3}} fri { Fri {y3} {c3}} sat { Sat {y3} {c3}} sun { Sun {y3} {c3}} other {}}{xs3, select, more {,} other {}}{x4, select, mon { Mon {y4} {c4}} tue { Tue {y4} {c4}} wed { Wed {y4} {c4}} thu { Thu {y4} {c4}} fri { Fri {y4} {c4}} sat { Sat {y4} {c4}} sun { Sun {y4} {c4}} other {}}{xs4, select, more {,} other {}}{x5, select, mon { Mon {y5} {c5}} tue { Tue {y5} {c5}} wed { Wed {y5} {c5}} thu { Thu {y5} {c5}} fri { Fri {y5} {c5}} sat { Sat {y5} {c5}} sun { Sun {y5} {c5}} other {}}{xs5, select, more {,} other {}}{x6, select, mon { Mon {y6} {c6}} tue { Tue {y6} {c6}} wed { Wed {y6} {c6}} thu { Thu {y6} {c6}} fri { Fri {y6} {c6}} sat { Sat {y6} {c6}} sun { Sun {y6} {c6}} other {}}{xs6, select, more {,} other {}}{x7, select, mon { Mon {y7} {c7}} tue { Tue {y7} {c7}} wed { Wed {y7} {c7}} thu { Thu {y7} {c7}} fri { Fri {y7} {c7}} sat { Sat {y7} {c7}} sun { Sun {y7} {c7}} other {}}.",
+        "coverLeft": "{kind, select, M { Morning} E { Evening} N { Night} other {}} cover{w1, select, mon { Mon {n1}} tue { Tue {n1}} wed { Wed {n1}} thu { Thu {n1}} fri { Fri {n1}} sat { Sat {n1}} sun { Sun {n1}} other {}}{ws1, select, more { and} other {}}{w2, select, mon { Mon {n2}} tue { Tue {n2}} wed { Wed {n2}} thu { Thu {n2}} fri { Fri {n2}} sat { Sat {n2}} sun { Sun {n2}} other {}}{ws2, select, more { and} other {}}{w3, select, mon { Mon {n3}} tue { Tue {n3}} wed { Wed {n3}} thu { Thu {n3}} fri { Fri {n3}} sat { Sat {n3}} sun { Sun {n3}} other {}}{ws3, select, more { and} other {}}{w4, select, mon { Mon {n4}} tue { Tue {n4}} wed { Wed {n4}} thu { Thu {n4}} fri { Fri {n4}} sat { Sat {n4}} sun { Sun {n4}} other {}}{ws4, select, more { and} other {}}{w5, select, mon { Mon {n5}} tue { Tue {n5}} wed { Wed {n5}} thu { Thu {n5}} fri { Fri {n5}} sat { Sat {n5}} sun { Sun {n5}} other {}}{ws5, select, more { and} other {}}{w6, select, mon { Mon {n6}} tue { Tue {n6}} wed { Wed {n6}} thu { Thu {n6}} fri { Fri {n6}} sat { Sat {n6}} sun { Sun {n6}} other {}}{ws6, select, more { and} other {}}{w7, select, mon { Mon {n7}} tue { Tue {n7}} wed { Wed {n7}} thu { Thu {n7}} fri { Fri {n7}} sat { Sat {n7}} sun { Sun {n7}} other {}} left uncovered:{x1, select, mon { Mon {y1} {c1}} tue { Tue {y1} {c1}} wed { Wed {y1} {c1}} thu { Thu {y1} {c1}} fri { Fri {y1} {c1}} sat { Sat {y1} {c1}} sun { Sun {y1} {c1}} other {}}{xs1, select, more {,} other {}}{x2, select, mon { Mon {y2} {c2}} tue { Tue {y2} {c2}} wed { Wed {y2} {c2}} thu { Thu {y2} {c2}} fri { Fri {y2} {c2}} sat { Sat {y2} {c2}} sun { Sun {y2} {c2}} other {}}{xs2, select, more {,} other {}}{x3, select, mon { Mon {y3} {c3}} tue { Tue {y3} {c3}} wed { Wed {y3} {c3}} thu { Thu {y3} {c3}} fri { Fri {y3} {c3}} sat { Sat {y3} {c3}} sun { Sun {y3} {c3}} other {}}{xs3, select, more {,} other {}}{x4, select, mon { Mon {y4} {c4}} tue { Tue {y4} {c4}} wed { Wed {y4} {c4}} thu { Thu {y4} {c4}} fri { Fri {y4} {c4}} sat { Sat {y4} {c4}} sun { Sun {y4} {c4}} other {}}{xs4, select, more {,} other {}}{x5, select, mon { Mon {y5} {c5}} tue { Tue {y5} {c5}} wed { Wed {y5} {c5}} thu { Thu {y5} {c5}} fri { Fri {y5} {c5}} sat { Sat {y5} {c5}} sun { Sun {y5} {c5}} other {}}{xs5, select, more {,} other {}}{x6, select, mon { Mon {y6} {c6}} tue { Tue {y6} {c6}} wed { Wed {y6} {c6}} thu { Thu {y6} {c6}} fri { Fri {y6} {c6}} sat { Sat {y6} {c6}} sun { Sun {y6} {c6}} other {}}{xs6, select, more {,} other {}}{x7, select, mon { Mon {y7} {c7}} tue { Tue {y7} {c7}} wed { Wed {y7} {c7}} thu { Thu {y7} {c7}} fri { Fri {y7} {c7}} sat { Sat {y7} {c7}} sun { Sun {y7} {c7}} other {}}.",
+        "leaveOrder": "The last day cannot be before the first.",
+        "leaveClash": "{name} already has{k1, select, M { morning on} E { evening on} N { night on} other {}}{w1, select, mon { Mon {n1}} tue { Tue {n1}} wed { Wed {n1}} thu { Thu {n1}} fri { Fri {n1}} sat { Sat {n1}} sun { Sun {n1}} other {}}{ks1, select, more {,} other {}}{k2, select, M { morning on} E { evening on} N { night on} other {}}{w2, select, mon { Mon {n2}} tue { Tue {n2}} wed { Wed {n2}} thu { Thu {n2}} fri { Fri {n2}} sat { Sat {n2}} sun { Sun {n2}} other {}}{ks2, select, more {,} other {}}{k3, select, M { morning on} E { evening on} N { night on} other {}}{w3, select, mon { Mon {n3}} tue { Tue {n3}} wed { Wed {n3}} thu { Thu {n3}} fri { Fri {n3}} sat { Sat {n3}} sun { Sun {n3}} other {}}{ks3, select, more {,} other {}}{k4, select, M { morning on} E { evening on} N { night on} other {}}{w4, select, mon { Mon {n4}} tue { Tue {n4}} wed { Wed {n4}} thu { Thu {n4}} fri { Fri {n4}} sat { Sat {n4}} sun { Sun {n4}} other {}}{ks4, select, more {,} other {}}{k5, select, M { morning on} E { evening on} N { night on} other {}}{w5, select, mon { Mon {n5}} tue { Tue {n5}} wed { Wed {n5}} thu { Thu {n5}} fri { Fri {n5}} sat { Sat {n5}} sun { Sun {n5}} other {}}{ks5, select, more {,} other {}}{k6, select, M { morning on} E { evening on} N { night on} other {}}{w6, select, mon { Mon {n6}} tue { Tue {n6}} wed { Wed {n6}} thu { Thu {n6}} fri { Fri {n6}} sat { Sat {n6}} sun { Sun {n6}} other {}}{ks6, select, more {,} other {}}{k7, select, M { morning on} E { evening on} N { night on} other {}}{w7, select, mon { Mon {n7}} tue { Tue {n7}} wed { Wed {n7}} thu { Thu {n7}} fri { Fri {n7}} sat { Sat {n7}} sun { Sun {n7}} other {}}. Those shifts stay until they are cleared.",
+        "noShiftBooked": "No shift is booked on those days.",
+        "suspendedCoversNothing": "{name} is suspended and covers nothing.",
+        "inviteNotAccepted": "{name} has not accepted the invite yet.",
+        "zoneCovers": "{zone} covers {count, plural, one {# junction} other {# junctions}}: {codes}."
+      },
+      "fix": {
+        "swap": "Swap{w, select, mon { Mon {n}} tue { Tue {n}} wed { Wed {n}} thu { Thu {n}} fri { Fri {n}} sat { Sat {n}} sun { Sun {n}} other {}} with {name}:{mine, select, M { morning} E { evening} N { night} other {}} ↔{theirs, select, M { morning} E { evening} N { night} other {}}"
+      },
+      "done": {
+        "recorded": "Recorded in the audit log.",
+        "inviteExpires": "Invite expires in {hours} h. Recorded in the audit log.",
+        "linkShownOnce": "The link is shown once, on your screen.",
+        "accountDeleted": "Account deleted. Audit entries kept.",
+        "waitingInbox": "Waiting in the Agent inbox."
+      }
+    },
+    "inbox": {
+      "flapping": {
+        "title": "Hardware alerts flapping: {rule}",
+        "analysis": "{rule} opened {count, plural, one {# alert} other {# alerts}} on {junctions} of {total, plural, one {# junction} other {# junctions}} in the last {minutes, plural, one {# minute} other {# minutes}}, and cleared itself in {median} s at the median ({p95} s at p95). A condition that holds for {debounce} s before the alert opens would cover 95% of these without hiding a real fault."
+      },
+      "debounce": {
+        "title": "Debounce {rule} to {seconds} s",
+        "whyCounts": "{count, plural, one {# alert} other {# alerts}} in {hours, plural, one {# hour} other {# hours}} across {junctions, plural, one {# junction} other {# junctions}}",
+        "whyOpen": "median open time {median} s, p95 {p95} s",
+        "whySelfCleared": "{count, plural, one {# of them cleared itself} other {# of them cleared themselves}} in under two minutes"
+      },
+      "junction": {
+        "title": "{count, plural, one {# alert} other {# alerts}} at {code} in {minutes, plural, one {# minute} other {# minutes}}",
+        "analysisCause": "{code} {name} raised {count, plural, one {# alert} other {# alerts}} in {minutes, plural, one {# minute} other {# minutes}} ({rules}). The audit log shows “{action}” on this junction just before the first one, which is the likely cause.",
+        "analysisNoCause": "{code} {name} raised {count, plural, one {# alert} other {# alerts}} in {minutes, plural, one {# minute} other {# minutes}} ({rules}). The audit log shows nothing on this junction just before the first one, so the cause is not yet visible."
+      },
+      "mode": {
+        "title": "Switch {code} back to adaptive",
+        "whyWait": "Average wait {avgWait} s since the switch, vs {baseline} s under adaptive",
+        "whyRatio": "{ratio}× its own adaptive baseline"
+      },
+      "maxOut": {
+        "title": "Raise the maximum green at {code}",
+        "whyShare": "{percent}% of recent greens reached the maximum",
+        "whyCeiling": "The cap is inside the configured ceiling of {seconds} s"
+      },
+      "wave": {
+        "title": "Green wave on {road}",
+        "whyJunctions": "{count, plural, one {# junction} other {# junctions}} on one road, {distances} apart",
+        "whyOffsets": "Offsets {offsets} for {speed} km/h progression",
+        "whyCycle": "Cycle held at {seconds} s"
+      },
+      "workOrder": {
+        "title": "Work order: {incident}",
+        "why": "From incident “{incident}”"
+      },
+      "decision": {
+        "title": "AI decision",
+        "applied": "Applied: {changes}",
+        "proposedOnly": "Proposed only — nothing was applied",
+        "refused": "Refused: {reason}"
+      },
+      "briefing": {
+        "title": "Shift briefing · {from}–{to}"
+      },
+      "aiNote": {
+        "en": "Written by the AI in English.",
+        "ja": "Written by the AI in Japanese.",
+        "zh": "Written by the AI in Chinese.",
+        "ko": "Written by the AI in Korean."
+      }
+    },
+    "maintainers": {
+      "coverage": {
+        "nobodyOnShift": "Nobody on shift for this zone right now.",
+        "backupOnlyNoPrimary": "Covered by the backup only: no primary assigned.",
+        "backupOnly": "Covered by the backup only: {name} is{status, select, on { on shift} off { off shift} leave { on leave} invited { invited} suspended { suspended} other { {status}}}.",
+        "noBackup": "No backup assigned.",
+        "backupUnavailable": "Backup unavailable ({name}{status, select, on { on shift} off { off shift} leave { on leave} invited { invited} suspended { suspended} other { {status}}})."
+      },
+      "shift": {
+        "unknown": "Unknown maintainer.",
+        "suspended": "{name} is suspended and cannot be given shifts.",
+        "invited": "{name} has not accepted the invite yet.",
+        "leave": "{name} is on leave {from} to {to}.",
+        "rest": "Only {hours} h rest after the{kind, select, M { morning} E { evening} N { night} other {}} shift on {day}; at least {min} h is required."
+      }
+    }
   }
 }

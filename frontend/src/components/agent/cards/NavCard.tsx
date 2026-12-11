@@ -3,11 +3,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { useServerText } from '@/lib/i18n/serverText';
+import type { ApiText } from '@/lib/api/types';
 import { levelLabel, levelOf } from './levels';
 
 /**
  * The navigation card: the assistant built a link, the person decides whether
  * to follow it. It opens by itself after a moment unless they stay.
+ *
+ * The page's title arrives as a message key with its parameters, so the card
+ * names the page in the reader's language.
  */
 
 const OPEN_AFTER_MS = 2400;
@@ -18,13 +23,14 @@ export function NavCard({
   href,
   onToast,
 }: {
-  title: string;
+  title: ApiText;
   path: string;
   href: string;
   onToast: (message: string) => void;
 }) {
   const router = useRouter();
   const t = useTranslations('agent');
+  const serverText = useServerText();
   const [stayed, setStayed] = useState(false);
   const [going, setGoing] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -62,7 +68,7 @@ export function NavCard({
           </svg>
         </span>
         <div>
-          <div style={{ fontWeight: 600 }}>{title}</div>
+          <div style={{ fontWeight: 600 }}>{serverText(title)}</div>
           <div className="axc-path">{path}</div>
         </div>
       </div>

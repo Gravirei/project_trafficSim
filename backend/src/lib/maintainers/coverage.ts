@@ -1,12 +1,17 @@
 import { STATUS_LABEL, isAvailable, type MaintainerStatus } from './status';
 import type { ShiftRow } from './shiftRules';
 import { SHIFT_KINDS, type ShiftKind } from './time';
+import { text, type I18nText } from '../i18n/text';
+import { KEYS } from '../i18n/keys/maintainers';
 
 /**
  * Who covers which zone, and what is wrong with it right now.
  *
  * The wording is the approved demo's, so an operator reads the same sentence in
- * the console as in the design they signed off.
+ * the console as in the design they signed off — in their own language, because
+ * every warning is a message key with its parameters and the English sentence
+ * beside it. A warning names one person, so a zone with two primaries down
+ * says so twice rather than once with a list.
  */
 
 export interface CoveragePerson {
@@ -43,15 +48,16 @@ export interface ZoneCoverage {
   backups: CoveragePerson[];
   /** Everyone covering the zone who is on shift this very moment. */
   onShiftNow: CoveragePerson[];
-  warnings: Array<{ level: 'bad' | 'warn'; text: string }>;
+  warnings: Array<{ level: 'bad' | 'warn'; text: I18nText }>;
 }
 
 function firstName(name: string): string {
   return name.split(' ')[0] ?? name;
 }
 
-function describe(person: CoveragePerson): string {
-  return `${firstName(person.name)} ${STATUS_LABEL[person.status].toLowerCase()}`;
+/** The English the key stands for: "Rafiqul is on leave". */
+function statusSentence(person: CoveragePerson): string {
+  return `${firstName(person.name)} is ${STATUS_LABEL[person.status].toLowerCase()}`;
 }
 
 /** One zone's coverage, from its assignments and the people behind them. */
@@ -75,29 +81,46 @@ export function zoneCoverage(
   const warnings: ZoneCoverage['warnings'] = [];
 
   if (onShiftNow.length === 0) {
-    warnings.push({ level: 'bad', text: 'Nobody on shift for this zone right now.' });
-  } else if (!primaries.some((person) => person.status === 'on')) {
     warnings.push({
-      level: 'warn',
-      text:
-        primaries.length === 0
-          ? 'Covered by the backup only: no primary assigned.'
-          : `Covered by the backup only: ${primaries
-              .map(
-                (person) =>
-                  `${firstName(person.name)} is ${STATUS_LABEL[person.status].toLowerCase()}`
-              )
-              .join(', ')}.`,
+      level: 'bad',
+      text: text(KEYS.coverage.nobodyOnShift, 'Nobody on shift for this zone right now.'),
     });
+  } else if (!primaries.some((person) => person.status === 'on')) {
+    if (primaries.length === 0) {
+      warnings.push({
+        level: 'warn',
+        text: text(
+          KEYS.coverage.backupOnlyNoPrimary,
+          'Covered by the backup only: no primary assigned.'
+        ),
+      });
+    } else {
+      for (const person of primaries) {
+        warnings.push({
+          level: 'warn',
+          text: text(
+            KEYS.coverage.backupOnly,
+            `Covered by the backup only: ${statusSentence(person)}.`,
+            { name: firstName(person.name), status: person.status }
+          ),
+        });
+      }
+    }
   }
 
   if (backups.length === 0) {
-    warnings.push({ level: 'warn', text: 'No backup assigned.' });
+    warnings.push({ level: 'warn', text: text(KEYS.coverage.noBackup, 'No backup assigned.') });
   } else if (!backups.some((person) => isAvailable(person.status))) {
-    warnings.push({
-      level: 'warn',
-      text: `Backup unavailable (${backups.map(describe).join(', ')}).`,
-    });
+    for (const person of backups) {
+      warnings.push({
+        level: 'warn',
+        text: text(
+          KEYS.coverage.backupUnavailable,
+          `Backup unavailable (${firstName(person.name)} ${STATUS_LABEL[person.status].toLowerCase()}).`,
+          { name: firstName(person.name), status: person.status }
+        ),
+      });
+    }
   }
 
   return {

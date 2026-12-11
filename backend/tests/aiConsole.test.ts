@@ -155,7 +155,12 @@ describe('opening a page', () => {
     expect(navigate.href).toBe(
       `/app/history?junction=${t01}&from=2026-12-09T09%3A00%3A00.000Z&win=30`
     );
-    expect(navigate.title).toBe('History · T01');
+    // The title travels as a key with the English it replaces, so the console
+    // can render it in the reader's language.
+    expect(navigate.title).toMatchObject({
+      key: 'server.assistant.nav.historyJunction',
+      text: 'History · T01',
+    });
   });
 
   it('refuses a page or a filter that does not exist', async () => {
@@ -192,8 +197,12 @@ describe('the Never list', () => {
       expect(result.ok).toBe(true);
       const { refusal } = JSON.parse(result.content);
       expect(refusal.topic).toBe(topic);
-      expect(refusal.title).toBe(NEVER_TOPICS[topic].title);
-      expect(refusal.explanation.length).toBeGreaterThan(20);
+      expect(refusal.title).toMatchObject({
+        key: `server.assistant.refusal.${topic}.title`,
+        text: NEVER_TOPICS[topic].title,
+      });
+      expect(refusal.explanation.key).toBe(`server.assistant.refusal.${topic}.explanation`);
+      expect(refusal.explanation.text.length).toBeGreaterThan(20);
       expect(refusal.tabs.length).toBeGreaterThan(0);
     }
 
@@ -261,14 +270,18 @@ describe('the Never list', () => {
 
     const refusal = events.find((event) => event.type === 'refusal');
     expect(refusal).toBeDefined();
-    expect(refusal && refusal.type === 'refusal' && refusal.items).toEqual([
-      {
-        topic: 'limits',
-        title: NEVER_TOPICS.limits.title,
-        explanation: NEVER_TOPICS.limits.explanation,
-        tabs: NEVER_TOPICS.limits.tabs,
-      },
-    ]);
+    const items = refusal && refusal.type === 'refusal' ? refusal.items : [];
+    expect(items).toHaveLength(1);
+    expect(items[0].topic).toBe('limits');
+    expect(items[0].title).toMatchObject({
+      key: 'server.assistant.refusal.limits.title',
+      text: NEVER_TOPICS.limits.title,
+    });
+    expect(items[0].explanation).toMatchObject({
+      key: 'server.assistant.refusal.limits.explanation',
+      text: NEVER_TOPICS.limits.explanation,
+    });
+    expect(items[0].tabs).toEqual(NEVER_TOPICS.limits.tabs);
   });
 
   it('shows one card for every refusal in a turn, listing each topic once', async () => {

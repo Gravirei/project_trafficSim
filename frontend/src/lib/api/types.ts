@@ -472,6 +472,9 @@ export interface ApiAlert {
   severity: ApiAlertSeverity;
   title: string;
   detail: string | null;
+  title_key?: string | null;
+  detail_key?: string | null;
+  params?: Record<string, string | number> | null;
   state: ApiAlertState;
   opened_at: string;
   acknowledged_by: number | null;
@@ -588,21 +591,34 @@ export interface ApiAiMessage {
 
 /* ---------------------------------------------------------- assistant cards */
 
+/**
+ * Text the API sends as a message key with its parameters, alongside the
+ * English sentence it wrote — kept for the audit log, the CSV and old rows.
+ */
+export interface ApiServerText {
+  key: string;
+  params?: Record<string, string | number>;
+  text?: string | null;
+}
+
+/** What the console renders: a key from the API, or a plain string. */
+export type ApiText = ApiServerText | string;
+
 export interface ApiActionCheck {
   level: 'ok' | 'warn' | 'bad';
-  text: string;
+  text: ApiText;
 }
 
 export interface ApiActionRow {
-  label: string;
-  before: string;
-  after: string;
+  label: ApiText;
+  before: ApiText;
+  after: ApiText;
 }
 
 export interface ApiActionField {
   name: string;
-  label: string;
-  placeholder: string;
+  label: ApiText;
+  placeholder: ApiText;
   /** What the server suggests, already in the box for the person to change. */
   value?: string;
   type: 'text' | 'email';
@@ -610,14 +626,14 @@ export interface ApiActionField {
 
 export interface ApiActionFix {
   id: string;
-  label: string;
+  label: ApiText;
 }
 
 /** What the server built for a card. The client renders this, never model text. */
 export interface ApiActionPreview {
-  title: string;
-  verb: string;
-  lead?: string;
+  title: ApiText;
+  verb: ApiText;
+  lead?: ApiText;
   rows: ApiActionRow[];
   checks: ApiActionCheck[];
   typed?: string;
@@ -625,7 +641,7 @@ export interface ApiActionPreview {
   fixes?: ApiActionFix[];
   junction?: string | null;
   undoable: boolean;
-  doneNote?: string;
+  doneNote?: ApiText;
   fingerprint?: string;
 }
 
@@ -704,8 +720,8 @@ export interface ApiChatRequest {
 /** One thing the assistant can never do. A turn's refusals travel together. */
 export interface ApiRefusalItem {
   topic: string;
-  title: string;
-  explanation: string;
+  title: ApiText;
+  explanation: ApiText;
   tabs: Array<{ label: string; tab: string }>;
 }
 
@@ -714,7 +730,7 @@ export type ApiChatEvent =
   | { type: 'meta'; conversationId: string }
   | { type: 'action'; actionId: string }
   | { type: 'card'; cardType: string; payload: ApiSummary }
-  | { type: 'navigate'; href: string; title: string; path: string }
+  | { type: 'navigate'; href: string; title: ApiText; path: string }
   | { type: 'refusal'; items: ApiRefusalItem[] }
   | { type: 'tool'; phase: 'start'; name: string; args: string }
   | { type: 'tool'; phase: 'end'; name: string; ok: boolean }
@@ -743,6 +759,7 @@ export interface ApiInboxItem {
   id: string;
   kind: ApiInboxKind;
   title: string;
+  titleI18n?: ApiServerText | null;
   preview: string;
   junctions: string[];
   time: string;
@@ -762,6 +779,7 @@ export interface ApiInboxItemDetail {
   id: string;
   kind: ApiInboxKind;
   title: string;
+  titleI18n?: ApiServerText | null;
   junctions: string[];
   time: string;
   state: string | null;
@@ -883,7 +901,7 @@ export interface ApiZoneCoverage {
   primaries: ApiCoveragePerson[];
   backups: ApiCoveragePerson[];
   onShiftNow: ApiCoveragePerson[];
-  warnings: Array<{ level: 'bad' | 'warn'; text: string }>;
+  warnings: Array<{ level: 'bad' | 'warn'; text: ApiText }>;
 }
 
 export interface ApiShiftRow {
@@ -904,7 +922,7 @@ export interface ApiSchedule {
 export interface ApiShiftViolation {
   userId: number;
   day: string;
-  message: string;
+  message: ApiText;
 }
 
 export type ApiActivityKind = 'control' | 'mode' | 'preempt' | 'ack' | 'login' | 'admin';

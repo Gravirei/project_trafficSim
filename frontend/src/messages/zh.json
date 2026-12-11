@@ -2108,5 +2108,321 @@
   "meta": {
     "title": "GREENWAVE — 城市路网信号控制",
     "description": "GREENWAVE 对由真实路口组成的城市路网中每一次信号决策背后的控制机进行建模，并为操作员提供运行工具。"
+  },
+  "server": {
+    "alerts": {
+      "queueOverflow": {
+        "title": "{code} 排队溢出",
+        "detail": "一个进口滞留了 {queue, plural, other {# 辆车}}，高于 {threshold} 辆的阈值。"
+      },
+      "longWait": {
+        "title": "{code} 等待时间过长",
+        "detail": "有车辆已等待 {seconds} 秒，超过 {threshold} 秒。"
+      },
+      "detectorFault": {
+        "title": "{code} 检测器故障",
+        "detail": "{total} 个检测器线圈中有 {faults} 个报告故障。自适应相位已降级。"
+      },
+      "commsLoss": {
+        "title": "{code} 通信中断",
+        "detailOnline": "机柜已 {seconds} 秒未上报，当前状态为在线。",
+        "detailDegraded": "机柜已 {seconds} 秒未上报，当前状态为降级。",
+        "detailOffline": "机柜已 {seconds} 秒未上报，当前处于离线状态。",
+        "detailUnknown": "机柜已 {seconds} 秒未上报，状态未知。"
+      },
+      "batteryPower": {
+        "title": "{code} 正在使用电池供电",
+        "detail": "未检测到市电，机柜正在使用备用电池运行。"
+      },
+      "phaseDrift": {
+        "title": "{code} 相位卡死",
+        "detail": "控制器已将同一相位保持 {seconds} 秒。"
+      },
+      "aiFallback": {
+        "title": "{code} AI 已回退",
+        "detailInactive": "该路口的 AI 层未启用。",
+        "detailKept": "AI 复核未获应用，控制器保留了原有参数。"
+      },
+      "triage": {
+        "muted": "已静默并归入“{incident}”。智能体将其静默，是因为同一规则在全网触发后会自行解除；它属于该模式，而非单独故障。",
+        "linked": "已关联到“{incident}”。该事件是智能体认为此路口正在发生的情况。",
+        "resolved": "未经任何人处理即已解决。无需操作。",
+        "none": "没有任何事件归并此告警，智能体也未提出建议。查看后请确认。"
+      }
+    },
+    "assistant": {
+      "refusal": {
+        "autonomy": {
+          "title": "我无法更改自己的自主运行设置",
+          "explanation": "我的自主运行、安全范围、权限和作用范围只能由人在 AI 控制中修改。这样即使有人诱使，我也无法给自己更多权限。"
+        },
+        "limits": {
+          "title": "我无法提高自己的安全范围",
+          "explanation": "安全范围决定一项变更可以走多远。只有人能在 AI 控制中修改它，因此错误的或被诱导的建议永远不会扩大我被允许做的事。"
+        },
+        "permissions": {
+          "title": "我无法更改权限",
+          "explanation": "谁可以对哪个路口操作，以及助手可以提出什么，都由人设定。我可以读取这些设置的结果，但绝不能写入。"
+        },
+        "model": {
+          "title": "我无法更改自己的模型或密钥",
+          "explanation": "模型、其提供方和 API 密钥都属于配置。只有管理员能在 AI 控制中修改它们，而且我永远看不到密钥。"
+        },
+        "secrets": {
+          "title": "我无法显示密码或密钥",
+          "explanation": "密码和 API 密钥永远不会到达我这里。我可以告诉您谁已登录、是否已设置密钥，但无法读取或设置其中任何一项。"
+        },
+        "audit": {
+          "title": "我无法编辑审计日志",
+          "explanation": "审计日志记录了谁改了什么。它由系统写入、供人阅读；没有任何东西——包括我——可以编辑或删除其中的条目。"
+        },
+        "scope": {
+          "title": "我无法扩大自己的作用范围",
+          "explanation": "我可以操作哪些路口取决于我为之工作的账号。管理员在 AI 控制中设定，我无法从这里更改。"
+        }
+      },
+      "nav": {
+        "dashboard": "仪表板",
+        "map": "路网地图",
+        "analytics": "分析",
+        "history": "历史",
+        "experiments": "实验",
+        "inbox": "智能体收件箱",
+        "maintainers": "维护人员",
+        "zones": "区域",
+        "aiControl": "AI 控制",
+        "audit": "审计日志",
+        "junctionDesk": "路口工作台 · {code} {name}",
+        "historyJunction": "历史 · {code}"
+      }
+    },
+    "cards": {
+      "verb": {
+        "approve": "批准",
+        "acknowledge": "确认",
+        "createInvite": "创建邀请",
+        "resendInvite": "重新发送邀请",
+        "signOut": "退出登录",
+        "suspend": "停用",
+        "reactivate": "恢复",
+        "deleteAccount": "删除账号",
+        "switchMode": "切换模式",
+        "createWorkOrder": "创建工单",
+        "stopAi": "停止 AI"
+      },
+      "title": {
+        "invite": "邀请维护人员",
+        "edit": "编辑维护人员",
+        "editNamed": "编辑 {name}",
+        "resend": "重新发送给 {name} 的邀请",
+        "signOut": "在所有设备上退出 {name} 的登录",
+        "suspend": "停用 {name}",
+        "reactivate": "恢复 {name}",
+        "deleteAccount": "删除 {name} 的账号",
+        "setMode": "将 {code} 切换为{mode, select, fixed {定时} actuated {自适应} manual {手动} ai { AI} other {{mode}}}",
+        "setTiming": "修改 {code} 的信号配时",
+        "acknowledge": "确认告警",
+        "workOrder": "起草工单",
+        "stop": "紧急停止",
+        "shifts": "修改 {names} 的班次",
+        "leave": "登记休假",
+        "leaveNamed": "为 {name} 登记休假",
+        "assign": "修改区域分配",
+        "assignTo": "将 {name} 分配到 {zone}",
+        "assignRemove": "将 {name} 从 {zone} 移除"
+      },
+      "row": {
+        "name": "姓名",
+        "username": "用户名",
+        "role": "角色",
+        "zone": "区域",
+        "zones": "区域",
+        "title": "职务",
+        "phone": "电话",
+        "permissions": "权限",
+        "invite": "邀请",
+        "sessions": "会话",
+        "account": "账号",
+        "alert": "告警",
+        "note": "备注",
+        "incident": "事件",
+        "team": "班组",
+        "from": "开始",
+        "to": "结束",
+        "autonomy": "自主运行",
+        "aiChanges": "AI 变更",
+        "junctionMode": "{code} 模式",
+        "timing": "{param, select, thru {直行绿灯时长} left {左转绿灯时长} minGreen {最短绿灯时长} maxGreen {最长绿灯时长} other {{param}}}",
+        "dayPerson": "{w, select, mon {周一 {n}日} tue {周二 {n}日} wed {周三 {n}日} thu {周四 {n}日} fri {周五 {n}日} sat {周六 {n}日} sun {周日 {n}日} other {}} · {name}"
+      },
+      "value": {
+        "none": "无",
+        "pending": "待处理",
+        "newLink": "新链接",
+        "open": "有效",
+        "closed": "已关闭",
+        "suspended": "已停用",
+        "active": "正常",
+        "uncovered": "无人负责",
+        "deleted": "已删除",
+        "acknowledged": "已确认",
+        "workOrderDrafted": "工单草稿",
+        "on": "开",
+        "off": "关",
+        "reverted": "已回滚",
+        "mode": "{mode, select, fixed {定时} actuated {自适应} manual {手动} ai { AI} other {{mode}}}",
+        "template": "{template, select, trainee {实习生} technician {信号技师} senior {高级技师} other {{template}}}",
+        "shift": "{kind, select, M {早班} E {晚班} N {夜班} other {非值班}}",
+        "role": "{role, select, primary {主责} backup {备份} other {未分配}}",
+        "zoneRole": "{zone} · {role, select, primary {主责} backup {备份} other {{role}}}",
+        "accountStatus": "@{username} · {status, select, on {值班中} off {非值班} leave {休假中} invited {已邀请} suspended {已停用} other {{status}}}",
+        "day": "{w, select, mon {周一 {n}日} tue {周二 {n}日} wed {周三 {n}日} thu {周四 {n}日} fri {周五 {n}日} sat {周六 {n}日} sun {周日 {n}日} other {}}",
+        "seconds": "{seconds} 秒",
+        "secondsSteps": "先应用 {seconds} 秒，之后还有{count, plural, other {# 步}}",
+        "permissions": "{p1, select, control {控制} mode {模式} manual {手动} preempt {优先} other {}}{ps1, select, more {、} other {}}{p2, select, control {控制} mode {模式} manual {手动} preempt {优先} other {}}{ps2, select, more {、} other {}}{p3, select, control {控制} mode {模式} manual {手动} preempt {优先} other {}}{ps3, select, more {、} other {}}{p4, select, control {控制} mode {模式} manual {手动} preempt {优先} other {}}",
+        "zones": "{z1}{r1, select, primary { · 主责} backup { · 备份} other {}}{zs1, select, more {、} other {}}{z2}{r2, select, primary { · 主责} backup { · 备份} other {}}{zs2, select, more {、} other {}}{z3}{r3, select, primary { · 主责} backup { · 备份} other {}}{zs3, select, more {、} other {}}{z4}{r4, select, primary { · 主责} backup { · 备份} other {}}{zs4, select, more {、} other {}}{z5}{r5, select, primary { · 主责} backup { · 备份} other {}}{zs5, select, more {、} other {}}{z6}{r6, select, primary { · 主责} backup { · 备份} other {}}{zs6, select, more {、} other {}}{z7}{r7, select, primary { · 主责} backup { · 备份} other {}}{zs7, select, more {、} other {}}{z8}{r8, select, primary { · 主责} backup { · 备份} other {}}{zs8, select, more {、} other {}}{z9}{r9, select, primary { · 主责} backup { · 备份} other {}}{zs9, select, more {、} other {}}{z10}{r10, select, primary { · 主责} backup { · 备份} other {}}{zs10, select, more {、} other {}}{z11}{r11, select, primary { · 主责} backup { · 备份} other {}}{zs11, select, more {、} other {}}{z12}{r12, select, primary { · 主责} backup { · 备份} other {}}{zs12, select, more {、} other {}}{z13}{r13, select, primary { · 主责} backup { · 备份} other {}}{zs13, select, more {、} other {}}{z14}{r14, select, primary { · 主责} backup { · 备份} other {}}{zs14, select, more {、} other {}}{z15}{r15, select, primary { · 主责} backup { · 备份} other {}}{zs15, select, more {、} other {}}{z16}{r16, select, primary { · 主责} backup { · 备份} other {}}"
+      },
+      "field": {
+        "username": "用户名",
+        "usernamePlaceholder": "名字，小写",
+        "roleIn": "{zone} 中的角色（primary 或 backup）",
+        "inviteEmail": "接收邀请的邮箱",
+        "emailPlaceholderNoName": "名字@greenwave.rajshahi.gov.bd"
+      },
+      "check": {
+        "noMaintainer": "没有名为 {username} 的维护人员。",
+        "noZone": "没有名为 {zone} 的区域。",
+        "noJunction": "您无法使用路口“{code}”。",
+        "twoPrimaries": "{zone} 将有两名主责（{names} 和 {name}）。",
+        "backupExists": "{zone} 已有备份（{names}）。",
+        "usernameNeeded": "需要用户名：姓名中没有可用于生成用户名的字母。",
+        "usernameTaken": "用户名“{username}”已被占用。",
+        "usernameFree": "用户名“{username}”可用。",
+        "emailRegistered": "该邮箱地址已被注册。",
+        "permissions": "{template, select, trainee {实习生} technician {信号技师} senior {高级技师} other {{template}}}权限：确认告警{p1, select, control {、取得控制权} mode {、切换模式} manual {、手动控制} preempt {、优先控制} other {}}{p2, select, control {、取得控制权} mode {、切换模式} manual {、手动控制} preempt {、优先控制} other {}}{p3, select, control {、取得控制权} mode {、切换模式} manual {、手动控制} preempt {、优先控制} other {}}{p4, select, control {、取得控制权} mode {、切换模式} manual {、手动控制} preempt {、优先控制} other {}}。",
+        "loses": "{name} 将失去{p1, select, control {控制} mode {模式} manual {手动} preempt {优先} other {}}{ps1, select, more {、} other {}}{p2, select, control {控制} mode {模式} manual {手动} preempt {优先} other {}}{ps2, select, more {、} other {}}{p3, select, control {控制} mode {模式} manual {手动} preempt {优先} other {}}{ps3, select, more {、} other {}}{p4, select, control {控制} mode {模式} manual {手动} preempt {优先} other {}}。",
+        "nothingChanges": "不会有任何变化。",
+        "runsAsYou": "将以您的身份和权限执行。",
+        "alreadyAccepted": "{name} 已接受邀请。",
+        "oldLinkStops": "新链接发出后，旧链接立即失效。",
+        "tokensStop": "其持有的所有令牌都会失效，正在进行的连接也会被断开。",
+        "alreadySuspended": "{name} 已被停用。",
+        "releasesLocks": "没有路口处于其控制之下：停用会释放其持有的所有锁。",
+        "assignmentsStay": "{count, plural, other {区域分配将保留 # 项}}，恢复后其覆盖范围也会还原。",
+        "notSuspended": "{name} 未被停用。",
+        "restoredZones": "登录已恢复，其负责 {zones}。",
+        "restoredNoZone": "登录已恢复，其不负责任何区域。",
+        "auditKept": "审计记录将保留 {count, plural, other {# 条}}，并显示为已删除的用户。",
+        "cannotBeUndone": "此操作无法撤销。如果对方可能回来，请改为保持停用。",
+        "normalPath": "将走正常的指令路径：当前绿灯结束后转为黄灯和全红。",
+        "recentChange": "{who, select, anonymous {某人} other {{who}}}将模式改为{mode, select, fixed {定时} actuated {自适应} manual {手动} ai { AI} other {{mode}}}，时间是{ago, select, just {刚才} other {{minutes} 分钟前}}。您的切换会记入审计日志，对方可以看到原因。",
+        "alreadyThatMode": "{code} 已经处于该模式。",
+        "aiOutsideScope": "该路口不在 AI 的作用范围内",
+        "aiModeMax": "最多只有 {max} 个路口可以运行在 AI 模式",
+        "outsideLimits": "{param, select, thru {直行绿灯时长} left {左转绿灯时长} minGreen {最短绿灯时长} maxGreen {最长绿灯时长} other {{param}}} {seconds} 秒超出安全范围（{min}–{max} 秒）。",
+        "shortestLonger": "最短绿灯时长不能长于最长绿灯时长。",
+        "largeChange": "变更幅度超过当前值的 {percent}%，因此本次只应用第一步。",
+        "cooldown": "{code} 在 {minutes} 分钟前刚被修改；冷却时间为 {cooldown} 分钟。",
+        "insideLimits": "在安全范围内。",
+        "alertUnavailable": "您无法处理该告警。",
+        "alertAlready": "该告警已处于{state, select, open {未处理} acknowledged {已确认} resolved {已解决} other {{state}}}状态。",
+        "alertKept": "它不再提示注意，但告警本身会保留。",
+        "partOfIncident": "该告警属于更大的事件，确认它并不会关闭该事件。",
+        "incidentGone": "该事件已不存在。",
+        "inboxDraft": "它会作为草稿进入智能体收件箱，不会发送给现场班组。",
+        "everythingReverts": "AI 应用的所有参数都会还原，涉及 {count, plural, other {# 个路口}}。",
+        "junctionsKeepRunning": "路口仍按自适应方式运行：停止只是撤掉 AI 的影响，并不会让信号停止。",
+        "unknownMaintainers": "没有名为 {names} 的维护人员。",
+        "weekOk": "本周仍符合所有规则。",
+        "rest": "{w, select, mon {周一 {n}日} tue {周二 {n}日} wed {周三 {n}日} thu {周四 {n}日} fri {周五 {n}日} sat {周六 {n}日} sun {周日 {n}日} other {}}：{name} 的{kind, select, M {早班} E {晚班} N {夜班} other {}}于 {time} 开始，正好是{pw, select, mon {周一 {pn}日} tue {周二 {pn}日} wed {周三 {pn}日} thu {周四 {pn}日} fri {周五 {pn}日} sat {周六 {pn}日} sun {周日 {pn}日} other {}}{pkind, select, M {早班} E {晚班} N {夜班} other {}}结束的时刻。最少休息 {hours} 小时。",
+        "coverGoes": "{kind, select, M {早班} E {晚班} N {夜班} other {}}在{w1, select, mon {周一 {n1}日} tue {周二 {n1}日} wed {周三 {n1}日} thu {周四 {n1}日} fri {周五 {n1}日} sat {周六 {n1}日} sun {周日 {n1}日} other {}}{ws1, select, more {、} other {}}{w2, select, mon {周一 {n2}日} tue {周二 {n2}日} wed {周三 {n2}日} thu {周四 {n2}日} fri {周五 {n2}日} sat {周六 {n2}日} sun {周日 {n2}日} other {}}{ws2, select, more {、} other {}}{w3, select, mon {周一 {n3}日} tue {周二 {n3}日} wed {周三 {n3}日} thu {周四 {n3}日} fri {周五 {n3}日} sat {周六 {n3}日} sun {周日 {n3}日} other {}}{ws3, select, more {、} other {}}{w4, select, mon {周一 {n4}日} tue {周二 {n4}日} wed {周三 {n4}日} thu {周四 {n4}日} fri {周五 {n4}日} sat {周六 {n4}日} sun {周日 {n4}日} other {}}{ws4, select, more {、} other {}}{w5, select, mon {周一 {n5}日} tue {周二 {n5}日} wed {周三 {n5}日} thu {周四 {n5}日} fri {周五 {n5}日} sat {周六 {n5}日} sun {周日 {n5}日} other {}}{ws5, select, more {、} other {}}{w6, select, mon {周一 {n6}日} tue {周二 {n6}日} wed {周三 {n6}日} thu {周四 {n6}日} fri {周五 {n6}日} sat {周六 {n6}日} sun {周日 {n6}日} other {}}{ws6, select, more {、} other {}}{w7, select, mon {周一 {n7}日} tue {周二 {n7}日} wed {周三 {n7}日} thu {周四 {n7}日} fri {周五 {n7}日} sat {周六 {n7}日} sun {周日 {n7}日} other {}}的覆盖人数从 {from} 人变为 {to} 人。",
+        "coverStill": "{kind, select, M {早班} E {晚班} N {夜班} other {}}在{w1, select, mon {周一 {n1}日} tue {周二 {n1}日} wed {周三 {n1}日} thu {周四 {n1}日} fri {周五 {n1}日} sat {周六 {n1}日} sun {周日 {n1}日} other {}}{ws1, select, more {、} other {}}{w2, select, mon {周一 {n2}日} tue {周二 {n2}日} wed {周三 {n2}日} thu {周四 {n2}日} fri {周五 {n2}日} sat {周六 {n2}日} sun {周日 {n2}日} other {}}{ws2, select, more {、} other {}}{w3, select, mon {周一 {n3}日} tue {周二 {n3}日} wed {周三 {n3}日} thu {周四 {n3}日} fri {周五 {n3}日} sat {周六 {n3}日} sun {周日 {n3}日} other {}}{ws3, select, more {、} other {}}{w4, select, mon {周一 {n4}日} tue {周二 {n4}日} wed {周三 {n4}日} thu {周四 {n4}日} fri {周五 {n4}日} sat {周六 {n4}日} sun {周日 {n4}日} other {}}{ws4, select, more {、} other {}}{w5, select, mon {周一 {n5}日} tue {周二 {n5}日} wed {周三 {n5}日} thu {周四 {n5}日} fri {周五 {n5}日} sat {周六 {n5}日} sun {周日 {n5}日} other {}}{ws5, select, more {、} other {}}{w6, select, mon {周一 {n6}日} tue {周二 {n6}日} wed {周三 {n6}日} thu {周四 {n6}日} fri {周五 {n6}日} sat {周六 {n6}日} sun {周日 {n6}日} other {}}{ws6, select, more {、} other {}}{w7, select, mon {周一 {n7}日} tue {周二 {n7}日} wed {周三 {n7}日} thu {周四 {n7}日} fri {周五 {n7}日} sat {周六 {n7}日} sun {周日 {n7}日} other {}}的覆盖仍然充足：{x1, select, mon {周一 {y1}日 {c1}} tue {周二 {y1}日 {c1}} wed {周三 {y1}日 {c1}} thu {周四 {y1}日 {c1}} fri {周五 {y1}日 {c1}} sat {周六 {y1}日 {c1}} sun {周日 {y1}日 {c1}} other {}}{xs1, select, more {、} other {}}{x2, select, mon {周一 {y2}日 {c2}} tue {周二 {y2}日 {c2}} wed {周三 {y2}日 {c2}} thu {周四 {y2}日 {c2}} fri {周五 {y2}日 {c2}} sat {周六 {y2}日 {c2}} sun {周日 {y2}日 {c2}} other {}}{xs2, select, more {、} other {}}{x3, select, mon {周一 {y3}日 {c3}} tue {周二 {y3}日 {c3}} wed {周三 {y3}日 {c3}} thu {周四 {y3}日 {c3}} fri {周五 {y3}日 {c3}} sat {周六 {y3}日 {c3}} sun {周日 {y3}日 {c3}} other {}}{xs3, select, more {、} other {}}{x4, select, mon {周一 {y4}日 {c4}} tue {周二 {y4}日 {c4}} wed {周三 {y4}日 {c4}} thu {周四 {y4}日 {c4}} fri {周五 {y4}日 {c4}} sat {周六 {y4}日 {c4}} sun {周日 {y4}日 {c4}} other {}}{xs4, select, more {、} other {}}{x5, select, mon {周一 {y5}日 {c5}} tue {周二 {y5}日 {c5}} wed {周三 {y5}日 {c5}} thu {周四 {y5}日 {c5}} fri {周五 {y5}日 {c5}} sat {周六 {y5}日 {c5}} sun {周日 {y5}日 {c5}} other {}}{xs5, select, more {、} other {}}{x6, select, mon {周一 {y6}日 {c6}} tue {周二 {y6}日 {c6}} wed {周三 {y6}日 {c6}} thu {周四 {y6}日 {c6}} fri {周五 {y6}日 {c6}} sat {周六 {y6}日 {c6}} sun {周日 {y6}日 {c6}} other {}}{xs6, select, more {、} other {}}{x7, select, mon {周一 {y7}日 {c7}} tue {周二 {y7}日 {c7}} wed {周三 {y7}日 {c7}} thu {周四 {y7}日 {c7}} fri {周五 {y7}日 {c7}} sat {周六 {y7}日 {c7}} sun {周日 {y7}日 {c7}} other {}}。",
+        "coverLeft": "{kind, select, M {早班} E {晚班} N {夜班} other {}}在{w1, select, mon {周一 {n1}日} tue {周二 {n1}日} wed {周三 {n1}日} thu {周四 {n1}日} fri {周五 {n1}日} sat {周六 {n1}日} sun {周日 {n1}日} other {}}{ws1, select, more {、} other {}}{w2, select, mon {周一 {n2}日} tue {周二 {n2}日} wed {周三 {n2}日} thu {周四 {n2}日} fri {周五 {n2}日} sat {周六 {n2}日} sun {周日 {n2}日} other {}}{ws2, select, more {、} other {}}{w3, select, mon {周一 {n3}日} tue {周二 {n3}日} wed {周三 {n3}日} thu {周四 {n3}日} fri {周五 {n3}日} sat {周六 {n3}日} sun {周日 {n3}日} other {}}{ws3, select, more {、} other {}}{w4, select, mon {周一 {n4}日} tue {周二 {n4}日} wed {周三 {n4}日} thu {周四 {n4}日} fri {周五 {n4}日} sat {周六 {n4}日} sun {周日 {n4}日} other {}}{ws4, select, more {、} other {}}{w5, select, mon {周一 {n5}日} tue {周二 {n5}日} wed {周三 {n5}日} thu {周四 {n5}日} fri {周五 {n5}日} sat {周六 {n5}日} sun {周日 {n5}日} other {}}{ws5, select, more {、} other {}}{w6, select, mon {周一 {n6}日} tue {周二 {n6}日} wed {周三 {n6}日} thu {周四 {n6}日} fri {周五 {n6}日} sat {周六 {n6}日} sun {周日 {n6}日} other {}}{ws6, select, more {、} other {}}{w7, select, mon {周一 {n7}日} tue {周二 {n7}日} wed {周三 {n7}日} thu {周四 {n7}日} fri {周五 {n7}日} sat {周六 {n7}日} sun {周日 {n7}日} other {}}的覆盖出现空缺：{x1, select, mon {周一 {y1}日 {c1}} tue {周二 {y1}日 {c1}} wed {周三 {y1}日 {c1}} thu {周四 {y1}日 {c1}} fri {周五 {y1}日 {c1}} sat {周六 {y1}日 {c1}} sun {周日 {y1}日 {c1}} other {}}{xs1, select, more {、} other {}}{x2, select, mon {周一 {y2}日 {c2}} tue {周二 {y2}日 {c2}} wed {周三 {y2}日 {c2}} thu {周四 {y2}日 {c2}} fri {周五 {y2}日 {c2}} sat {周六 {y2}日 {c2}} sun {周日 {y2}日 {c2}} other {}}{xs2, select, more {、} other {}}{x3, select, mon {周一 {y3}日 {c3}} tue {周二 {y3}日 {c3}} wed {周三 {y3}日 {c3}} thu {周四 {y3}日 {c3}} fri {周五 {y3}日 {c3}} sat {周六 {y3}日 {c3}} sun {周日 {y3}日 {c3}} other {}}{xs3, select, more {、} other {}}{x4, select, mon {周一 {y4}日 {c4}} tue {周二 {y4}日 {c4}} wed {周三 {y4}日 {c4}} thu {周四 {y4}日 {c4}} fri {周五 {y4}日 {c4}} sat {周六 {y4}日 {c4}} sun {周日 {y4}日 {c4}} other {}}{xs4, select, more {、} other {}}{x5, select, mon {周一 {y5}日 {c5}} tue {周二 {y5}日 {c5}} wed {周三 {y5}日 {c5}} thu {周四 {y5}日 {c5}} fri {周五 {y5}日 {c5}} sat {周六 {y5}日 {c5}} sun {周日 {y5}日 {c5}} other {}}{xs5, select, more {、} other {}}{x6, select, mon {周一 {y6}日 {c6}} tue {周二 {y6}日 {c6}} wed {周三 {y6}日 {c6}} thu {周四 {y6}日 {c6}} fri {周五 {y6}日 {c6}} sat {周六 {y6}日 {c6}} sun {周日 {y6}日 {c6}} other {}}{xs6, select, more {、} other {}}{x7, select, mon {周一 {y7}日 {c7}} tue {周二 {y7}日 {c7}} wed {周三 {y7}日 {c7}} thu {周四 {y7}日 {c7}} fri {周五 {y7}日 {c7}} sat {周六 {y7}日 {c7}} sun {周日 {y7}日 {c7}} other {}}。",
+        "leaveOrder": "结束日期不能早于开始日期。",
+        "leaveClash": "{name} 已有{k1, select, M {早班 } E {晚班 } N {夜班 } other {}}{w1, select, mon {周一 {n1}日} tue {周二 {n1}日} wed {周三 {n1}日} thu {周四 {n1}日} fri {周五 {n1}日} sat {周六 {n1}日} sun {周日 {n1}日} other {}}{ks1, select, more {、} other {}}{k2, select, M {早班 } E {晚班 } N {夜班 } other {}}{w2, select, mon {周一 {n2}日} tue {周二 {n2}日} wed {周三 {n2}日} thu {周四 {n2}日} fri {周五 {n2}日} sat {周六 {n2}日} sun {周日 {n2}日} other {}}{ks2, select, more {、} other {}}{k3, select, M {早班 } E {晚班 } N {夜班 } other {}}{w3, select, mon {周一 {n3}日} tue {周二 {n3}日} wed {周三 {n3}日} thu {周四 {n3}日} fri {周五 {n3}日} sat {周六 {n3}日} sun {周日 {n3}日} other {}}{ks3, select, more {、} other {}}{k4, select, M {早班 } E {晚班 } N {夜班 } other {}}{w4, select, mon {周一 {n4}日} tue {周二 {n4}日} wed {周三 {n4}日} thu {周四 {n4}日} fri {周五 {n4}日} sat {周六 {n4}日} sun {周日 {n4}日} other {}}{ks4, select, more {、} other {}}{k5, select, M {早班 } E {晚班 } N {夜班 } other {}}{w5, select, mon {周一 {n5}日} tue {周二 {n5}日} wed {周三 {n5}日} thu {周四 {n5}日} fri {周五 {n5}日} sat {周六 {n5}日} sun {周日 {n5}日} other {}}{ks5, select, more {、} other {}}{k6, select, M {早班 } E {晚班 } N {夜班 } other {}}{w6, select, mon {周一 {n6}日} tue {周二 {n6}日} wed {周三 {n6}日} thu {周四 {n6}日} fri {周五 {n6}日} sat {周六 {n6}日} sun {周日 {n6}日} other {}}{ks6, select, more {、} other {}}{k7, select, M {早班 } E {晚班 } N {夜班 } other {}}{w7, select, mon {周一 {n7}日} tue {周二 {n7}日} wed {周三 {n7}日} thu {周四 {n7}日} fri {周五 {n7}日} sat {周六 {n7}日} sun {周日 {n7}日} other {}}。这些班次在清除之前会一直保留。",
+        "noShiftBooked": "这些日期没有排班。",
+        "suspendedCoversNothing": "{name} 已被停用，不负责任何区域。",
+        "inviteNotAccepted": "{name} 尚未接受邀请。",
+        "zoneCovers": "{zone} 负责 {count, plural, other {# 个路口}}：{codes}。"
+      },
+      "fix": {
+        "swap": "将{w, select, mon {周一 {n}日} tue {周二 {n}日} wed {周三 {n}日} thu {周四 {n}日} fri {周五 {n}日} sat {周六 {n}日} sun {周日 {n}日} other {}}与 {name} 调换：{mine, select, M {早班} E {晚班} N {夜班} other {}} ↔ {theirs, select, M {早班} E {晚班} N {夜班} other {}}"
+      },
+      "done": {
+        "recorded": "会记入审计日志。",
+        "inviteExpires": "邀请将在 {hours} 小时后失效。会记入审计日志。",
+        "linkShownOnce": "链接只在您的屏幕上显示一次。",
+        "accountDeleted": "账号已删除。审计记录会保留。",
+        "waitingInbox": "正在智能体收件箱中等待。"
+      }
+    },
+    "inbox": {
+      "flapping": {
+        "title": "硬件告警反复触发: {rule}",
+        "analysis": "过去 {minutes, plural, other {# 分钟}}内，{rule} 在 {total, plural, other {# 个路口}}中的 {junctions} 个上触发了 {count, plural, other {# 条告警}}，并在 {median} 秒（中位数，p95 为 {p95} 秒）后自行解除。若条件持续 {debounce} 秒才开启告警，可覆盖其中 95% 的情况而不掩盖真实故障。"
+      },
+      "debounce": {
+        "title": "将 {rule} 的防抖时间设为 {seconds} 秒",
+        "whyCounts": "{hours, plural, other {# 小时}}内在 {junctions, plural, other {# 个路口}}触发了 {count, plural, other {# 条告警}}",
+        "whyOpen": "开启时长中位数 {median} 秒，p95 为 {p95} 秒",
+        "whySelfCleared": "其中 {count, plural, other {# 条}}在两分钟内自行解除"
+      },
+      "junction": {
+        "title": "{minutes, plural, other {# 分钟}}内 {code} 出现 {count, plural, other {# 条告警}}",
+        "analysisCause": "{code} {name} 在 {minutes, plural, other {# 分钟}}内触发了 {count, plural, other {# 条告警}}（{rules}）。审计日志显示，在第一条告警之前该路口执行过“{action}”，这很可能是原因。",
+        "analysisNoCause": "{code} {name} 在 {minutes, plural, other {# 分钟}}内触发了 {count, plural, other {# 条告警}}（{rules}）。审计日志中该路口在第一条告警之前没有任何操作，因此原因尚不清楚。"
+      },
+      "mode": {
+        "title": "将 {code} 改回自适应",
+        "whyWait": "切换后的平均等待为 {avgWait} 秒，自适应控制下为 {baseline} 秒",
+        "whyRatio": "为自身自适应基准的 {ratio} 倍"
+      },
+      "maxOut": {
+        "title": "提高 {code} 的最大绿灯时间",
+        "whyShare": "近期有 {percent}% 的绿灯时间达到上限",
+        "whyCeiling": "该上限在设定的上限值 {seconds} 秒之内"
+      },
+      "wave": {
+        "title": "{road} 的绿波",
+        "whyJunctions": "同一条道路上的 {count, plural, other {# 个路口}}，间距 {distances}",
+        "whyOffsets": "按 {speed} km/h 的行进速度设置的偏移 {offsets}",
+        "whyCycle": "周期固定为 {seconds} 秒"
+      },
+      "workOrder": {
+        "title": "工单：{incident}",
+        "why": "来自事件“{incident}”"
+      },
+      "decision": {
+        "title": "AI 决策",
+        "applied": "已应用：{changes}",
+        "proposedOnly": "仅为建议 — 未应用任何内容",
+        "refused": "已拒绝：{reason}"
+      },
+      "briefing": {
+        "title": "班次简报 · {from}–{to}"
+      },
+      "aiNote": {
+        "en": "此内容由 AI 以英语撰写。",
+        "ja": "此内容由 AI 以日语撰写。",
+        "zh": "此内容由 AI 以中文撰写。",
+        "ko": "此内容由 AI 以韩语撰写。"
+      }
+    },
+    "maintainers": {
+      "coverage": {
+        "nobodyOnShift": "当前该区域无人值班。",
+        "backupOnlyNoPrimary": "仅由备份覆盖：未分配主责。",
+        "backupOnly": "仅由备份覆盖：{name} {status, select, on {值班中} off {非值班} leave {休假中} invited {已邀请} suspended {已停用} other {{status}}}。",
+        "noBackup": "未分配备份。",
+        "backupUnavailable": "备份不可用（{name}：{status, select, on {值班中} off {非值班} leave {休假中} invited {已邀请} suspended {已停用} other {{status}}}）。"
+      },
+      "shift": {
+        "unknown": "未知的维护人员。",
+        "suspended": "{name} 已被停用，无法安排班次。",
+        "invited": "{name} 尚未接受邀请。",
+        "leave": "{name} 从 {from} 到 {to} 休假。",
+        "rest": "{day} 的{kind, select, M {早班} E {晚班} N {夜班} other {}}之后只休息了 {hours} 小时；至少需要 {min} 小时。"
+      }
+    }
   }
 }

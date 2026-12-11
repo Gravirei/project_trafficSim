@@ -20,6 +20,7 @@ import type {
   ApiChatEvent,
   ApiRefusalItem,
   ApiSummary,
+  ApiText,
 } from '@/lib/api/types';
 
 /**
@@ -50,7 +51,7 @@ export interface UiProposal {
 export type UiCard =
   | { kind: 'action'; action: ApiAssistantAction }
   | { kind: 'summary'; summary: ApiSummary }
-  | { kind: 'navigate'; href: string; title: string; path: string }
+  | { kind: 'navigate'; href: string; title: ApiText; path: string }
   | { kind: 'refusal'; items: ApiRefusalItem[] };
 
 export interface UiMessage {

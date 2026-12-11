@@ -2108,5 +2108,321 @@
   "meta": {
     "title": "GREENWAVE — 도시 네트워크 신호 제어",
     "description": "GREENWAVE는 실제 교차로로 이루어진 도시 네트워크에서 모든 신호 결정을 내리는 제어기를 모델링하고, 운영자에게 운영 도구를 제공합니다."
+  },
+  "server": {
+    "alerts": {
+      "queueOverflow": {
+        "title": "{code} 대기행렬 넘침",
+        "detail": "한 유입에 차량 {queue, plural, other {#대}}가 대기 중이며, 기준 {threshold}대를 넘었습니다."
+      },
+      "longWait": {
+        "title": "{code} 대기 시간 초과",
+        "detail": "차량이 {seconds}초 동안 대기했으며, 기준 {threshold}초를 넘었습니다."
+      },
+      "detectorFault": {
+        "title": "{code} 검지기 고장",
+        "detail": "검지기 루프 {total}개 중 {faults}개가 고장을 보고했습니다. 적응형 현시가 저하되었습니다."
+      },
+      "commsLoss": {
+        "title": "{code} 통신 두절",
+        "detailOnline": "제어함이 {seconds}초 동안 보고하지 않았으며, 상태는 온라인입니다.",
+        "detailDegraded": "제어함이 {seconds}초 동안 보고하지 않았으며, 상태가 저하되었습니다.",
+        "detailOffline": "제어함이 {seconds}초 동안 보고하지 않았으며, 오프라인입니다.",
+        "detailUnknown": "제어함이 {seconds}초 동안 보고하지 않았으며, 상태를 알 수 없습니다."
+      },
+      "batteryPower": {
+        "title": "{code} 배터리로 운영 중",
+        "detail": "상용 전원이 감지되지 않아 제어함이 예비 배터리로 운영 중입니다."
+      },
+      "phaseDrift": {
+        "title": "{code} 현시 고착",
+        "detail": "제어기가 동일한 현시를 {seconds}초 동안 유지했습니다."
+      },
+      "aiFallback": {
+        "title": "{code} AI 대체 전환",
+        "detailInactive": "이 교차로에는 AI 계층이 활성화되어 있지 않습니다.",
+        "detailKept": "AI 검토가 적용되지 않아 제어기가 이전 파라미터를 유지했습니다."
+      },
+      "triage": {
+        "muted": "“{incident}”에 묶여 숨겨졌습니다. 에이전트는 같은 규칙이 네트워크 전체에서 발생하고 스스로 해제되기 때문에 숨겼습니다. 개별 장애가 아니라 그 패턴의 일부입니다.",
+        "linked": "“{incident}”에 연결되었습니다. 이 장애는 에이전트가 이 교차로에서 일어나고 있다고 보는 상황입니다.",
+        "resolved": "누구의 조치도 없이 해결되었습니다. 권장 조치는 없습니다.",
+        "none": "이 알림을 묶는 장애가 없고 에이전트가 제안한 것도 없습니다. 확인했다면 확인을 기록하세요."
+      }
+    },
+    "assistant": {
+      "refusal": {
+        "autonomy": {
+          "title": "제 자신의 자율 동작은 변경할 수 없습니다",
+          "explanation": "제 자율 동작, 안전 범위, 권한, 적용 범위는 AI 제어 화면에서 사람만 변경할 수 있습니다. 누가 속이더라도 저는 스스로에게 더 많은 권한을 줄 수 없습니다."
+        },
+        "limits": {
+          "title": "제 자신의 안전 범위는 넓힐 수 없습니다",
+          "explanation": "안전 범위는 변경이 얼마나 갈 수 있는지를 정합니다. AI 제어 화면에서 사람만 변경할 수 있으므로, 잘못된 제안이나 유도된 제안이 제 권한을 넓힐 수는 없습니다."
+        },
+        "permissions": {
+          "title": "권한은 변경할 수 없습니다",
+          "explanation": "어느 교차로에 누가 조치할 수 있는지, 어시스턴트가 무엇을 제안할 수 있는지는 사람이 설정합니다. 저는 그 설정의 결과는 읽을 수 있지만 쓸 수는 없습니다."
+        },
+        "model": {
+          "title": "제 자신의 모델이나 키는 변경할 수 없습니다",
+          "explanation": "모델, 제공자, API 키는 설정입니다. AI 제어 화면에서 관리자만 변경할 수 있으며, 저는 키를 볼 수 없습니다."
+        },
+        "secrets": {
+          "title": "비밀번호나 키는 보여줄 수 없습니다",
+          "explanation": "비밀번호와 API 키는 제게 전달되지 않습니다. 누가 로그인했는지, 키가 설정되어 있는지는 알려드릴 수 있지만 읽거나 설정할 수는 없습니다."
+        },
+        "audit": {
+          "title": "감사 로그는 편집할 수 없습니다",
+          "explanation": "감사 로그는 누가 무엇을 변경했는지의 기록입니다. 시스템이 쓰고 사람이 읽습니다. 저를 포함해 어떤 것도 항목을 편집하거나 삭제할 수 없습니다."
+        },
+        "scope": {
+          "title": "제 자신의 적용 범위는 넓힐 수 없습니다",
+          "explanation": "제가 조치할 수 있는 교차로는 요청 계정을 따릅니다. 관리자가 AI 제어 화면에서 설정하며, 저는 여기에서 변경할 수 없습니다."
+        }
+      },
+      "nav": {
+        "dashboard": "대시보드",
+        "map": "네트워크 지도",
+        "analytics": "분석",
+        "history": "이력",
+        "experiments": "실험",
+        "inbox": "에이전트 받은편지함",
+        "maintainers": "유지보수 담당자",
+        "zones": "구역",
+        "aiControl": "AI 제어",
+        "audit": "감사 로그",
+        "junctionDesk": "교차로 데스크 · {code} {name}",
+        "historyJunction": "이력 · {code}"
+      }
+    },
+    "cards": {
+      "verb": {
+        "approve": "승인",
+        "acknowledge": "확인",
+        "createInvite": "초대 만들기",
+        "resendInvite": "초대 다시 보내기",
+        "signOut": "로그아웃",
+        "suspend": "정지",
+        "reactivate": "재활성화",
+        "deleteAccount": "계정 삭제",
+        "switchMode": "모드 전환",
+        "createWorkOrder": "작업 지시 만들기",
+        "stopAi": "AI 중지"
+      },
+      "title": {
+        "invite": "유지보수 담당자 초대",
+        "edit": "유지보수 담당자 편집",
+        "editNamed": "{name} 편집",
+        "resend": "{name}에게 초대 다시 보내기",
+        "signOut": "모든 기기에서 {name} 로그아웃",
+        "suspend": "{name} 정지",
+        "reactivate": "{name} 재활성화",
+        "deleteAccount": "{name} 계정 삭제",
+        "setMode": "{code}을(를){mode, select, fixed { 정주기} actuated { 적응형} manual { 수동} ai { AI} other { {mode}}}(으)로 전환",
+        "setTiming": "{code} 신호 시간 변경",
+        "acknowledge": "알림 확인",
+        "workOrder": "작업 지시 초안 작성",
+        "stop": "긴급 정지",
+        "shifts": "{names} 근무조 변경",
+        "leave": "휴가 등록",
+        "leaveNamed": "{name} 휴가 등록",
+        "assign": "구역 배정 변경",
+        "assignTo": "{name}을(를) {zone}에 배정",
+        "assignRemove": "{name}을(를) {zone}에서 제외"
+      },
+      "row": {
+        "name": "이름",
+        "username": "사용자 이름",
+        "role": "역할",
+        "zone": "구역",
+        "zones": "구역",
+        "title": "직함",
+        "phone": "전화번호",
+        "permissions": "권한",
+        "invite": "초대",
+        "sessions": "세션",
+        "account": "계정",
+        "alert": "알림",
+        "note": "메모",
+        "incident": "사고",
+        "team": "담당반",
+        "from": "시작",
+        "to": "종료",
+        "autonomy": "자율 동작",
+        "aiChanges": "AI 변경",
+        "junctionMode": "{code} 모드",
+        "timing": "{param, select, thru { 직진 녹색 시간} left { 좌회전 녹색 시간} minGreen { 최단 녹색 시간} maxGreen { 최장 녹색 시간} other { {param}}}",
+        "dayPerson": "{w, select, mon { 월 {n}일} tue { 화 {n}일} wed { 수 {n}일} thu { 목 {n}일} fri { 금 {n}일} sat { 토 {n}일} sun { 일 {n}일} other {}} · {name}"
+      },
+      "value": {
+        "none": "없음",
+        "pending": "대기 중",
+        "newLink": "새 링크",
+        "open": "열림",
+        "closed": "닫힘",
+        "suspended": "정지됨",
+        "active": "활성",
+        "uncovered": "담당 없음",
+        "deleted": "삭제됨",
+        "acknowledged": "확인됨",
+        "workOrderDrafted": "작업 지시 초안",
+        "on": "켜짐",
+        "off": "꺼짐",
+        "reverted": "되돌림",
+        "mode": "{mode, select, fixed { 정주기} actuated { 적응형} manual { 수동} ai { AI} other { {mode}}}",
+        "template": "{template, select, trainee { 교육생} technician { 신호 기사} senior { 선임 기사} other { {template}}}",
+        "shift": "{kind, select, M { 오전} E { 오후} N { 야간} other { 근무 외}}",
+        "role": "{role, select, primary { 주담당} backup { 보조} other { 미배정}}",
+        "zoneRole": "{zone} ·{role, select, primary { 주담당} backup { 보조} other { {role}}}",
+        "accountStatus": "@{username} ·{status, select, on { 근무 중} off { 근무 외} leave { 휴가 중} invited { 초대됨} suspended { 정지됨} other { {status}}}",
+        "day": "{w, select, mon { 월 {n}일} tue { 화 {n}일} wed { 수 {n}일} thu { 목 {n}일} fri { 금 {n}일} sat { 토 {n}일} sun { 일 {n}일} other {}}",
+        "seconds": "{seconds}초",
+        "secondsSteps": "지금 {seconds}초, 이후 {count, plural, other {#단계 더}}",
+        "permissions": "{p1, select, control { 제어} mode { 모드} manual { 수동} preempt { 우선} other {}}{ps1, select, more {,} other {}}{p2, select, control { 제어} mode { 모드} manual { 수동} preempt { 우선} other {}}{ps2, select, more {,} other {}}{p3, select, control { 제어} mode { 모드} manual { 수동} preempt { 우선} other {}}{ps3, select, more {,} other {}}{p4, select, control { 제어} mode { 모드} manual { 수동} preempt { 우선} other {}}",
+        "zones": "{z1}{r1, select, primary { · 주담당} backup { · 보조} other {}}{zs1, select, more {, } other {}}{z2}{r2, select, primary { · 주담당} backup { · 보조} other {}}{zs2, select, more {, } other {}}{z3}{r3, select, primary { · 주담당} backup { · 보조} other {}}{zs3, select, more {, } other {}}{z4}{r4, select, primary { · 주담당} backup { · 보조} other {}}{zs4, select, more {, } other {}}{z5}{r5, select, primary { · 주담당} backup { · 보조} other {}}{zs5, select, more {, } other {}}{z6}{r6, select, primary { · 주담당} backup { · 보조} other {}}{zs6, select, more {, } other {}}{z7}{r7, select, primary { · 주담당} backup { · 보조} other {}}{zs7, select, more {, } other {}}{z8}{r8, select, primary { · 주담당} backup { · 보조} other {}}{zs8, select, more {, } other {}}{z9}{r9, select, primary { · 주담당} backup { · 보조} other {}}{zs9, select, more {, } other {}}{z10}{r10, select, primary { · 주담당} backup { · 보조} other {}}{zs10, select, more {, } other {}}{z11}{r11, select, primary { · 주담당} backup { · 보조} other {}}{zs11, select, more {, } other {}}{z12}{r12, select, primary { · 주담당} backup { · 보조} other {}}{zs12, select, more {, } other {}}{z13}{r13, select, primary { · 주담당} backup { · 보조} other {}}{zs13, select, more {, } other {}}{z14}{r14, select, primary { · 주담당} backup { · 보조} other {}}{zs14, select, more {, } other {}}{z15}{r15, select, primary { · 주담당} backup { · 보조} other {}}{zs15, select, more {, } other {}}{z16}{r16, select, primary { · 주담당} backup { · 보조} other {}}"
+      },
+      "field": {
+        "username": "사용자 이름",
+        "usernamePlaceholder": "이름, 소문자",
+        "roleIn": "{zone}에서의 역할(primary 또는 backup)",
+        "inviteEmail": "초대 받을 이메일",
+        "emailPlaceholderNoName": "이름@greenwave.rajshahi.gov.bd"
+      },
+      "check": {
+        "noMaintainer": "{username}이라는 유지보수 담당자가 없습니다.",
+        "noZone": "{zone}이라는 구역이 없습니다.",
+        "noJunction": "\"{code}\" 교차로를 사용할 수 없습니다.",
+        "twoPrimaries": "{zone}에 주담당이 두 명이 됩니다({names}, {name}).",
+        "backupExists": "{zone}에 이미 보조 담당이 있습니다({names}).",
+        "usernameNeeded": "사용자 이름이 필요합니다. 이름에 사용자 이름을 만들 문자가 없습니다.",
+        "usernameTaken": "사용자 이름 “{username}”은(는) 이미 사용 중입니다.",
+        "usernameFree": "사용자 이름 “{username}”을(를) 사용할 수 있습니다.",
+        "emailRegistered": "해당 이메일 주소는 이미 등록되어 있습니다.",
+        "permissions": "{template, select, trainee { 교육생} technician { 신호 기사} senior { 선임 기사} other { {template}}} 권한: 알림 확인{p1, select, control {, 제어 가져오기} mode {, 모드 전환} manual {, 수동 제어} preempt {, 우선 제어} other {}}{p2, select, control {, 제어 가져오기} mode {, 모드 전환} manual {, 수동 제어} preempt {, 우선 제어} other {}}{p3, select, control {, 제어 가져오기} mode {, 모드 전환} manual {, 수동 제어} preempt {, 우선 제어} other {}}{p4, select, control {, 제어 가져오기} mode {, 모드 전환} manual {, 수동 제어} preempt {, 우선 제어} other {}}.",
+        "loses": "{name}은(는){p1, select, control { 제어} mode { 모드} manual { 수동} preempt { 우선} other {}}{ps1, select, more {,} other {}}{p2, select, control { 제어} mode { 모드} manual { 수동} preempt { 우선} other {}}{ps2, select, more {,} other {}}{p3, select, control { 제어} mode { 모드} manual { 수동} preempt { 우선} other {}}{ps3, select, more {,} other {}}{p4, select, control { 제어} mode { 모드} manual { 수동} preempt { 우선} other {}} 권한을 잃습니다.",
+        "nothingChanges": "변경되는 사항이 없습니다.",
+        "runsAsYou": "귀하의 권한으로 귀하로서 실행됩니다.",
+        "alreadyAccepted": "{name}은(는) 이미 초대를 수락했습니다.",
+        "oldLinkStops": "새 링크가 발급되는 즉시 이전 링크는 사용할 수 없게 됩니다.",
+        "tokensStop": "보유한 모든 토큰이 무효화되고 연결 중인 세션도 끊깁니다.",
+        "alreadySuspended": "{name}은(는) 이미 정지되었습니다.",
+        "releasesLocks": "제어 중인 교차로가 없습니다. 정지하면 보유한 모든 잠금이 해제됩니다.",
+        "assignmentsStay": "{count, plural, other { 구역 배정 #건이 유지됩니다}}. 재활성화하면 담당이 복원됩니다.",
+        "notSuspended": "{name}은(는) 정지 상태가 아닙니다.",
+        "restoredZones": "로그인이 복원되고 {zones}을(를) 담당합니다.",
+        "restoredNoZone": "로그인이 복원됩니다. 담당 구역은 없습니다.",
+        "auditKept": "감사 기록 {count, plural, other {#건이 유지되며}} 삭제된 사용자로 표시됩니다.",
+        "cannotBeUndone": "이 작업은 되돌릴 수 없습니다. 돌아올 가능성이 있다면 정지 상태로 두세요.",
+        "normalPath": "일반 명령 경로를 따릅니다. 현재 녹색이 끝난 뒤 황색과 전방향 적색으로 전환됩니다.",
+        "recentChange": "{who, select, anonymous { 누군가} other { {who}}}가{ago, select, just { 방금 전} other { {minutes}분 전}}에{mode, select, fixed { 정주기} actuated { 적응형} manual { 수동} ai { AI} other { {mode}}} 모드로 변경했습니다. 이번 전환은 감사 로그에 기록되어 상대가 이유를 알 수 있습니다.",
+        "alreadyThatMode": "{code}은(는) 이미 해당 모드입니다.",
+        "aiOutsideScope": "이 교차로는 AI 적용 범위 밖입니다",
+        "aiModeMax": "AI 모드로 운영할 수 있는 교차로는 최대 {max}곳입니다",
+        "outsideLimits": "{param, select, thru { 직진 녹색 시간} left { 좌회전 녹색 시간} minGreen { 최단 녹색 시간} maxGreen { 최장 녹색 시간} other { {param}}} {seconds}초는 안전 범위({min}–{max}초)를 벗어납니다.",
+        "shortestLonger": "최단 녹색 시간은 최장 녹색 시간보다 길 수 없습니다.",
+        "largeChange": "변경 폭이 현재 값의 {percent}%를 초과하므로 이번에는 첫 단계만 적용합니다.",
+        "cooldown": "{code}은(는) {minutes}분 전에 변경되었습니다. 대기 시간은 {cooldown}분입니다.",
+        "insideLimits": "안전 범위 안입니다.",
+        "alertUnavailable": "해당 알림을 사용할 수 없습니다.",
+        "alertAlready": "해당 알림은 이미{state, select, open { 미처리} acknowledged { 확인됨} resolved { 해결됨} other { {state}}} 상태입니다.",
+        "alertKept": "주의 요청은 중단되지만 알림 자체는 유지됩니다.",
+        "partOfIncident": "이 알림은 더 큰 사고의 일부입니다. 확인해도 해당 사고는 종료되지 않습니다.",
+        "incidentGone": "해당 사고는 더 이상 존재하지 않습니다.",
+        "inboxDraft": "초안으로 에이전트 받은편지함에 들어갑니다. 현장반에는 아무것도 전송되지 않습니다.",
+        "everythingReverts": "AI가 적용한 모든 파라미터가 {count, plural, other {#개 교차로}}에서 되돌아갑니다.",
+        "junctionsKeepRunning": "교차로는 계속 적응형으로 운영됩니다. 중지는 AI의 영향만 제거할 뿐 신호를 멈추지 않습니다.",
+        "unknownMaintainers": "{names}이라는 유지보수 담당자가 없습니다.",
+        "weekOk": "이번 주는 모든 규칙을 충족합니다.",
+        "rest": "{w, select, mon { 월 {n}일} tue { 화 {n}일} wed { 수 {n}일} thu { 목 {n}일} fri { 금 {n}일} sat { 토 {n}일} sun { 일 {n}일} other {}}: {name}의{kind, select, M { 오전} E { 오후} N { 야간} other {}} 근무는 {time}에 시작하며, 이는{pw, select, mon { 월 {pn}일} tue { 화 {pn}일} wed { 수 {pn}일} thu { 목 {pn}일} fri { 금 {pn}일} sat { 토 {pn}일} sun { 일 {pn}일} other {}}{pkind, select, M { 오전} E { 오후} N { 야간} other {}} 근무가 끝나는 시각입니다. 최소 휴식은 {hours}시간입니다.",
+        "coverGoes": "{kind, select, M { 오전} E { 오후} N { 야간} other {}}의{w1, select, mon { 월 {n1}일} tue { 화 {n1}일} wed { 수 {n1}일} thu { 목 {n1}일} fri { 금 {n1}일} sat { 토 {n1}일} sun { 일 {n1}일} other {}}{ws1, select, more {,} other {}}{w2, select, mon { 월 {n2}일} tue { 화 {n2}일} wed { 수 {n2}일} thu { 목 {n2}일} fri { 금 {n2}일} sat { 토 {n2}일} sun { 일 {n2}일} other {}}{ws2, select, more {,} other {}}{w3, select, mon { 월 {n3}일} tue { 화 {n3}일} wed { 수 {n3}일} thu { 목 {n3}일} fri { 금 {n3}일} sat { 토 {n3}일} sun { 일 {n3}일} other {}}{ws3, select, more {,} other {}}{w4, select, mon { 월 {n4}일} tue { 화 {n4}일} wed { 수 {n4}일} thu { 목 {n4}일} fri { 금 {n4}일} sat { 토 {n4}일} sun { 일 {n4}일} other {}}{ws4, select, more {,} other {}}{w5, select, mon { 월 {n5}일} tue { 화 {n5}일} wed { 수 {n5}일} thu { 목 {n5}일} fri { 금 {n5}일} sat { 토 {n5}일} sun { 일 {n5}일} other {}}{ws5, select, more {,} other {}}{w6, select, mon { 월 {n6}일} tue { 화 {n6}일} wed { 수 {n6}일} thu { 목 {n6}일} fri { 금 {n6}일} sat { 토 {n6}일} sun { 일 {n6}일} other {}}{ws6, select, more {,} other {}}{w7, select, mon { 월 {n7}일} tue { 화 {n7}일} wed { 수 {n7}일} thu { 목 {n7}일} fri { 금 {n7}일} sat { 토 {n7}일} sun { 일 {n7}일} other {}} 담당 인원은 {from}명에서 {to}명으로 바뀝니다.",
+        "coverStill": "{kind, select, M { 오전} E { 오후} N { 야간} other {}}의{w1, select, mon { 월 {n1}일} tue { 화 {n1}일} wed { 수 {n1}일} thu { 목 {n1}일} fri { 금 {n1}일} sat { 토 {n1}일} sun { 일 {n1}일} other {}}{ws1, select, more {,} other {}}{w2, select, mon { 월 {n2}일} tue { 화 {n2}일} wed { 수 {n2}일} thu { 목 {n2}일} fri { 금 {n2}일} sat { 토 {n2}일} sun { 일 {n2}일} other {}}{ws2, select, more {,} other {}}{w3, select, mon { 월 {n3}일} tue { 화 {n3}일} wed { 수 {n3}일} thu { 목 {n3}일} fri { 금 {n3}일} sat { 토 {n3}일} sun { 일 {n3}일} other {}}{ws3, select, more {,} other {}}{w4, select, mon { 월 {n4}일} tue { 화 {n4}일} wed { 수 {n4}일} thu { 목 {n4}일} fri { 금 {n4}일} sat { 토 {n4}일} sun { 일 {n4}일} other {}}{ws4, select, more {,} other {}}{w5, select, mon { 월 {n5}일} tue { 화 {n5}일} wed { 수 {n5}일} thu { 목 {n5}일} fri { 금 {n5}일} sat { 토 {n5}일} sun { 일 {n5}일} other {}}{ws5, select, more {,} other {}}{w6, select, mon { 월 {n6}일} tue { 화 {n6}일} wed { 수 {n6}일} thu { 목 {n6}일} fri { 금 {n6}일} sat { 토 {n6}일} sun { 일 {n6}일} other {}}{ws6, select, more {,} other {}}{w7, select, mon { 월 {n7}일} tue { 화 {n7}일} wed { 수 {n7}일} thu { 목 {n7}일} fri { 금 {n7}일} sat { 토 {n7}일} sun { 일 {n7}일} other {}} 담당은 유지됩니다:{x1, select, mon { 월 {y1}일 {c1}} tue { 화 {y1}일 {c1}} wed { 수 {y1}일 {c1}} thu { 목 {y1}일 {c1}} fri { 금 {y1}일 {c1}} sat { 토 {y1}일 {c1}} sun { 일 {y1}일 {c1}} other {}}{xs1, select, more {,} other {}}{x2, select, mon { 월 {y2}일 {c2}} tue { 화 {y2}일 {c2}} wed { 수 {y2}일 {c2}} thu { 목 {y2}일 {c2}} fri { 금 {y2}일 {c2}} sat { 토 {y2}일 {c2}} sun { 일 {y2}일 {c2}} other {}}{xs2, select, more {,} other {}}{x3, select, mon { 월 {y3}일 {c3}} tue { 화 {y3}일 {c3}} wed { 수 {y3}일 {c3}} thu { 목 {y3}일 {c3}} fri { 금 {y3}일 {c3}} sat { 토 {y3}일 {c3}} sun { 일 {y3}일 {c3}} other {}}{xs3, select, more {,} other {}}{x4, select, mon { 월 {y4}일 {c4}} tue { 화 {y4}일 {c4}} wed { 수 {y4}일 {c4}} thu { 목 {y4}일 {c4}} fri { 금 {y4}일 {c4}} sat { 토 {y4}일 {c4}} sun { 일 {y4}일 {c4}} other {}}{xs4, select, more {,} other {}}{x5, select, mon { 월 {y5}일 {c5}} tue { 화 {y5}일 {c5}} wed { 수 {y5}일 {c5}} thu { 목 {y5}일 {c5}} fri { 금 {y5}일 {c5}} sat { 토 {y5}일 {c5}} sun { 일 {y5}일 {c5}} other {}}{xs5, select, more {,} other {}}{x6, select, mon { 월 {y6}일 {c6}} tue { 화 {y6}일 {c6}} wed { 수 {y6}일 {c6}} thu { 목 {y6}일 {c6}} fri { 금 {y6}일 {c6}} sat { 토 {y6}일 {c6}} sun { 일 {y6}일 {c6}} other {}}{xs6, select, more {,} other {}}{x7, select, mon { 월 {y7}일 {c7}} tue { 화 {y7}일 {c7}} wed { 수 {y7}일 {c7}} thu { 목 {y7}일 {c7}} fri { 금 {y7}일 {c7}} sat { 토 {y7}일 {c7}} sun { 일 {y7}일 {c7}} other {}}.",
+        "coverLeft": "{kind, select, M { 오전} E { 오후} N { 야간} other {}}의{w1, select, mon { 월 {n1}일} tue { 화 {n1}일} wed { 수 {n1}일} thu { 목 {n1}일} fri { 금 {n1}일} sat { 토 {n1}일} sun { 일 {n1}일} other {}}{ws1, select, more {,} other {}}{w2, select, mon { 월 {n2}일} tue { 화 {n2}일} wed { 수 {n2}일} thu { 목 {n2}일} fri { 금 {n2}일} sat { 토 {n2}일} sun { 일 {n2}일} other {}}{ws2, select, more {,} other {}}{w3, select, mon { 월 {n3}일} tue { 화 {n3}일} wed { 수 {n3}일} thu { 목 {n3}일} fri { 금 {n3}일} sat { 토 {n3}일} sun { 일 {n3}일} other {}}{ws3, select, more {,} other {}}{w4, select, mon { 월 {n4}일} tue { 화 {n4}일} wed { 수 {n4}일} thu { 목 {n4}일} fri { 금 {n4}일} sat { 토 {n4}일} sun { 일 {n4}일} other {}}{ws4, select, more {,} other {}}{w5, select, mon { 월 {n5}일} tue { 화 {n5}일} wed { 수 {n5}일} thu { 목 {n5}일} fri { 금 {n5}일} sat { 토 {n5}일} sun { 일 {n5}일} other {}}{ws5, select, more {,} other {}}{w6, select, mon { 월 {n6}일} tue { 화 {n6}일} wed { 수 {n6}일} thu { 목 {n6}일} fri { 금 {n6}일} sat { 토 {n6}일} sun { 일 {n6}일} other {}}{ws6, select, more {,} other {}}{w7, select, mon { 월 {n7}일} tue { 화 {n7}일} wed { 수 {n7}일} thu { 목 {n7}일} fri { 금 {n7}일} sat { 토 {n7}일} sun { 일 {n7}일} other {}} 담당에 공백이 생깁니다:{x1, select, mon { 월 {y1}일 {c1}} tue { 화 {y1}일 {c1}} wed { 수 {y1}일 {c1}} thu { 목 {y1}일 {c1}} fri { 금 {y1}일 {c1}} sat { 토 {y1}일 {c1}} sun { 일 {y1}일 {c1}} other {}}{xs1, select, more {,} other {}}{x2, select, mon { 월 {y2}일 {c2}} tue { 화 {y2}일 {c2}} wed { 수 {y2}일 {c2}} thu { 목 {y2}일 {c2}} fri { 금 {y2}일 {c2}} sat { 토 {y2}일 {c2}} sun { 일 {y2}일 {c2}} other {}}{xs2, select, more {,} other {}}{x3, select, mon { 월 {y3}일 {c3}} tue { 화 {y3}일 {c3}} wed { 수 {y3}일 {c3}} thu { 목 {y3}일 {c3}} fri { 금 {y3}일 {c3}} sat { 토 {y3}일 {c3}} sun { 일 {y3}일 {c3}} other {}}{xs3, select, more {,} other {}}{x4, select, mon { 월 {y4}일 {c4}} tue { 화 {y4}일 {c4}} wed { 수 {y4}일 {c4}} thu { 목 {y4}일 {c4}} fri { 금 {y4}일 {c4}} sat { 토 {y4}일 {c4}} sun { 일 {y4}일 {c4}} other {}}{xs4, select, more {,} other {}}{x5, select, mon { 월 {y5}일 {c5}} tue { 화 {y5}일 {c5}} wed { 수 {y5}일 {c5}} thu { 목 {y5}일 {c5}} fri { 금 {y5}일 {c5}} sat { 토 {y5}일 {c5}} sun { 일 {y5}일 {c5}} other {}}{xs5, select, more {,} other {}}{x6, select, mon { 월 {y6}일 {c6}} tue { 화 {y6}일 {c6}} wed { 수 {y6}일 {c6}} thu { 목 {y6}일 {c6}} fri { 금 {y6}일 {c6}} sat { 토 {y6}일 {c6}} sun { 일 {y6}일 {c6}} other {}}{xs6, select, more {,} other {}}{x7, select, mon { 월 {y7}일 {c7}} tue { 화 {y7}일 {c7}} wed { 수 {y7}일 {c7}} thu { 목 {y7}일 {c7}} fri { 금 {y7}일 {c7}} sat { 토 {y7}일 {c7}} sun { 일 {y7}일 {c7}} other {}}.",
+        "leaveOrder": "종료일은 시작일보다 앞설 수 없습니다.",
+        "leaveClash": "{name}에게 이미{k1, select, M { 오전} E { 오후} N { 야간} other {}}{w1, select, mon { 월 {n1}일} tue { 화 {n1}일} wed { 수 {n1}일} thu { 목 {n1}일} fri { 금 {n1}일} sat { 토 {n1}일} sun { 일 {n1}일} other {}}{ks1, select, more {,} other {}}{k2, select, M { 오전} E { 오후} N { 야간} other {}}{w2, select, mon { 월 {n2}일} tue { 화 {n2}일} wed { 수 {n2}일} thu { 목 {n2}일} fri { 금 {n2}일} sat { 토 {n2}일} sun { 일 {n2}일} other {}}{ks2, select, more {,} other {}}{k3, select, M { 오전} E { 오후} N { 야간} other {}}{w3, select, mon { 월 {n3}일} tue { 화 {n3}일} wed { 수 {n3}일} thu { 목 {n3}일} fri { 금 {n3}일} sat { 토 {n3}일} sun { 일 {n3}일} other {}}{ks3, select, more {,} other {}}{k4, select, M { 오전} E { 오후} N { 야간} other {}}{w4, select, mon { 월 {n4}일} tue { 화 {n4}일} wed { 수 {n4}일} thu { 목 {n4}일} fri { 금 {n4}일} sat { 토 {n4}일} sun { 일 {n4}일} other {}}{ks4, select, more {,} other {}}{k5, select, M { 오전} E { 오후} N { 야간} other {}}{w5, select, mon { 월 {n5}일} tue { 화 {n5}일} wed { 수 {n5}일} thu { 목 {n5}일} fri { 금 {n5}일} sat { 토 {n5}일} sun { 일 {n5}일} other {}}{ks5, select, more {,} other {}}{k6, select, M { 오전} E { 오후} N { 야간} other {}}{w6, select, mon { 월 {n6}일} tue { 화 {n6}일} wed { 수 {n6}일} thu { 목 {n6}일} fri { 금 {n6}일} sat { 토 {n6}일} sun { 일 {n6}일} other {}}{ks6, select, more {,} other {}}{k7, select, M { 오전} E { 오후} N { 야간} other {}}{w7, select, mon { 월 {n7}일} tue { 화 {n7}일} wed { 수 {n7}일} thu { 목 {n7}일} fri { 금 {n7}일} sat { 토 {n7}일} sun { 일 {n7}일} other {}}이(가) 있습니다. 해당 근무는 해제할 때까지 유지됩니다.",
+        "noShiftBooked": "해당 날짜에 등록된 근무가 없습니다.",
+        "suspendedCoversNothing": "{name}은(는) 정지 상태이며 아무것도 담당하지 않습니다.",
+        "inviteNotAccepted": "{name}은(는) 아직 초대를 수락하지 않았습니다.",
+        "zoneCovers": "{zone}은(는) {count, plural, other {#개 교차로}}를 담당합니다: {codes}."
+      },
+      "fix": {
+        "swap": "{w, select, mon { 월 {n}일} tue { 화 {n}일} wed { 수 {n}일} thu { 목 {n}일} fri { 금 {n}일} sat { 토 {n}일} sun { 일 {n}일} other {}}을(를) {name}과(와) 교환:{mine, select, M { 오전} E { 오후} N { 야간} other {}} ↔{theirs, select, M { 오전} E { 오후} N { 야간} other {}}"
+      },
+      "done": {
+        "recorded": "감사 로그에 기록됩니다.",
+        "inviteExpires": "초대는 {hours}시간 후에 만료됩니다. 감사 로그에 기록됩니다.",
+        "linkShownOnce": "링크는 이 화면에 한 번만 표시됩니다.",
+        "accountDeleted": "계정이 삭제되었습니다. 감사 기록은 유지됩니다.",
+        "waitingInbox": "에이전트 받은편지함에서 대기 중입니다."
+      }
+    },
+    "inbox": {
+      "flapping": {
+        "title": "하드웨어 알림 반복 발생: {rule}",
+        "analysis": "지난 {minutes, plural, other {#분}} 동안 {rule} 규칙이 {total, plural, other {#개 교차로}} 중 {junctions}개에서 {count, plural, other {#건의 알림}}을 발생시켰고, 중앙값 {median}초(p95 {p95}초)에 스스로 해제되었습니다. 알림이 열리기 전에 조건이 {debounce}초 동안 유지되도록 하면 실제 장애를 가리지 않고 이 중 95%를 흡수할 수 있습니다."
+      },
+      "debounce": {
+        "title": "{rule} 디바운스를 {seconds}초로 설정",
+        "whyCounts": "{hours, plural, other {#시간}} 동안 {junctions, plural, other {#개 교차로}}에서 {count, plural, other {#건의 알림}}",
+        "whyOpen": "열림 시간 중앙값 {median}초, p95 {p95}초",
+        "whySelfCleared": "그중 {count, plural, other {#건}}이 2분 안에 스스로 해제됨"
+      },
+      "junction": {
+        "title": "{minutes, plural, other {#분}} 동안 {code}에서 {count, plural, other {#건의 알림}}",
+        "analysisCause": "{code} {name}에서 {minutes, plural, other {#분}} 동안 {count, plural, other {#건의 알림}}이 발생했습니다({rules}). 감사 로그에 첫 알림 직전 이 교차로의 “{action}” 기록이 남아 있으며, 이것이 유력한 원인입니다.",
+        "analysisNoCause": "{code} {name}에서 {minutes, plural, other {#분}} 동안 {count, plural, other {#건의 알림}}이 발생했습니다({rules}). 감사 로그에 첫 알림 직전 이 교차로의 기록이 없어 원인은 아직 드러나지 않았습니다."
+      },
+      "mode": {
+        "title": "{code} 적응형으로 복귀",
+        "whyWait": "전환 후 평균 대기 {avgWait}초, 적응형일 때 {baseline}초",
+        "whyRatio": "자체 적응형 기준의 {ratio}배"
+      },
+      "maxOut": {
+        "title": "{code} 최대 녹색시간 상향",
+        "whyShare": "최근 녹색시간의 {percent}%가 최대값에 도달",
+        "whyCeiling": "상한은 설정된 상한값 {seconds}초 이내"
+      },
+      "wave": {
+        "title": "{road} 그린 웨이브",
+        "whyJunctions": "같은 도로의 {count, plural, other {#개 교차로}}, 간격 {distances}",
+        "whyOffsets": "{speed} km/h 진행 속도 기준 오프셋 {offsets}",
+        "whyCycle": "주기 {seconds}초 고정"
+      },
+      "workOrder": {
+        "title": "작업 지시서: {incident}",
+        "why": "장애 “{incident}”에서 작성"
+      },
+      "decision": {
+        "title": "AI 결정",
+        "applied": "적용됨: {changes}",
+        "proposedOnly": "제안만 — 적용된 내용 없음",
+        "refused": "거부됨: {reason}"
+      },
+      "briefing": {
+        "title": "교대 브리핑 · {from}–{to}"
+      },
+      "aiNote": {
+        "en": "AI가 영어로 작성한 내용입니다.",
+        "ja": "AI가 일본어로 작성한 내용입니다.",
+        "zh": "AI가 중국어로 작성한 내용입니다.",
+        "ko": "AI가 한국어로 작성한 내용입니다."
+      }
+    },
+    "maintainers": {
+      "coverage": {
+        "nobodyOnShift": "지금 이 구역에 근무 중인 사람이 없습니다.",
+        "backupOnlyNoPrimary": "보조 담당만으로 운영 중입니다. 주담당이 배정되지 않았습니다.",
+        "backupOnly": "보조 담당만으로 운영 중입니다. {name}은(는){status, select, on { 근무 중} off { 근무 외} leave { 휴가 중} invited { 초대됨} suspended { 정지됨} other { {status}}}입니다.",
+        "noBackup": "보조 담당이 배정되지 않았습니다.",
+        "backupUnavailable": "보조 담당을 쓸 수 없습니다({name}:{status, select, on { 근무 중} off { 근무 외} leave { 휴가 중} invited { 초대됨} suspended { 정지됨} other { {status}}})."
+      },
+      "shift": {
+        "unknown": "알 수 없는 유지보수 담당자입니다.",
+        "suspended": "{name}은(는) 정지 상태이므로 근무를 배정할 수 없습니다.",
+        "invited": "{name}은(는) 아직 초대를 수락하지 않았습니다.",
+        "leave": "{name}은(는) {from}부터 {to}까지 휴가 중입니다.",
+        "rest": "{day}{kind, select, M { 오전} E { 오후} N { 야간} other {}} 근무 이후 휴식이 {hours}시간뿐입니다. 최소 {min}시간이 필요합니다."
+      }
+    }
   }
 }

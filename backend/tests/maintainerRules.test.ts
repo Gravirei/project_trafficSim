@@ -117,7 +117,7 @@ describe('the shift rules', () => {
     });
     expect(violations).toHaveLength(1);
     expect(violations[0].day).toBe('2026-12-08');
-    expect(violations[0].message).toContain('rest');
+    expect(violations[0].message.text).toContain('rest');
   });
 
   it('allows exactly eight hours of rest', () => {
@@ -140,7 +140,7 @@ describe('the shift rules', () => {
       users: [user],
     });
     expect(violations).toHaveLength(1);
-    expect(violations[0].message).toContain('on leave');
+    expect(violations[0].message.text).toContain('on leave');
   });
 
   it('refuses shifts for an invited or a suspended maintainer', () => {
@@ -150,7 +150,7 @@ describe('the shift rules', () => {
       leaves: [],
       users: [{ ...user, invited: true }],
     });
-    expect(invited[0].message).toContain('invite');
+    expect(invited[0].message.text).toContain('invite');
 
     const suspended = validateShifts({
       proposed: [row('2026-12-08', 'M')],
@@ -158,7 +158,7 @@ describe('the shift rules', () => {
       leaves: [],
       users: [{ ...user, status: 'suspended' }],
     });
-    expect(suspended[0].message).toContain('suspended');
+    expect(suspended[0].message.text).toContain('suspended');
   });
 
   it('returns every violation, not just the first', () => {
@@ -180,7 +180,7 @@ describe('the shift rules', () => {
       users: [user],
     });
     expect(violations).toHaveLength(1);
-    expect(violations[0].message).toContain('rest');
+    expect(violations[0].message.text).toContain('rest');
   });
 
   it('does not count a shift the batch replaces', () => {
@@ -230,8 +230,9 @@ describe('the coverage model', () => {
       ],
       [person(1, 'Rafiqul Islam', 'off'), person(2, 'Nusrat Jahan', 'off')]
     );
-    expect(coverage.warnings[0]).toEqual({
-      level: 'bad',
+    expect(coverage.warnings[0].level).toBe('bad');
+    expect(coverage.warnings[0].text).toMatchObject({
+      key: 'server.maintainers.coverage.nobodyOnShift',
       text: 'Nobody on shift for this zone right now.',
     });
   });
@@ -245,7 +246,7 @@ describe('the coverage model', () => {
       ],
       [person(1, 'Rafiqul Islam', 'leave'), person(2, 'Nusrat Jahan', 'on')]
     );
-    expect(coverage.warnings[0].text).toBe('Covered by the backup only: Rafiqul is on leave.');
+    expect(coverage.warnings[0].text.text).toBe('Covered by the backup only: Rafiqul is on leave.');
   });
 
   it('says when only the backup is covering and no primary is assigned', () => {
@@ -254,7 +255,7 @@ describe('the coverage model', () => {
       [{ zoneId: 1, userId: 2, role: 'backup' }],
       [person(2, 'Nusrat Jahan', 'on')]
     );
-    expect(coverage.warnings[0].text).toBe('Covered by the backup only: no primary assigned.');
+    expect(coverage.warnings[0].text.text).toBe('Covered by the backup only: no primary assigned.');
   });
 
   it('says when no backup is assigned', () => {
@@ -263,7 +264,7 @@ describe('the coverage model', () => {
       [{ zoneId: 1, userId: 1, role: 'primary' }],
       [onShift]
     );
-    expect(coverage.warnings.map((w) => w.text)).toEqual(['No backup assigned.']);
+    expect(coverage.warnings.map((w) => w.text.text)).toEqual(['No backup assigned.']);
   });
 
   it('says when the backup cannot cover', () => {
@@ -275,7 +276,9 @@ describe('the coverage model', () => {
       ],
       [onShift, onLeave]
     );
-    expect(coverage.warnings.map((w) => w.text)).toEqual(['Backup unavailable (Shirin on leave).']);
+    expect(coverage.warnings.map((w) => w.text.text)).toEqual([
+      'Backup unavailable (Shirin on leave).',
+    ]);
   });
 
   it('shows the all-clear line as the demo words it', () => {

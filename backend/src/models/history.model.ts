@@ -28,6 +28,12 @@ export interface HistoryEvent {
   detail: string | null;
   /** Alerts only. */
   rule: string | null;
+  /** Alerts only: the message key the console renders the title with. */
+  title_key?: string | null;
+  /** Alerts only: the message key the console renders the detail with. */
+  detail_key?: string | null;
+  /** Alerts only: the parameters those keys are rendered with. */
+  params?: Record<string, string | number> | null;
   state: string | null;
   resolvedAt: string | null;
   /** Controller events only. */
@@ -97,7 +103,7 @@ export const HistoryModel = {
     limit: number;
   }): Promise<HistoryEvent[]> {
     const alerts = await pool.query<Record<string, unknown>>(
-      `SELECT id, rule, severity, title, detail, state, opened_at, resolved_at
+      `SELECT id, rule, severity, title, detail, title_key, detail_key, params, state, opened_at, resolved_at
          FROM alerts
         WHERE ($1::text IS NULL OR junction_id = $1)
           AND opened_at >= $2
@@ -128,6 +134,9 @@ export const HistoryModel = {
         title: String(row.title),
         detail: row.detail === null || row.detail === undefined ? null : String(row.detail),
         rule: String(row.rule),
+        title_key: (row.title_key as string | null) ?? null,
+        detail_key: (row.detail_key as string | null) ?? null,
+        params: (row.params as Record<string, string | number> | null) ?? null,
         state: String(row.state),
         resolvedAt: row.resolved_at ? (row.resolved_at as Date).toISOString() : null,
         tag: null,

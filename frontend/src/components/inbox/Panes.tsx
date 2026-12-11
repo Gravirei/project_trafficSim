@@ -2,15 +2,16 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import type { ChartConfiguration } from 'chart.js';
 import { ChartCanvas } from '@/components/charts/ChartCanvas';
 import { RULE_COLORS } from '@/components/charts/theme';
 import { renderMarkdown } from '@/components/agent/markdown';
 import { useAgent } from '@/components/agent/AgentContext';
 import { useSession } from '@/components/auth/SessionProvider';
+import { useServerText } from '@/lib/i18n/serverText';
 import { WaveDiagram } from './WaveDiagram';
-import type { ApiInboxItemDetail } from '@/lib/api/types';
+import type { ApiInboxItemDetail, ApiServerText } from '@/lib/api/types';
 
 /**
  * The reading pane: one template per kind, as the approved demo has them.
@@ -30,14 +31,39 @@ export interface InboxActions {
   regenerate: () => Promise<unknown>;
 }
 
+/** What the reading pane carries beside the shared contract: the language a
+ * model wrote its prose in, so the reader can be told when it is not theirs. */
+export type InboxDetail = ApiInboxItemDetail & { analysisLanguage?: string | null };
+
 interface PaneProps {
-  detail: ApiInboxItemDetail;
+  detail: InboxDetail;
   actions: InboxActions;
   /** Runs an action and refreshes the item and the list. */
   act: (run: () => Promise<unknown>) => Promise<void>;
   busy: boolean;
   error: string | null;
   onOpen: (id: string) => void;
+}
+
+/** The note that says the AI wrote this prose in another language, one per language. */
+const AI_NOTE_KEY = 'server.inbox.aiNote';
+
+/**
+ * Prose a model wrote cannot be keyed, so the row says which language it is in
+ * and this says so when that is not the language the reader is reading in.
+ */
+export function AiLanguageNote({
+  language,
+  className = 'note',
+}: {
+  language?: string | null;
+  className?: string;
+}) {
+  const locale = useLocale();
+  const messages = useTranslations();
+  const note = `${AI_NOTE_KEY}.${language ?? ''}`;
+  if (!language || language === locale || !messages.has(note)) return null;
+  return <span className={className}>{messages(note)}</span>;
 }
 
 /** The clock every pane shows: the network's local time, 24-hour. */
@@ -154,12 +180,13 @@ function Header({
   extra,
   source,
 }: {
-  detail: ApiInboxItemDetail;
+  detail: InboxDetail;
   extra?: string;
   source?: string;
 }) {
   const t = useTranslations('inbox');
   const format = useFormatter();
+  const serverText = useServerText();
   return (
     <div className="rh">
       <div className="top">
@@ -178,7 +205,8 @@ function Header({
         </span>
         {extra && <span>· {extra}</span>}
       </div>
-      <h1>{detail.title}</h1>
+      <h1>{serverText(detail.titleI18n ?? detail.title)}</h1>
+      <AiLanguageNote language={detail.analysisLanguage} />
     </div>
   );
 }
@@ -230,9 +258,11 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
   const t = useTranslations('inbox');
   const format = useFormatter();
   const labels = useInboxLabels();
+  const serverText = useServerText();
   const mayDecide = session?.user.role === 'ADMIN';
   const data = detail.data;
   const why = (data.why as string[]) ?? [];
+  const whyI18n = (data.whyI18n as ApiServerText[] | null) ?? [];
   const test = data.test as TestResult | null;
   const safety = (data.safety as { ok?: boolean; text?: string }) ?? {};
   const status = String(data.status);
@@ -255,7 +285,7 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
       <Section label={t('suggestion.why')}>
         <ul>
           {why.map((line, index) => (
-            <li key={index}>{line}</li>
+            <li key={index}>{serverText(whyI18n[index] ?? line)}</li>
           ))}
         </ul>
       </Section>
@@ -440,6 +470,7 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
   const t = useTranslations('inbox');
   const format = useFormatter();
   const labels = useInboxLabels();
+  const serverText = useServerText();
   const mayDecide = session?.user.role === 'ADMIN';
   const data = detail.data;
   const steps = (data.steps as string[]) ?? [];
@@ -503,7 +534,7 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
       )}
 
       <Section label={t('incident.analysis')}>
-        <p>{String(data.analysis)}</p>
+        <p>{serverText((data.analysisI18n as ApiServerText | null) ?? String(data.analysis))}</p>
       </Section>
 
       {steps.length > 0 && (
@@ -572,6 +603,7 @@ export function AlertPane({ detail, actions, act, busy, error, onOpen }: PanePro
   const t = useTranslations('inbox');
   const format = useFormatter();
   const labels = useInboxLabels();
+  const serverText = useServerText();
   const data = detail.data;
   const rule = String(data.rule).replace(/_/g, ' ');
   const junctionId = String(data.junctionId);
@@ -582,7 +614,8 @@ export function AlertPane({ detail, actions, act, busy, error, onOpen }: PanePro
       <Header detail={detail} extra={labels.severity(String(data.severity))} />
 
       <div className="triage">
-        <b>{t('alert.triage')}</b> {String(data.triage)}
+        <b>{t('alert.triage')}</b>{' '}
+        {serverText((data.triageI18n as ApiServerText | null) ?? String(data.triage))}
         {data.incidentId ? (
           <>
             {' '}

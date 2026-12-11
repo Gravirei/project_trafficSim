@@ -27,6 +27,7 @@ const CONSOLE_NAMESPACES = [
   'agent',
   'aiControl',
   'maintainers',
+  'server',
   'common',
   'theme',
   'locale',

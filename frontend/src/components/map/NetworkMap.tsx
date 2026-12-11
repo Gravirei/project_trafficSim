@@ -7,6 +7,8 @@ import { useFormatter, useNow, useTranslations } from 'next-intl';
 import { JunctionDeskView } from '@/components/desk/JunctionDeskView';
 import { NetworkMapCanvas } from './NetworkMapCanvas';
 import { useNetworkData } from './useNetworkData';
+import { alertDetail, alertTitle } from '@/lib/i18n/alertText';
+import { useServerText } from '@/lib/i18n/serverText';
 import { isOffline, levelOf, queueColour, totalQueue, type LiveJunction } from '@/lib/network/map';
 
 type FilterKey = 'all' | 'jam' | 'alert' | 'ai' | 'off';
@@ -32,6 +34,7 @@ export function NetworkMap() {
   const td = useTranslations('dashboard');
   const format = useFormatter();
   const now = useNow({ updateInterval: RELATIVE_REFRESH_MS });
+  const serverText = useServerText();
   const router = useRouter();
   const params = useSearchParams();
   const { junctions, links, alerts, loading } = useNetworkData();
@@ -417,9 +420,9 @@ export function NetworkMap() {
                     <div key={alert.id} className="flex gap-2 py-1">
                       <span className={`sev ${alert.severity}`} style={{ marginTop: 4 }} />
                       <div>
-                        <div>{alert.title}</div>
+                        <div>{serverText(alertTitle(alert))}</div>
                         <div className="faint text-[11.5px]">
-                          {alert.detail ?? ''} ·{' '}
+                          {serverText(alertDetail(alert))} ·{' '}
                           {format.relativeTime(new Date(alert.opened_at), now)}
                         </div>
                       </div>

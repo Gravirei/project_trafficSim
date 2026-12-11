@@ -1,0 +1,67 @@
+import { flattenKeys } from '../text';
+
+/**
+ * Every message key the analysers and the inbox send for a suggestion, an
+ * incident or an inbox row.
+ *
+ * An emitter takes its keys from here and nowhere else, so what is sent cannot
+ * drift from what the message files hold: the check that compares this list
+ * with the four part files fails when the two disagree.
+ */
+export const KEYS = {
+  /** The incident a hardware rule that cannot hold still is folded into. */
+  flapping: {
+    title: 'server.inbox.flapping.title',
+    analysis: 'server.inbox.flapping.analysis',
+  },
+  /** The suggestion that raises the rule's debounce. */
+  debounce: {
+    title: 'server.inbox.debounce.title',
+    whyCounts: 'server.inbox.debounce.whyCounts',
+    whyOpen: 'server.inbox.debounce.whyOpen',
+    whySelfCleared: 'server.inbox.debounce.whySelfCleared',
+  },
+  /** The incident several alerts at one junction are folded into. */
+  junction: {
+    title: 'server.inbox.junction.title',
+    analysisCause: 'server.inbox.junction.analysisCause',
+    analysisNoCause: 'server.inbox.junction.analysisNoCause',
+  },
+  /** The suggestion that puts a junction back into adaptive control. */
+  mode: {
+    title: 'server.inbox.mode.title',
+    whyWait: 'server.inbox.mode.whyWait',
+    whyRatio: 'server.inbox.mode.whyRatio',
+  },
+  /** The suggestion that raises a maximum green. */
+  maxOut: {
+    title: 'server.inbox.maxOut.title',
+    whyShare: 'server.inbox.maxOut.whyShare',
+    whyCeiling: 'server.inbox.maxOut.whyCeiling',
+  },
+  /** The suggestion that plans a green wave along a corridor. */
+  wave: {
+    title: 'server.inbox.wave.title',
+    whyJunctions: 'server.inbox.wave.whyJunctions',
+    whyOffsets: 'server.inbox.wave.whyOffsets',
+    whyCycle: 'server.inbox.wave.whyCycle',
+  },
+  /** The work order drafted from an incident. */
+  workOrder: {
+    title: 'server.inbox.workOrder.title',
+    why: 'server.inbox.workOrder.why',
+  },
+  /** What an AI decision row is called in the inbox. */
+  decision: {
+    title: 'server.inbox.decision.title',
+    applied: 'server.inbox.decision.applied',
+    proposedOnly: 'server.inbox.decision.proposedOnly',
+    refused: 'server.inbox.decision.refused',
+  },
+  /** What a briefing row is called in the inbox. */
+  briefing: {
+    title: 'server.inbox.briefing.title',
+  },
+} as const;
+
+export const KEY_LIST = flattenKeys(KEYS);
