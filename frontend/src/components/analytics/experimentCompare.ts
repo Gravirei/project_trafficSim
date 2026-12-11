@@ -1,3 +1,4 @@
+import type { NumberFormatOptions } from 'next-intl';
 import { pct } from '@/lib/format';
 import type {
   ApiExperiment,
@@ -16,8 +17,11 @@ import type {
  * in and the wording stays in the message files.
  */
 
-/** A `useTranslations('experiments')` function, narrowed to what this module needs. */
+/** A `useTranslations(...)` function, narrowed to what these modules need. */
 export type TranslateFn = (key: string, values?: Record<string, string | number>) => string;
+
+/** A `useFormatter().number` function, narrowed to what these modules need. */
+export type NumberFn = (value: number, options?: NumberFormatOptions) => string;
 
 export interface MetricSpec {
   key: 'avgWait' | 'p95Queue' | 'peakQueue' | 'maxWait' | 'throughput';

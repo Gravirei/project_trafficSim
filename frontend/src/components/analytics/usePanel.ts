@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { TranslateFn } from './experimentCompare';
 
 export interface Panel<T> {
   data: T | null;
@@ -12,9 +13,10 @@ export interface Panel<T> {
 /**
  * One panel's data, so a slow or failing query blanks its own panels rather
  * than the whole page. `loader` must be memoised by the caller: a new identity
- * is treated as a new request.
+ * is treated as a new request. `t` names the fallback shown when a failure
+ * carries no message of its own.
  */
-export function usePanel<T>(loader: () => Promise<T>, enabled = true): Panel<T> {
+export function usePanel<T>(loader: () => Promise<T>, enabled: boolean, t: TranslateFn): Panel<T> {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
@@ -38,12 +40,12 @@ export function usePanel<T>(loader: () => Promise<T>, enabled = true): Panel<T> 
       })
       .catch((err: unknown) => {
         if (mine !== generation.current) return;
-        setError(err instanceof Error ? err.message : 'Request failed');
+        setError(err instanceof Error ? err.message : t('requestFailed'));
       })
       .finally(() => {
         if (mine === generation.current) setLoading(false);
       });
-  }, [loader, enabled, nonce]);
+  }, [loader, enabled, nonce, t]);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 

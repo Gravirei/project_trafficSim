@@ -302,12 +302,12 @@ export function AnalyticsView() {
     [api, range, junctionId]
   );
 
-  const kpis = usePanel<ApiAnalyticsKpis>(loadKpis, ready);
-  const trend = usePanel<ApiAnalyticsTrendResponse>(loadTrend, ready);
-  const heat = usePanel<ApiAnalyticsHeatmap>(loadHeat, ready);
-  const dist = usePanel<ApiAnalyticsDistributions>(loadDist, ready);
-  const junctionStats = usePanel<ApiJunctionStat[]>(loadJunctions, ready);
-  const alerts = usePanel<ApiAlertsByHour>(loadAlerts, ready);
+  const kpis = usePanel<ApiAnalyticsKpis>(loadKpis, ready, t);
+  const trend = usePanel<ApiAnalyticsTrendResponse>(loadTrend, ready, t);
+  const heat = usePanel<ApiAnalyticsHeatmap>(loadHeat, ready, t);
+  const dist = usePanel<ApiAnalyticsDistributions>(loadDist, ready, t);
+  const junctionStats = usePanel<ApiJunctionStat[]>(loadJunctions, ready, t);
+  const alerts = usePanel<ApiAlertsByHour>(loadAlerts, ready, t);
 
   const trendData = trend.data?.data;
   // Memoised because every chart and every insight is built from it: a fresh
@@ -441,17 +441,31 @@ export function AnalyticsView() {
 
   const insights = useMemo(
     () =>
-      buildInsights({
-        points,
-        bucketMinutes,
-        junctions: junctionStats.data ?? [],
-        alerts: alerts.data ?? { hours: [], rules: [], total: 0 },
-        modeWait: dist.data?.modeWait ?? [],
-        releases: trendData?.annotations.releases ?? [],
-        restarts: trendData?.annotations.restarts ?? [],
-        selectedJunctionId: junctionId || null,
-      }),
-    [points, bucketMinutes, junctionStats.data, alerts.data, dist.data, trendData, junctionId]
+      buildInsights(
+        {
+          points,
+          bucketMinutes,
+          junctions: junctionStats.data ?? [],
+          alerts: alerts.data ?? { hours: [], rules: [], total: 0 },
+          modeWait: dist.data?.modeWait ?? [],
+          releases: trendData?.annotations.releases ?? [],
+          restarts: trendData?.annotations.restarts ?? [],
+          selectedJunctionId: junctionId || null,
+        },
+        t,
+        format.number
+      ),
+    [
+      points,
+      bucketMinutes,
+      junctionStats.data,
+      alerts.data,
+      dist.data,
+      trendData,
+      junctionId,
+      t,
+      format.number,
+    ]
   );
 
   const modeShares = useMemo(() => {

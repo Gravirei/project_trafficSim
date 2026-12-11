@@ -6,11 +6,16 @@ import type {
   ApiRelease,
   ApiTrendPoint,
 } from '@/lib/api/types';
+import type { NumberFn, TranslateFn } from './experimentCompare';
 
 /**
  * The Insights panel is generated from the data already fetched for the page.
  * Every card states what it compared, and a card whose data is not there is
  * left out rather than shown with a fabricated number.
+ *
+ * No display text lives here: the page hands in its `useTranslations` and
+ * `useFormatter` functions, so the same derivation reads in whichever locale
+ * the console is in and the wording stays in the message files.
  */
 
 export type InsightTone = 'good' | 'bad' | 'warn' | 'info';
@@ -34,12 +39,33 @@ export interface InsightsInput {
   selectedJunctionId: string | null;
 }
 
-function mean(values: number[]): number {
-  return values.reduce((sum, v) => sum + v, 0) / values.length;
+/** One decimal place, the way a wait is read. */
+const ONE_DP = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
+/** A share or a change, drawn the way the locale writes a percentage. */
+const PERCENT = { style: 'percent', maximumFractionDigits: 0 } as const;
+
+/**
+ * The rules the backend can raise, and the key that names each one. A rule
+ * this does not know keeps its raw id: an identifier still reads as an
+ * identifier, where its words would read as English.
+ */
+const RULE_KEY: Record<string, string> = {
+  detector_fault: 'ruleNames.detector_fault',
+  comms_loss: 'ruleNames.comms_loss',
+  long_wait: 'ruleNames.long_wait',
+  queue_overflow: 'ruleNames.queue_overflow',
+  battery_power: 'ruleNames.battery_power',
+  phase_drift: 'ruleNames.phase_drift',
+  ai_fallback: 'ruleNames.ai_fallback',
+};
+
+function ruleName(rule: string, t: TranslateFn): string {
+  const key = RULE_KEY[rule];
+  return key ? t(key) : rule;
 }
 
-function round1(value: number): string {
-  return value.toFixed(1);
+function mean(values: number[]): number {
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
 }
 
 /** A bucket holds no restart, so its wait is not a mixture of two runs. */
@@ -53,7 +79,7 @@ function restartFree(points: ApiTrendPoint[], index: number, bucketMs: number, r
  * bucket a restart landed in: a restart resets the counters the wait is built
  * from, so a bucket holding one is not comparable with its neighbours.
  */
-function releaseInsight(input: InsightsInput): Insight | null {
+function releaseInsight(input: InsightsInput, t: TranslateFn, format: NumberFn): Insight | null {
   const { points, bucketMinutes, releases, restarts } = input;
   if (points.length < 2 || releases.length === 0) return null;
 
@@ -92,14 +118,29 @@ function releaseInsight(input: InsightsInput): Insight | null {
 
   return {
     tone: change < 0 ? 'good' : 'bad',
-    head: `Wait ${change < 0 ? 'fell' : 'rose'} ${Math.abs(Math.round(change))}% after ${release.label.toLowerCase()}`,
-    body: `${round1(from)} s → ${round1(to)} s average wait, comparing ${span(firstHalf)} with ${span(secondHalf)} — ${size} restart-free ${
-      bucketMinutes === 60 ? 'hour' : `${bucketMinutes}-minute`
-    } bucket${size === 1 ? '' : 's'} either side of ${fmtHour(release.at)}.`,
+    head: t(change < 0 ? 'insights.release.headFell' : 'insights.release.headRose', {
+      change: format(Math.abs(change) / 100, PERCENT),
+      release: release.label,
+    }),
+    body: t('insights.release.body', {
+      from: format(from, ONE_DP),
+      to: format(to, ONE_DP),
+      before: span(firstHalf),
+      after: span(secondHalf),
+      buckets: t(
+        bucketMinutes === 60 ? 'insights.release.bucketsHour' : 'insights.release.bucketsMinutes',
+        { count: size, minutes: bucketMinutes }
+      ),
+      at: fmtHour(release.at),
+    }),
   };
 }
 
-function worstJunctionInsight(input: InsightsInput): Insight | null {
+function worstJunctionInsight(
+  input: InsightsInput,
+  t: TranslateFn,
+  format: NumberFn
+): Insight | null {
   const { junctions, selectedJunctionId } = input;
   if (junctions.length === 0) return null;
 
@@ -110,17 +151,27 @@ function worstJunctionInsight(input: InsightsInput): Insight | null {
 
   return {
     tone: 'bad',
-    head: `${worst.code} has the longest queues`,
-    body:
-      `P95 queue ${Math.round(worst.p95Queue)} vehicles, peak ${worst.peakQueue}. ` +
-      (slowest.junctionId === worst.junctionId
-        ? 'It also has the highest wait.'
-        : `Highest wait is at ${slowest.code} (${round1(slowest.avgWait)} s).`),
+    head: t('insights.worstJunction.head', { code: worst.code }),
+    body: t('insights.worstJunction.body', {
+      p95: Math.round(worst.p95Queue),
+      peak: worst.peakQueue,
+      second:
+        slowest.junctionId === worst.junctionId
+          ? t('insights.worstJunction.alsoHighestWait')
+          : t('insights.worstJunction.highestWaitElsewhere', {
+              code: slowest.code,
+              wait: format(slowest.avgWait, ONE_DP),
+            }),
+    }),
     junctionId: worst.junctionId === selectedJunctionId ? undefined : worst.junctionId,
   };
 }
 
-function dominantRuleInsight(input: InsightsInput): Insight | null {
+function dominantRuleInsight(
+  input: InsightsInput,
+  t: TranslateFn,
+  format: NumberFn
+): Insight | null {
   const { alerts } = input;
   if (alerts.total === 0 || alerts.rules.length === 0) return null;
 
@@ -131,49 +182,72 @@ function dominantRuleInsight(input: InsightsInput): Insight | null {
   if (top.count === 0) return null;
 
   const share = Math.round((top.count / alerts.total) * 100);
-  const others = totals.slice(1, 3).filter((t) => t.count > 0);
+  const others = totals.slice(1, 3).filter((other) => other.count > 0);
 
   return {
     tone: 'warn',
-    head: `${top.rule.replace(/_/g, ' ')} is ${share}% of alerts`,
-    body:
-      `${top.count.toLocaleString('en-US')} of ${alerts.total.toLocaleString('en-US')} alerts in this window` +
-      (others.length > 0
-        ? `; next are ${others.map((o) => `${o.rule.replace(/_/g, ' ')} (${o.count.toLocaleString('en-US')})`).join(' and ')}.`
-        : '.'),
+    head: t('insights.dominantRule.head', {
+      rule: ruleName(top.rule, t),
+      share: format(share / 100, PERCENT),
+    }),
+    body: t('insights.dominantRule.body', {
+      count: top.count,
+      total: alerts.total,
+      next:
+        others.length === 0
+          ? ''
+          : others.length === 1
+            ? t('insights.dominantRule.nextOne', {
+                rule: ruleName(others[0].rule, t),
+                count: others[0].count,
+              })
+            : t('insights.dominantRule.nextTwo', {
+                firstRule: ruleName(others[0].rule, t),
+                firstCount: others[0].count,
+                secondRule: ruleName(others[1].rule, t),
+                secondCount: others[1].count,
+              }),
+    }),
   };
 }
 
-function adaptiveVsFixedInsight(input: InsightsInput): Insight | null {
+function adaptiveVsFixedInsight(
+  input: InsightsInput,
+  t: TranslateFn,
+  format: NumberFn
+): Insight | null {
   const adaptive = input.modeWait.find((m) => m.mode === 'actuated');
   const fixed = input.modeWait.find((m) => m.mode === 'fixed');
   if (!adaptive || !fixed || adaptive.samples === 0 || fixed.samples === 0) return null;
   if (adaptive.p50 === 0 && fixed.p50 === 0) return null;
 
   const better = adaptive.p50 < fixed.p50 ? 'adaptive' : fixed.p50 < adaptive.p50 ? 'fixed' : 'tie';
-  const head =
-    better === 'adaptive'
-      ? 'Adaptive beats fixed timing on median wait'
-      : better === 'fixed'
-        ? 'Fixed timing beats adaptive on median wait'
-        : 'Adaptive and fixed timing tie on median wait';
 
   return {
     tone: better === 'adaptive' ? 'info' : better === 'fixed' ? 'warn' : 'info',
-    head,
-    body:
-      `Median ${round1(adaptive.p50)} s adaptive vs ${round1(fixed.p50)} s fixed ` +
-      `(${adaptive.samples.toLocaleString('en-US')} and ${fixed.samples.toLocaleString('en-US')} samples). ` +
-      `Adaptive's long tail reaches p90 ${round1(adaptive.p90)} s.`,
+    head: t(
+      better === 'adaptive'
+        ? 'insights.modeWait.headAdaptive'
+        : better === 'fixed'
+          ? 'insights.modeWait.headFixed'
+          : 'insights.modeWait.headTie'
+    ),
+    body: t('insights.modeWait.body', {
+      adaptive: format(adaptive.p50, ONE_DP),
+      fixed: format(fixed.p50, ONE_DP),
+      adaptiveSamples: adaptive.samples,
+      fixedSamples: fixed.samples,
+      p90: format(adaptive.p90, ONE_DP),
+    }),
   };
 }
 
 /** At most four cards, in the order the demo shows them. */
-export function buildInsights(input: InsightsInput): Insight[] {
+export function buildInsights(input: InsightsInput, t: TranslateFn, format: NumberFn): Insight[] {
   return [
-    releaseInsight(input),
-    worstJunctionInsight(input),
-    dominantRuleInsight(input),
-    adaptiveVsFixedInsight(input),
+    releaseInsight(input, t, format),
+    worstJunctionInsight(input, t, format),
+    dominantRuleInsight(input, t, format),
+    adaptiveVsFixedInsight(input, t, format),
   ].filter((insight): insight is Insight => insight !== null);
 }

@@ -178,6 +178,7 @@ function MiniJunction({
 
 export function HistoryView() {
   const t = useTranslations('history');
+  const tAnalytics = useTranslations('analytics');
   const format = useFormatter();
   const serverText = useServerText();
   const { api, status } = useSession();
@@ -272,10 +273,22 @@ export function HistoryView() {
     [api, junctionId]
   );
 
-  const junction = usePanel<ApiJunction | null>(loadJunction, ready && Boolean(junctionId));
-  const snapshots = usePanel<{ data: ApiHistoryRow[] }>(loadRows, ready && Boolean(junctionId));
-  const overview = usePanel<ApiOverviewPoint[]>(loadOverview, ready && Boolean(junctionId));
-  const events = usePanel<ApiHistoryEvent[]>(loadEvents, ready && Boolean(junctionId));
+  const junction = usePanel<ApiJunction | null>(
+    loadJunction,
+    ready && Boolean(junctionId),
+    tAnalytics
+  );
+  const snapshots = usePanel<{ data: ApiHistoryRow[] }>(
+    loadRows,
+    ready && Boolean(junctionId),
+    tAnalytics
+  );
+  const overview = usePanel<ApiOverviewPoint[]>(
+    loadOverview,
+    ready && Boolean(junctionId),
+    tAnalytics
+  );
+  const events = usePanel<ApiHistoryEvent[]>(loadEvents, ready && Boolean(junctionId), tAnalytics);
 
   const rows = useMemo(
     () =>

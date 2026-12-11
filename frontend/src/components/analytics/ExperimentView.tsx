@@ -130,6 +130,7 @@ function MiniDemand({ demand, legs }: { demand: number[]; legs: string[] }) {
 
 export function ExperimentView() {
   const t = useTranslations('experiments');
+  const tAnalytics = useTranslations('analytics');
   const format = useFormatter();
   const { api, status, session } = useSession();
   const router = useRouter();
@@ -246,7 +247,10 @@ export function ExperimentView() {
     );
   }, [formJunction]);
 
-  const load = useMemo(() => expectedLoad(demand), [demand]);
+  const load = useMemo(
+    () => expectedLoad(demand, tAnalytics, format.number),
+    [demand, tAnalytics, format.number]
+  );
 
   async function run() {
     setRunning(true);

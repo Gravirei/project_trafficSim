@@ -9,7 +9,12 @@
  * The numbers are deliberately rough. They exist so an operator can see
  * "this demand is near what the junction can carry" before spending a run on
  * it; they must not stop a run.
+ *
+ * The note is display text, so the page hands in its `useTranslations` and
+ * `useFormatter` functions rather than the wording living here.
  */
+
+import type { NumberFn, TranslateFn } from './experimentCompare';
 
 /** Vehicles per second for one unit of demand; demand is vehicles per minute. */
 export const ARRIVALS_PER_DEMAND_UNIT = 1 / 150;
@@ -33,7 +38,7 @@ export interface ExpectedLoad {
   note: string;
 }
 
-export function expectedLoad(demand: number[]): ExpectedLoad {
+export function expectedLoad(demand: number[], t: TranslateFn, format: NumberFn): ExpectedLoad {
   const arrivals = demand.reduce((sum, d) => sum + d * ARRIVALS_PER_DEMAND_UNIT, 0);
   const capacity =
     LANE_DISCHARGE * (1 - (demand.length * LOST_TIME_PER_APPROACH_S) / NOMINAL_CYCLE_S);
@@ -45,7 +50,7 @@ export function expectedLoad(demand: number[]): ExpectedLoad {
       capacity,
       load,
       band: 'over',
-      note: 'Over capacity: queues will grow under any controller. Results compare how fast they grow.',
+      note: t('load.over'),
     };
   }
   if (load > PRACTICAL_LIMIT) {
@@ -54,7 +59,7 @@ export function expectedLoad(demand: number[]): ExpectedLoad {
       capacity,
       load,
       band: 'near',
-      note: 'Near capacity: expect long queues and a clear difference between modes.',
+      note: t('load.near'),
     };
   }
   return {
@@ -62,6 +67,9 @@ export function expectedLoad(demand: number[]): ExpectedLoad {
     capacity,
     load,
     band: 'ok',
-    note: `${Math.round(arrivals * 3600)} veh/h in total; within what this junction can carry.`,
+    note: t('load.ok', {
+      rate: format(Math.round(arrivals * 3600)),
+      unit: t('units.vehPerHour'),
+    }),
   };
 }
