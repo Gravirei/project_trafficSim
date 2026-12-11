@@ -31,6 +31,10 @@ import type {
   ApiAiMessage,
   ApiChatEvent,
   ApiChatRequest,
+  ApiAssistantAction,
+  ApiActionApproval,
+  ApiSummary,
+  ApiSummaryQuery,
   ApiInvite,
   ApiMaintainer,
   ApiMaintainerDetail,
@@ -228,6 +232,17 @@ export interface ApiClient {
   getAiConversation(
     id: string
   ): Promise<{ conversation: ApiAiConversation; messages: ApiAiMessage[] }>;
+  getAiAction(id: string): Promise<ApiAssistantAction>;
+  listAiActions(conversationId: string): Promise<ApiAssistantAction[]>;
+  fixAiAction(id: string, fixId: string): Promise<ApiAssistantAction>;
+  approveAiAction(
+    id: string,
+    input: { typed?: string; fields?: Record<string, string> }
+  ): Promise<ApiActionApproval>;
+  cancelAiAction(id: string): Promise<ApiAssistantAction>;
+  undoAiAction(id: string): Promise<ApiAssistantAction>;
+  /** The numbers for a summary card. Never calls the model. */
+  getAiSummary(query: ApiSummaryQuery): Promise<ApiSummary>;
   /** Streams one answer; resolves when the stream ends. */
   streamChat(
     input: ApiChatRequest,
@@ -860,6 +875,67 @@ export function createApi(opts: ApiClientOptions): ApiClient {
       const res = await call<{
         data: { conversation: ApiAiConversation; messages: ApiAiMessage[] };
       }>('GET', `/api/ai/conversations/${encodeURIComponent(id)}`);
+      return res.data;
+    },
+
+    getAiAction: async (id) => {
+      const res = await call<{ data: ApiAssistantAction }>(
+        'GET',
+        `/api/ai/actions/${encodeURIComponent(id)}`
+      );
+      return res.data;
+    },
+
+    listAiActions: async (conversationId) => {
+      const res = await call<{ data: ApiAssistantAction[] }>(
+        'GET',
+        `/api/ai/actions?conversationId=${encodeURIComponent(conversationId)}`
+      );
+      return res.data;
+    },
+
+    fixAiAction: async (id, fixId) => {
+      const res = await call<{ data: ApiAssistantAction }>(
+        'POST',
+        `/api/ai/actions/${encodeURIComponent(id)}/fix`,
+        { fixId }
+      );
+      return res.data;
+    },
+
+    approveAiAction: async (id, input) => {
+      const res = await call<{ data: ApiActionApproval }>(
+        'POST',
+        `/api/ai/actions/${encodeURIComponent(id)}/approve`,
+        input
+      );
+      return res.data;
+    },
+
+    cancelAiAction: async (id) => {
+      const res = await call<{ data: ApiAssistantAction }>(
+        'POST',
+        `/api/ai/actions/${encodeURIComponent(id)}/cancel`,
+        {}
+      );
+      return res.data;
+    },
+
+    undoAiAction: async (id) => {
+      const res = await call<{ data: ApiAssistantAction }>(
+        'POST',
+        `/api/ai/actions/${encodeURIComponent(id)}/undo`,
+        {}
+      );
+      return res.data;
+    },
+
+    getAiSummary: async (query) => {
+      const params = new URLSearchParams({ preset: query.preset });
+      if (query.date) params.set('date', query.date);
+      if (query.from) params.set('from', query.from);
+      if (query.to) params.set('to', query.to);
+      const res = await call<{ data: ApiSummary }>('GET', `/api/ai/summary?${params.toString()}`);
       return res.data;
     },
 

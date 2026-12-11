@@ -13,7 +13,7 @@ import {
 import { Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useSession } from '@/components/auth/SessionProvider';
-import type { ApiAiMessage, ApiChatEvent } from '@/lib/api/types';
+import type { ApiAiMessage, ApiAssistantAction, ApiChatEvent, ApiSummary } from '@/lib/api/types';
 
 /**
  * The assistant's state, shared by the orb, the panel and any page with an
@@ -36,12 +36,29 @@ export interface UiProposal {
   title: string;
 }
 
+/**
+ * A card the server built. The panel renders these; it never renders model
+ * text as if it were a card.
+ */
+export type UiCard =
+  | { kind: 'action'; action: ApiAssistantAction }
+  | { kind: 'summary'; summary: ApiSummary }
+  | { kind: 'navigate'; href: string; title: string; path: string }
+  | {
+      kind: 'refusal';
+      topic: string;
+      title: string;
+      explanation: string;
+      tabs: Array<{ label: string; tab: string }>;
+    };
+
 export interface UiMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   tools: UiTool[];
   proposals: UiProposal[];
+  cards: UiCard[];
   failed?: boolean;
   /** What kind of provider failure this answer is, when it is one. */
   errorKind?: string | null;
@@ -78,6 +95,13 @@ interface AgentValue {
   newConversation: () => void;
   /** Announced to screen readers when an answer finishes. */
   announcement: string;
+  /** Whose permissions a change would run with. */
+  actingAs: string;
+  /** A card changed on screen: a fix, an approval, a new period. */
+  replaceCard: (messageId: string, index: number, card: UiCard) => void;
+  /** A short message under the panel, for things like "Copied". */
+  toast: string | null;
+  notify: (message: string) => void;
 }
 
 const AgentContext = createContext<AgentValue | null>(null);
@@ -132,6 +156,7 @@ function toUiMessage(message: ApiAiMessage): UiMessage {
       ok: call.ok,
     })),
     proposals: message.proposals.map((id) => ({ id, title: 'Proposal' })),
+    cards: [],
   };
 }
 
@@ -259,7 +284,30 @@ export function AgentProvider({ children }: { children: ReactNode }) {
         const { messages: stored } = await api.getAiConversation(list[0].id);
         if (cancelled) return;
         setConversationId(list[0].id);
-        setMessages(stored.map(toUiMessage));
+        const restored = stored.map(toUiMessage);
+        // Cards come back from the action rows, with their real status, never
+        // from anything the model wrote.
+        const actions = await api.listAiActions(list[0].id).catch(() => [] as ApiAssistantAction[]);
+        if (cancelled) return;
+        for (const action of actions) {
+          const at = new Date(action.createdAt).getTime();
+          let target = -1;
+          for (let i = 0; i < restored.length; i += 1) {
+            const message = restored[i];
+            if (message.role !== 'assistant') continue;
+            if (new Date(stored[i].created_at).getTime() <= at) target = i;
+          }
+          if (target === -1) {
+            target = restored.map((message) => message.role).lastIndexOf('assistant');
+          }
+          if (target >= 0) {
+            restored[target] = {
+              ...restored[target],
+              cards: [...restored[target].cards, { kind: 'action', action }],
+            };
+          }
+        }
+        setMessages(restored);
       } catch {
         // No history is not an error worth showing.
       }
@@ -308,8 +356,8 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       setOpen(true);
       setMessages((prev) => [
         ...prev,
-        { id: userId, role: 'user', text, tools: [], proposals: [] },
-        { id: aiId, role: 'assistant', text: '', tools: [], proposals: [] },
+        { id: userId, role: 'user', text, tools: [], proposals: [], cards: [] },
+        { id: aiId, role: 'assistant', text: '', tools: [], proposals: [], cards: [] },
       ]);
       setBusy(true);
       setAnnouncement('');
@@ -354,6 +402,46 @@ export function AgentProvider({ children }: { children: ReactNode }) {
             ...message,
             proposals: [...message.proposals, { id: event.suggestionId, title: event.title }],
           }));
+        } else if (event.type === 'action') {
+          // The card is whatever the server says the action is now.
+          void api
+            .getAiAction(event.actionId)
+            .then((action) =>
+              patch((message) => ({
+                ...message,
+                cards: [...message.cards, { kind: 'action', action }],
+              }))
+            )
+            .catch(() => {
+              // A card that cannot be read is not shown rather than guessed at.
+            });
+        } else if (event.type === 'card' && event.cardType === 'summary') {
+          patch((message) => ({
+            ...message,
+            cards: [...message.cards, { kind: 'summary', summary: event.payload }],
+          }));
+        } else if (event.type === 'navigate') {
+          patch((message) => ({
+            ...message,
+            cards: [
+              ...message.cards,
+              { kind: 'navigate', href: event.href, title: event.title, path: event.path },
+            ],
+          }));
+        } else if (event.type === 'refusal') {
+          patch((message) => ({
+            ...message,
+            cards: [
+              ...message.cards,
+              {
+                kind: 'refusal',
+                topic: event.topic,
+                title: event.title,
+                explanation: event.explanation,
+                tabs: event.tabs,
+              },
+            ],
+          }));
         } else if (event.type === 'error') {
           patch((message) => ({ ...message, failed: true, errorKind: event.kind ?? null }));
         }
@@ -390,6 +478,24 @@ export function AgentProvider({ children }: { children: ReactNode }) {
     setAnnouncement('');
   }, []);
 
+  const replaceCard = useCallback((messageId: string, index: number, card: UiCard) => {
+    setMessages((prev) =>
+      prev.map((message) =>
+        message.id === messageId
+          ? { ...message, cards: message.cards.map((current, i) => (i === index ? card : current)) }
+          : message
+      )
+    );
+  }, []);
+
+  const [toast, setToast] = useState<string | null>(null);
+  const notify = useCallback((message: string) => setToast(message), []);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2400);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
   const value = useMemo<AgentValue>(
     () => ({
       open,
@@ -410,10 +516,18 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       ask,
       newConversation,
       announcement,
+      actingAs: session?.user.username ?? 'admin',
+      replaceCard,
+      toast,
+      notify,
     }),
     [
       announcement,
       ask,
+      notify,
+      replaceCard,
+      session?.user.username,
+      toast,
       autonomy,
       busy,
       dismissNudge,

@@ -212,4 +212,10 @@ export const CAPABILITIES: Array<{ key: ApiAiCapability; name: string; blurb: st
     blurb: '15 min, same arrivals, result attached.',
   },
   { key: 'wave', name: 'Look for green waves', blurb: 'Junctions on the same road.' },
+  {
+    key: 'chatActions',
+    name: 'Make changes from chat',
+    blurb:
+      'The assistant builds a card; you approve it. Off means it is offered no tool that changes anything.',
+  },
 ];

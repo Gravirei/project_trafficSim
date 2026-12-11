@@ -335,7 +335,8 @@ export interface ApiHistoryQuery {
 export type ApiAutonomy = 'off' | 'suggest' | 'auto';
 export type ApiAiPolicy = 'off' | 'suggest' | 'auto';
 export type ApiAiAction = 'timing' | 'prefer' | 'wo' | 'mode' | 'wave' | 'rule';
-export type ApiAiCapability = 'orb' | 'review' | 'incidents' | 'brief' | 'test' | 'wave';
+export type ApiAiCapability =
+  'orb' | 'review' | 'incidents' | 'brief' | 'test' | 'wave' | 'chatActions';
 export type ApiAiProvider = 'openai' | 'openrouter' | 'ollama' | 'custom';
 
 export interface ApiAiLimits {
@@ -585,6 +586,113 @@ export interface ApiAiMessage {
   created_at: string;
 }
 
+/* ---------------------------------------------------------- assistant cards */
+
+export interface ApiActionCheck {
+  level: 'ok' | 'warn' | 'bad';
+  text: string;
+}
+
+export interface ApiActionRow {
+  label: string;
+  before: string;
+  after: string;
+}
+
+export interface ApiActionField {
+  name: string;
+  label: string;
+  placeholder: string;
+  type: 'text' | 'email';
+}
+
+export interface ApiActionFix {
+  id: string;
+  label: string;
+}
+
+/** What the server built for a card. The client renders this, never model text. */
+export interface ApiActionPreview {
+  title: string;
+  verb: string;
+  lead?: string;
+  rows: ApiActionRow[];
+  checks: ApiActionCheck[];
+  typed?: string;
+  fields?: ApiActionField[];
+  fixes?: ApiActionFix[];
+  junction?: string | null;
+  undoable: boolean;
+  doneNote?: string;
+  fingerprint?: string;
+}
+
+export type ApiActionStatus =
+  'pending' | 'executed' | 'cancelled' | 'expired' | 'failed' | 'undone';
+
+export interface ApiAssistantAction {
+  id: string;
+  conversationId: string | null;
+  userId: number;
+  kind: string;
+  level: number;
+  params: Record<string, unknown>;
+  preview: ApiActionPreview;
+  status: ApiActionStatus;
+  createdAt: string;
+  expiresAt: string;
+  decidedBy: number | null;
+  decidedAt: string | null;
+  result: Record<string, unknown> | null;
+  undo: Record<string, unknown> | null;
+  undoneAt: string | null;
+}
+
+export interface ApiActionApproval {
+  action: ApiAssistantAction;
+  result: Record<string, unknown> | null;
+  /** Shown once, on this screen only. */
+  secret?: { kind: 'inviteUrl' | 'temporaryPassword'; value: string };
+  alreadyDecided: boolean;
+}
+
+export interface ApiSummaryKpi {
+  value: string;
+  label: string;
+  delta: string | null;
+  tone: 'good' | 'bad' | '';
+}
+
+export interface ApiSummary {
+  preset: string;
+  range: { from: string; to: string; label: string };
+  coverage: { firstDataAt: string | null; note: string | null };
+  kpis: ApiSummaryKpi[];
+  series: Array<{ at: string; label: string; wait: number | null }>;
+  seriesKind: 'hourly' | 'daily';
+  facts: {
+    worstJunction: { code: string; name: string; avgWaitS: number } | null;
+    bestJunction: { code: string; name: string; avgWaitS: number } | null;
+    openAlerts: number;
+    mutedAlerts: number;
+    incidents: number;
+    restarts: number;
+    release: { at: string; label: string } | null;
+    modeChangesStillActive: Array<{ code: string; mode: string }>;
+    scheduleGaps: Array<{ day: string; shift: string }>;
+    aiDecisions: number;
+    aiActions: number;
+    alertsByRule: Record<string, number>;
+  };
+}
+
+export interface ApiSummaryQuery {
+  preset: 'today' | '7d' | 'month' | 'day' | 'range';
+  date?: string;
+  from?: string;
+  to?: string;
+}
+
 export interface ApiChatRequest {
   conversationId?: string;
   message: string;
@@ -594,6 +702,16 @@ export interface ApiChatRequest {
 /** One event of a streamed answer. */
 export type ApiChatEvent =
   | { type: 'meta'; conversationId: string }
+  | { type: 'action'; actionId: string }
+  | { type: 'card'; cardType: string; payload: ApiSummary }
+  | { type: 'navigate'; href: string; title: string; path: string }
+  | {
+      type: 'refusal';
+      topic: string;
+      title: string;
+      explanation: string;
+      tabs: Array<{ label: string; tab: string }>;
+    }
   | { type: 'tool'; phase: 'start'; name: string; args: string }
   | { type: 'tool'; phase: 'end'; name: string; ok: boolean }
   | { type: 'text'; delta: string }

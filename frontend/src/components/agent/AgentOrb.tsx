@@ -6,6 +6,11 @@ import { cn } from '@/lib/utils';
 import { BotFace, type BotExpression } from './BotFace';
 import { useAgent, type UiMessage } from './AgentContext';
 import { renderMarkdown } from './markdown';
+import { ConfirmCard } from './cards/ConfirmCard';
+import { NavCard } from './cards/NavCard';
+import { RefusalCard } from './cards/RefusalCard';
+import { SummaryCard } from './cards/SummaryCard';
+import './cards/cards.css';
 
 /**
  * The floating bot and its chat panel, mounted once in the console shell so it
@@ -29,6 +34,7 @@ type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 const FIXABLE = new Set(['auth', 'credits', 'model']);
 
 function Answer({ message, onNavigate }: { message: UiMessage; onNavigate: () => void }) {
+  const { replaceCard, notify } = useAgent();
   return (
     <div className={cn('om ai', message.failed && 'failed')}>
       {message.tools.length > 0 && (
@@ -69,6 +75,55 @@ function Answer({ message, onNavigate }: { message: UiMessage; onNavigate: () =>
           ))}
         </div>
       )}
+      {message.cards.length > 0 && (
+        <div className="axc">
+          {message.cards.map((card, index) => {
+            if (card.kind === 'action') {
+              return (
+                <ConfirmCard
+                  key={`action-${card.action.id}`}
+                  action={card.action}
+                  onChange={(next) =>
+                    replaceCard(message.id, index, { kind: 'action', action: next })
+                  }
+                  onToast={notify}
+                />
+              );
+            }
+            if (card.kind === 'summary') {
+              return (
+                <SummaryCard
+                  key={`summary-${index}`}
+                  summary={card.summary}
+                  onSummary={(next) =>
+                    replaceCard(message.id, index, { kind: 'summary', summary: next })
+                  }
+                  onToast={notify}
+                />
+              );
+            }
+            if (card.kind === 'navigate') {
+              return (
+                <NavCard
+                  key={`nav-${index}`}
+                  title={card.title}
+                  path={card.path}
+                  href={card.href}
+                  onToast={notify}
+                />
+              );
+            }
+            return (
+              <RefusalCard
+                key={`refusal-${index}`}
+                title={card.title}
+                explanation={card.explanation}
+                tabs={card.tabs}
+              />
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -93,6 +148,8 @@ export function AgentOrb() {
     ask,
     newConversation,
     announcement,
+    actingAs,
+    toast,
   } = useAgent();
 
   const [hovered, setHovered] = useState(false);
@@ -262,6 +319,9 @@ export function AgentOrb() {
           )}
           <span className="ctx">on: {pageTitle}</span>
           <span className="sp" />
+          <span className="ctx who" title="Changes are made with your permissions">
+            acting as <b>{actingAs}</b>
+          </span>
           <button
             type="button"
             onClick={newConversation}
@@ -372,7 +432,7 @@ export function AgentOrb() {
               ref={inputRef}
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              placeholder={usable ? 'Ask, or tell me what to look into…' : 'No model connected'}
+              placeholder={usable ? 'Ask, or tell me what to change…' : 'No model connected'}
               autoComplete="off"
               aria-label="Message"
               disabled={!usable}
@@ -412,13 +472,19 @@ export function AgentOrb() {
             </button>
           </form>
           <div className="orb-hint">
-            <span>Proposes changes to the inbox · never applies them</span>
+            <span>Changes need your approval · nothing is applied by the AI alone</span>
             <span>
               <kbd>Ctrl</kbd> <kbd>J</kbd>
             </span>
           </div>
         </div>
       </section>
+
+      {toast && (
+        <div className="orb-toast" role="status">
+          {toast}
+        </div>
+      )}
 
       <button
         ref={buttonRef}

@@ -1,0 +1,102 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { levelOf } from './levels';
+
+/**
+ * The navigation card: the assistant built a link, the person decides whether
+ * to follow it. It opens by itself after a moment unless they stay.
+ */
+
+const OPEN_AFTER_MS = 2400;
+
+export function NavCard({
+  title,
+  path,
+  href,
+  onToast,
+}: {
+  title: string;
+  path: string;
+  href: string;
+  onToast: (message: string) => void;
+}) {
+  const router = useRouter();
+  const [stayed, setStayed] = useState(false);
+  const [going, setGoing] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const level = levelOf(0);
+
+  useEffect(() => {
+    if (stayed) return;
+    timer.current = setTimeout(() => {
+      setGoing(true);
+      router.push(href);
+    }, OPEN_AFTER_MS);
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [href, router, stayed]);
+
+  return (
+    <section className="axc-card axc-nav" role="region" aria-labelledby="axc-nav-title">
+      <div className="axc-ch">
+        <span className={`risk ${level.className}`}>{level.label}</span>
+        <b id="axc-nav-title">Open page</b>
+      </div>
+
+      <div className="axc-cb">
+        <span className="axc-ico" aria-hidden="true">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          >
+            <path d="M2 3h12v10H2zM2 6h12" />
+          </svg>
+        </span>
+        <div>
+          <div style={{ fontWeight: 600 }}>{title}</div>
+          <div className="axc-path">{path}</div>
+        </div>
+      </div>
+
+      <div className={`axc-bar ${stayed ? '' : 'go'}`} aria-hidden="true">
+        <i />
+      </div>
+
+      <div className="axc-cf">
+        <button
+          type="button"
+          className="btn solid"
+          onClick={() => {
+            if (timer.current) clearTimeout(timer.current);
+            setGoing(true);
+            router.push(href);
+          }}
+        >
+          Open now
+        </button>
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => {
+            if (timer.current) clearTimeout(timer.current);
+            setStayed(true);
+            onToast('Staying here');
+          }}
+        >
+          Stay here
+        </button>
+        <span className="sp" />
+        <span className="hint">
+          {going ? 'Opening…' : stayed ? 'Staying here' : 'Opens in a moment'}
+        </span>
+      </div>
+    </section>
+  );
+}

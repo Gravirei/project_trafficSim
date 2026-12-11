@@ -1,0 +1,342 @@
+/* ========================================================================
+ * The assistant's cards
+ *
+ * Ported from the approved demo's inline styles in
+ * prototypes/console/ai-assistant.css and scoped to `.gw-console .axc`, so the
+ * names it shares with AI control — card, risk, note — cannot clash.
+ * ====================================================================== */
+
+.gw-console .axc {
+  display: grid;
+  gap: 10px;
+}
+
+.gw-console .axc .axc-card {
+  border: 2px solid var(--rule);
+  background: var(--bg);
+  display: grid;
+  min-width: 0;
+}
+.gw-console .axc .axc-cb,
+.gw-console .axc .axc-cf,
+.gw-console .axc .axc-ch {
+  min-width: 0;
+}
+.gw-console .axc .axc-card.c1 {
+  border-color: #7d8cff;
+}
+.gw-console .axc .axc-card.c2 {
+  border-color: #f2c14b;
+}
+.gw-console .axc .axc-card.c3 {
+  border-color: var(--pink-2);
+  border-style: dashed;
+}
+.gw-console .axc .axc-ch {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1.5px solid var(--rule);
+}
+.gw-console .axc .axc-ch b {
+  font-size: 13.5px;
+  flex: 1;
+}
+.gw-console .axc .axc-cb {
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+.gw-console .axc .axc-cf {
+  padding: 10px 12px;
+  border-top: 1.5px solid var(--rule);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.gw-console .axc .axc-cf .sp {
+  flex: 1;
+}
+.gw-console .axc .axc-cf .hint {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gw-console .axc .risk {
+  font:
+    700 9.5px var(--font-display),
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  color: #0d1030;
+}
+.gw-console .axc .risk.r0 {
+  background: var(--mint-2);
+}
+.gw-console .axc .risk.r1 {
+  background: #9aa6ff;
+}
+.gw-console .axc .risk.r2 {
+  background: #f2c14b;
+}
+.gw-console .axc .risk.r3 {
+  background: var(--pink-2);
+  color: #fff;
+}
+
+/* navigation */
+.gw-console .axc .axc-nav .axc-cb {
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+}
+.gw-console .axc .axc-ico {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border: 1.5px solid var(--rule);
+}
+.gw-console .axc .axc-path {
+  font:
+    12px var(--font-mono),
+    ui-monospace,
+    monospace;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.gw-console .axc .axc-bar {
+  height: 3px;
+  background: var(--surface-2);
+}
+.gw-console .axc .axc-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--mint-2);
+}
+.gw-console .axc .axc-bar.go i {
+  animation: axc-bar 2.4s linear forwards;
+}
+@keyframes axc-bar {
+  to {
+    width: 100%;
+  }
+}
+
+/* summary */
+.gw-console .axc .axc-period {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.gw-console .axc .axc-period button {
+  font:
+    600 11.5px var(--font-display),
+    system-ui,
+    sans-serif;
+  padding: 4px 9px;
+  border: 1.5px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.gw-console .axc .axc-period button[aria-pressed='true'] {
+  border-color: var(--mint-2);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--mint) 14%, transparent);
+}
+.gw-console .axc .axc-kp {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.gw-console .axc .axc-kp div {
+  border: 1.5px solid var(--rule);
+  padding: 7px 8px;
+  display: grid;
+  gap: 1px;
+}
+.gw-console .axc .axc-kp b {
+  font:
+    600 16px var(--font-mono),
+    ui-monospace,
+    monospace;
+}
+.gw-console .axc .axc-kp span {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+.gw-console .axc .axc-kp em {
+  font:
+    normal 600 10.5px var(--font-mono),
+    ui-monospace,
+    monospace;
+}
+.gw-console .axc .axc-kp em.good {
+  color: var(--good-ink);
+}
+.gw-console .axc .axc-kp em.bad {
+  color: var(--hot-ink);
+}
+.gw-console .axc .axc-spark {
+  width: 100%;
+  height: 54px;
+  display: block;
+}
+.gw-console .axc .axc-note {
+  font-size: 12px;
+  color: var(--ink-3);
+  border-left: 3px solid var(--rule);
+  padding: 4px 10px;
+}
+.gw-console .axc .axc-hint {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+/* confirmation */
+.gw-console .axc .axc-diff {
+  display: grid;
+  gap: 4px;
+}
+.gw-console .axc .axc-drow {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 18px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  font-size: 12.5px;
+  padding: 5px 8px;
+  background: var(--surface);
+  border: 1.5px solid var(--rule);
+}
+.gw-console .axc .axc-drow .w {
+  color: var(--ink-3);
+  font:
+    11.5px var(--font-mono),
+    ui-monospace,
+    monospace;
+}
+.gw-console .axc .axc-drow .a {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+.gw-console .axc .axc-drow .b {
+  font-weight: 700;
+}
+.gw-console .axc .axc-drow .arr {
+  color: var(--ink-3);
+  text-align: center;
+}
+.gw-console .axc .axc-checks {
+  display: grid;
+  gap: 4px;
+}
+.gw-console .axc .axc-chk {
+  font-size: 12.5px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 6px;
+}
+.gw-console .axc .axc-chk.ok::before {
+  content: '✓';
+  color: var(--good-ink);
+  font-weight: 700;
+}
+.gw-console .axc .axc-chk.warn::before {
+  content: '!';
+  color: #f2c14b;
+  font-weight: 700;
+  text-align: center;
+}
+.gw-console .axc .axc-chk.bad::before {
+  content: '✕';
+  color: var(--hot-ink);
+  font-weight: 700;
+}
+.gw-console .axc .axc-typed {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.gw-console .axc .axc-typed input {
+  font:
+    13px var(--font-mono),
+    ui-monospace,
+    monospace;
+  padding: 7px 9px;
+  border: 2px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 0;
+}
+.gw-console .axc .axc-typed input:focus {
+  outline: none;
+  border-color: #f2c14b;
+}
+.gw-console .axc .axc-done {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12.5px;
+}
+.gw-console .axc .axc-done b {
+  color: var(--good-ink);
+}
+.gw-console .axc .axc-done.cancel b {
+  color: var(--ink-3);
+}
+.gw-console .axc .axc-secret {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 2px dashed var(--mint-2);
+  font:
+    600 12px var(--font-mono),
+    ui-monospace,
+    monospace;
+}
+.gw-console .axc .axc-secret span {
+  flex: 1;
+  word-break: break-all;
+}
+.gw-console .axc .axc-priv {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.gw-console .axc .axc-priv::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  background: var(--ink-3);
+  flex: none;
+  clip-path: polygon(50% 0, 100% 35%, 100% 100%, 0 100%, 0 35%);
+}
+.gw-console .axc .axc-error {
+  font-size: 12px;
+  color: var(--hot-ink);
+  border-left: 3px solid var(--pink-2);
+  padding: 4px 10px;
+}
+
+/* the refusal card */
+.gw-console .axc .axc-refuse .axc-cb {
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+}
+.gw-console .axc .axc-lock {
+  font-weight: 700;
+  color: var(--hot-ink);
+}

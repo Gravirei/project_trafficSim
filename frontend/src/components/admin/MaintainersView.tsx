@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ApiError } from '@/lib/api/client';
 import type {
@@ -39,6 +40,7 @@ const TABS: Array<[Tab, string]> = [
 
 export function MaintainersView() {
   const { api } = useSession();
+  const params = useSearchParams();
 
   const [people, setPeople] = useState<ApiMaintainer[]>([]);
   const [coverage, setCoverage] = useState<ApiZoneCoverage[]>([]);
@@ -185,6 +187,22 @@ export function MaintainersView() {
   );
 
   const closeDrawer = useCallback(() => setDetail(null), []);
+
+  // The assistant's navigation links carry the tab and the person to open.
+  useEffect(() => {
+    const wanted = params.get('tab');
+    if (wanted && TABS.some(([key]) => key === wanted)) setTab(wanted as Tab);
+  }, [params]);
+
+  useEffect(() => {
+    const person = params.get('person');
+    if (!person || people.length === 0) return;
+    const match = people.find(
+      (entry) =>
+        entry.username.toLowerCase() === person.toLowerCase() || String(entry.id) === person
+    );
+    if (match && detail?.id !== match.id) openPerson(match.id);
+  }, [detail?.id, openPerson, params, people]);
 
   const reloadDetail = useCallback(
     async (id: number) => {
