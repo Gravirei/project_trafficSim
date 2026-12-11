@@ -5,6 +5,7 @@ import '../../console.css';
 import '@/components/agent/agent.css';
 import '@/components/inbox/inbox.css';
 import '@/components/admin/ai/aiControl.css';
+import '@/components/admin/maintainers/maintainers.css';
 
 /**
  * The console ships only the namespaces its own screens read, so the console's

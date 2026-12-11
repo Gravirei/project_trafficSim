@@ -32,6 +32,12 @@ import type {
   ApiChatEvent,
   ApiChatRequest,
   ApiInvite,
+  ApiMaintainer,
+  ApiMaintainerDetail,
+  ApiZoneCoverage,
+  ApiSchedule,
+  ApiActivityEntry,
+  ApiInviteResult,
   ApiInboxCounts,
   ApiInboxFolder,
   ApiInboxItemDetail,
@@ -153,6 +159,54 @@ export interface ApiClient {
   command(id: string, kind: string, body?: unknown): Promise<ApiCommandResult>;
   getInvite(token: string): Promise<ApiInvite>;
   acceptInvite(token: string, password: string): Promise<ApiLoginResponse>;
+  getMaintainers(): Promise<ApiMaintainer[]>;
+  getMaintainer(id: number): Promise<ApiMaintainerDetail>;
+  updateMaintainer(
+    id: number,
+    patch: {
+      fullName?: string | null;
+      phone?: string | null;
+      title?: string | null;
+      zones?: Array<{ zoneId: number; role: 'primary' | 'backup' }>;
+      permissions?: string[];
+    }
+  ): Promise<ApiMaintainerDetail>;
+  inviteMaintainer(input: {
+    fullName: string;
+    username: string;
+    email: string;
+    phone?: string | null;
+    template: 'trainee' | 'technician' | 'senior';
+    zones: Array<{ zoneId: number; role: 'primary' | 'backup' }>;
+    method: 'link' | 'temp';
+  }): Promise<ApiInviteResult>;
+  resendInvite(id: number): Promise<{ inviteUrl: string }>;
+  suspendMaintainer(id: number): Promise<ApiMaintainerDetail>;
+  reactivateMaintainer(id: number): Promise<ApiMaintainerDetail>;
+  signOutMaintainer(id: number): Promise<{ socketsDropped: number }>;
+  resetMaintainerPassword(id: number): Promise<{ temporaryPassword: string }>;
+  deleteMaintainer(id: number, confirm: string): Promise<void>;
+  getCoverage(): Promise<ApiZoneCoverage[]>;
+  getSchedule(week?: string): Promise<ApiSchedule>;
+  saveShifts(
+    changes: Array<{ userId: number; day: string; kind: 'M' | 'E' | 'N' | null }>
+  ): Promise<{ saved: number }>;
+  getLeave(): Promise<
+    Array<{ id: string; userId: number; fromDay: string; toDay: string; note: string | null }>
+  >;
+  addLeave(input: {
+    userId: number;
+    fromDay: string;
+    toDay: string;
+    note: string | null;
+  }): Promise<{ id: string }>;
+  removeLeave(id: string): Promise<void>;
+  getMaintainerActivity(filter: {
+    from?: string;
+    to?: string;
+    kind?: string;
+    userId?: number;
+  }): Promise<ApiActivityEntry[]>;
   getInboxCounts(): Promise<ApiInboxCounts>;
   getInbox(
     folder: ApiInboxFolder,
@@ -581,6 +635,135 @@ export function createApi(opts: ApiClientOptions): ApiClient {
       return call<ApiLoginResponse>('POST', `/api/invite/${encodeURIComponent(token)}`, {
         password,
       });
+    },
+
+    getMaintainers: async () => {
+      const res = await call<{ data: ApiMaintainer[] }>('GET', '/api/admin/maintainers');
+      return res.data;
+    },
+
+    getMaintainer: async (id) => {
+      const res = await call<{ data: ApiMaintainerDetail }>('GET', `/api/admin/maintainers/${id}`);
+      return res.data;
+    },
+
+    updateMaintainer: async (id, patch) => {
+      const res = await call<{ data: ApiMaintainerDetail }>(
+        'PATCH',
+        `/api/admin/maintainers/${id}`,
+        patch
+      );
+      return res.data;
+    },
+
+    inviteMaintainer: async (input) => {
+      const res = await call<{ data: ApiInviteResult }>(
+        'POST',
+        '/api/admin/maintainers/invite',
+        input
+      );
+      return res.data;
+    },
+
+    resendInvite: async (id) => {
+      const res = await call<{ data: { inviteUrl: string } }>(
+        'POST',
+        `/api/admin/maintainers/${id}/invite/resend`,
+        {}
+      );
+      return res.data;
+    },
+
+    suspendMaintainer: async (id) => {
+      const res = await call<{ data: ApiMaintainerDetail }>(
+        'POST',
+        `/api/admin/maintainers/${id}/suspend`,
+        {}
+      );
+      return res.data;
+    },
+
+    reactivateMaintainer: async (id) => {
+      const res = await call<{ data: ApiMaintainerDetail }>(
+        'POST',
+        `/api/admin/maintainers/${id}/reactivate`,
+        {}
+      );
+      return res.data;
+    },
+
+    signOutMaintainer: async (id) => {
+      const res = await call<{ data: { socketsDropped: number } }>(
+        'POST',
+        `/api/admin/maintainers/${id}/sign-out-everywhere`,
+        {}
+      );
+      return res.data;
+    },
+
+    resetMaintainerPassword: async (id) => {
+      const res = await call<{ data: { temporaryPassword: string } }>(
+        'POST',
+        `/api/admin/maintainers/${id}/reset-password`,
+        {}
+      );
+      return res.data;
+    },
+
+    deleteMaintainer: async (id, confirm) => {
+      await call<{ ok: true }>('DELETE', `/api/admin/maintainers/${id}`, { confirm });
+    },
+
+    getCoverage: async () => {
+      const res = await call<{ data: ApiZoneCoverage[] }>('GET', '/api/admin/coverage');
+      return res.data;
+    },
+
+    getSchedule: async (week) => {
+      const suffix = week ? `?week=${encodeURIComponent(week)}` : '';
+      const res = await call<{ data: ApiSchedule }>('GET', `/api/admin/shifts${suffix}`);
+      return res.data;
+    },
+
+    saveShifts: async (changes) => {
+      const res = await call<{ data: { saved: number } }>('PUT', '/api/admin/shifts', { changes });
+      return res.data;
+    },
+
+    getLeave: async () => {
+      const res = await call<{
+        data: Array<{
+          id: string;
+          userId: number;
+          fromDay: string;
+          toDay: string;
+          note: string | null;
+        }>;
+      }>('GET', '/api/admin/leave');
+      return res.data;
+    },
+
+    addLeave: async (input) => {
+      const res = await call<{ data: { id: string } }>('POST', '/api/admin/leave', input);
+      return res.data;
+    },
+
+    removeLeave: async (id) => {
+      await call<{ ok: true }>('DELETE', `/api/admin/leave/${id}`);
+    },
+
+    getMaintainerActivity: async (filter) => {
+      const query = new URLSearchParams();
+      if (filter.from) query.set('from', filter.from);
+      if (filter.to) query.set('to', filter.to);
+      if (filter.kind) query.set('kind', filter.kind);
+      if (filter.userId) query.set('userId', String(filter.userId));
+      const suffix = query.toString() ? `?${query.toString()}` : '';
+      const res = await call<{ data: ApiActivityEntry[] }>(
+        'GET',
+        `/api/admin/maintainers/activity${suffix}`
+      );
+      return res.data;
     },
 
     getInboxCounts: async () => {

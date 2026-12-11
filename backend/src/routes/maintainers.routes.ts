@@ -473,6 +473,7 @@ router.get(
         id: zone.id,
         slug: zone.slug,
         name: zone.name,
+        description: zone.description,
         color: (zone as { color?: string | null }).color ?? null,
         junctions: zone.junction_ids
           .map((id) => junctionCodeOf(id))

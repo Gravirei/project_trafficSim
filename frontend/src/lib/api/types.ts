@@ -698,3 +698,109 @@ export interface ApiInvite {
   email: string | null;
   expiresAt: string;
 }
+
+/* ------------------------------------------------------------ maintainers */
+
+export type ApiMaintainerStatus = 'on' | 'off' | 'leave' | 'invited' | 'suspended';
+
+export interface ApiMaintainerZone {
+  zoneId: number;
+  slug: string;
+  name: string;
+  color: string | null;
+  role: 'primary' | 'backup';
+  junctions: string[];
+}
+
+export interface ApiMaintainer {
+  id: number;
+  username: string;
+  email: string | null;
+  fullName: string;
+  phone: string | null;
+  title: string | null;
+  status: ApiMaintainerStatus;
+  createdAt: string;
+  zones: ApiMaintainerZone[];
+  junctionCount: number;
+  permissions: string[];
+  openItems: number;
+  medianAckSeconds: number | null;
+  acks7d: number;
+  commands7d: number;
+  lastActivity: { text: string; at: string } | null;
+  invite: { expiresAt: string; sentAt: string } | null;
+  leave: { fromDay: string; toDay: string; note: string | null } | null;
+}
+
+export interface ApiMaintainerDetail extends ApiMaintainer {
+  lastLoginAt: string | null;
+  tokenVersion: number;
+  mustChangePassword: boolean;
+  suspendedAt: string | null;
+  acksPerDay: Array<{ day: string; acks: number }>;
+  leaves: Array<{ id: string; fromDay: string; toDay: string; note: string | null }>;
+  shifts: Array<{ day: string; kind: 'M' | 'E' | 'N' }>;
+  todayActivity: Array<{ action: string; text: string; at: string }>;
+}
+
+export interface ApiCoveragePerson {
+  id: number;
+  name: string;
+  username: string;
+  status: ApiMaintainerStatus;
+}
+
+export interface ApiZoneCoverage {
+  zoneId: number;
+  slug: string;
+  name: string;
+  description: string | null;
+  color: string | null;
+  junctions: string[];
+  primaries: ApiCoveragePerson[];
+  backups: ApiCoveragePerson[];
+  onShiftNow: ApiCoveragePerson[];
+  warnings: Array<{ level: 'bad' | 'warn'; text: string }>;
+}
+
+export interface ApiShiftRow {
+  userId: number;
+  day: string;
+  kind: 'M' | 'E' | 'N';
+}
+
+export interface ApiSchedule {
+  week: string;
+  days: string[];
+  shifts: ApiShiftRow[];
+  leave: Array<{ id: string; userId: number; fromDay: string; toDay: string; note: string | null }>;
+  onDuty: Array<{ day: string; M: number; E: number; N: number }>;
+  people: Array<{ id: number; fullName: string; username: string; status: ApiMaintainerStatus }>;
+}
+
+export interface ApiShiftViolation {
+  userId: number;
+  day: string;
+  message: string;
+}
+
+export type ApiActivityKind = 'control' | 'mode' | 'preempt' | 'ack' | 'login' | 'admin';
+
+export interface ApiActivityEntry {
+  id: string;
+  kind: ApiActivityKind;
+  at: string;
+  userId: number | null;
+  username: string | null;
+  text: string;
+  junction: string | null;
+  flagged: boolean;
+  suggestionId: string | null;
+}
+
+export interface ApiInviteResult {
+  maintainer: ApiMaintainerDetail;
+  inviteUrl: string | null;
+  temporaryPassword: string | null;
+}

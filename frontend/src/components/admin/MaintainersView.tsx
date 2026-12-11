@@ -1,228 +1,483 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSession } from '@/components/auth/SessionProvider';
-import type { ApiAdminUser, ApiSubsystem } from '@/lib/api/types';
+import { ApiError } from '@/lib/api/client';
+import type {
+  ApiActivityEntry,
+  ApiInviteResult,
+  ApiJunction,
+  ApiJunctionLink,
+  ApiMaintainer,
+  ApiMaintainerDetail,
+  ApiSchedule,
+  ApiShiftViolation,
+  ApiZoneCoverage,
+} from '@/lib/api/types';
+import { ActivityTab } from './maintainers/ActivityTab';
+import { CoverageTab } from './maintainers/CoverageTab';
+import { Drawer } from './maintainers/Drawer';
+import { InviteDialog } from './maintainers/InviteDialog';
+import { ScheduleTab } from './maintainers/ScheduleTab';
+import { TeamTab } from './maintainers/TeamTab';
+import { available, mmss } from './maintainers/shared';
+
+/**
+ * Maintainers: who looks after which junctions, who is on shift, and what they
+ * have done. The page is four tabs over one set of numbers, so the header, the
+ * cards and the coverage map cannot disagree.
+ */
+
+type Tab = 'team' | 'coverage' | 'schedule' | 'activity';
+
+const TABS: Array<[Tab, string]> = [
+  ['team', 'Team'],
+  ['coverage', 'Coverage'],
+  ['schedule', 'Schedule'],
+  ['activity', 'Activity'],
+];
 
 export function MaintainersView() {
-  const t = useTranslations('admin');
-  const tc = useTranslations('common');
-  const { api, session } = useSession();
-  const [users, setUsers] = useState<ApiAdminUser[]>([]);
-  const [subsystems, setSubsystems] = useState<ApiSubsystem[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const { api } = useSession();
+
+  const [people, setPeople] = useState<ApiMaintainer[]>([]);
+  const [coverage, setCoverage] = useState<ApiZoneCoverage[]>([]);
+  const [schedule, setSchedule] = useState<ApiSchedule | null>(null);
+  const [activity, setActivity] = useState<ApiActivityEntry[]>([]);
+  const [junctions, setJunctions] = useState<ApiJunction[]>([]);
+  const [links, setLinks] = useState<ApiJunctionLink[]>([]);
+
+  const [tab, setTab] = useState<Tab>('team');
+  const [week, setWeek] = useState<string | undefined>(undefined);
+  const [activityUser, setActivityUser] = useState<number | null>(null);
+  const [violations, setViolations] = useState<ApiShiftViolation[]>([]);
+
+  const [detail, setDetail] = useState<ApiMaintainerDetail | null>(null);
+  const [inviting, setInviting] = useState(false);
+
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [selected, setSelected] = useState<number[]>([]);
+  const notify = useCallback((message: string) => setToast(message), []);
+  const fail = useCallback((err: unknown) => {
+    setError(err instanceof Error ? err.message : 'Something went wrong');
+  }, []);
 
-  const load = useCallback(async () => {
-    try {
-      const [nextUsers, nextSubsystems] = await Promise.all([
-        api.listUsers(),
-        api.listSubsystems(),
-      ]);
-      setUsers(nextUsers);
-      setSubsystems(nextSubsystems);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : tc('noResults'));
-    }
-  }, [api, tc]);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const load = useCallback(
+    async (forWeek?: string) => {
+      try {
+        const [nextPeople, nextCoverage, nextSchedule] = await Promise.all([
+          api.getMaintainers(),
+          api.getCoverage(),
+          api.getSchedule(forWeek),
+        ]);
+        setPeople(nextPeople);
+        setCoverage(nextCoverage);
+        setSchedule(nextSchedule);
+        setError(null);
+      } catch (err) {
+        fail(err);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [api, fail]
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  async function create(event: React.FormEvent) {
-    event.preventDefault();
+  // The network geometry does not change while the page is open, so it is read
+  // once. The activity feed is read when the tab is opened, so it shows what
+  // has just happened.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [nextJunctions, nextLinks] = await Promise.all([
+          api.getJunctions(),
+          api.getJunctionLinks(),
+        ]);
+        if (cancelled) return;
+        setJunctions(nextJunctions);
+        setLinks(nextLinks);
+      } catch (err) {
+        if (!cancelled) fail(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, fail]);
+
+  useEffect(() => {
+    if (tab !== 'activity') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const nextActivity = await api.getMaintainerActivity({});
+        if (!cancelled) setActivity(nextActivity);
+      } catch (err) {
+        if (!cancelled) fail(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, fail, tab]);
+
+  const active = useMemo(() => people.filter(available), [people]);
+  const onShift = useMemo(() => people.filter((person) => person.status === 'on'), [people]);
+  const weak = coverage.filter((zone) => zone.warnings.length > 0).length;
+  const staffed = coverage.filter((zone) => zone.onShiftNow.length > 0).length;
+  const gaps = schedule
+    ? schedule.onDuty.reduce(
+        (sum, day) => sum + (day.M === 0 ? 1 : 0) + (day.E === 0 ? 1 : 0) + (day.N === 0 ? 1 : 0),
+        0
+      )
+    : 0;
+  const medianAck = useMemo(() => {
+    const values = active
+      .map((person) => person.medianAckSeconds)
+      .filter((value): value is number => value !== null)
+      .sort((a, b) => a - b);
+    return values.length > 0 ? values[Math.floor(values.length / 2)] : null;
+  }, [active]);
+  const acknowledged = active.reduce((sum, person) => sum + person.acks7d, 0);
+
+  /** Runs one mutation, keeping the page's busy flag and error line in step. */
+  const run = useCallback(
+    async (work: () => Promise<void>) => {
+      setBusy(true);
+      try {
+        await work();
+        setError(null);
+      } catch (err) {
+        fail(err);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [fail]
+  );
+
+  const openPerson = useCallback(
+    (id: number) => {
+      setDetail(null);
+      void (async () => {
+        try {
+          setDetail(await api.getMaintainer(id));
+        } catch (err) {
+          fail(err);
+        }
+      })();
+    },
+    [api, fail]
+  );
+
+  const closeDrawer = useCallback(() => setDetail(null), []);
+
+  const reloadDetail = useCallback(
+    async (id: number) => {
+      setDetail(await api.getMaintainer(id));
+    },
+    [api]
+  );
+
+  const saveShifts = async (
+    changes: Array<{ userId: number; day: string; kind: 'M' | 'E' | 'N' | null }>
+  ): Promise<boolean> => {
     setBusy(true);
     try {
-      await api.createUser({ username, email, password, subsystemIds: selected });
-      setUsername('');
-      setEmail('');
-      setPassword('');
-      setSelected([]);
-      await load();
+      await api.saveShifts(changes);
+      setViolations([]);
+      await load(week);
+      notify(
+        `Saved ${changes.length} shift${changes.length === 1 ? '' : 's'} · recorded in the audit log`
+      );
+      return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : tc('noResults'));
+      const body =
+        err instanceof ApiError ? (err.body as { violations?: ApiShiftViolation[] }) : null;
+      if (body?.violations) setViolations(body.violations);
+      else fail(err);
+      return false;
     } finally {
       setBusy(false);
     }
-  }
+  };
 
-  async function toggleSubsystem(user: ApiAdminUser, subsystemId: number) {
-    const next = user.subsystemIds.includes(subsystemId)
-      ? user.subsystemIds.filter((id) => id !== subsystemId)
-      : [...user.subsystemIds, subsystemId];
-    try {
-      await api.setUserSubsystems(user.id, next);
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : tc('noResults'));
-    }
-  }
-
-  async function resetPassword(user: ApiAdminUser) {
-    const password = window.prompt(t('temporaryPasswordPrompt'));
-    if (!password || password.length < 8) return;
-    try {
-      await api.resetUserPassword(user.id, password);
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : tc('noResults'));
-    }
-  }
-
-  async function remove(user: ApiAdminUser) {
-    try {
-      await api.deleteUser(user.id);
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : tc('noResults'));
-    }
-  }
+  const assignZone = async (
+    zoneId: number,
+    assignments: Array<{ userId: number; role: 'primary' | 'backup' | null }>
+  ) => {
+    await run(async () => {
+      for (const { userId, role } of assignments) {
+        const person = people.find((candidate) => candidate.id === userId);
+        if (!person) continue;
+        if ((person.zones.find((zone) => zone.zoneId === zoneId)?.role ?? null) === role) continue;
+        const zones = person.zones
+          .filter((zone) => zone.zoneId !== zoneId)
+          .map((zone) => ({ zoneId: zone.zoneId, role: zone.role }));
+        if (role) zones.push({ zoneId, role });
+        await api.updateMaintainer(userId, { zones });
+      }
+      await load(week);
+      notify('Zones updated · recorded in the audit log');
+    });
+  };
 
   return (
-    <div className="h-full overflow-y-auto px-8 py-10">
-      <div className="lbl">{t('title')}</div>
-      <h1 className="mt-2 text-3xl font-light tracking-[-0.02em]">{t('maintainers')}</h1>
+    <div className="content mnt">
+      <div className="pagehead">
+        <div>
+          <div className="crumb">Administration · Rajshahi network</div>
+          <h1>Maintainers</h1>
+        </div>
+      </div>
+
+      <div className="head">
+        <div>
+          <p>
+            Who looks after which junctions, who is on shift, and what they&apos;ve done.
+            Maintainers can only see and act on the junctions in their zones.
+          </p>
+        </div>
+        <span className="sp" />
+        <button type="button" className="btn solid" onClick={() => setInviting(true)}>
+          + Invite maintainer
+        </button>
+      </div>
 
       {error && (
-        <p role="alert" className="mt-6 text-[13px] text-fault">
+        <div className="warnline bad" role="alert">
           {error}
-        </p>
+        </div>
       )}
 
-      <section className="mt-10">
-        <div className="lbl mb-3">{t('newMaintainer')}</div>
-        <form onSubmit={create} className="grid gap-4 md:grid-cols-3">
-          {[
-            {
-              id: 'username',
-              label: t('username'),
-              value: username,
-              set: setUsername,
-              type: 'text',
-            },
-            { id: 'email', label: t('email'), value: email, set: setEmail, type: 'email' },
-            {
-              id: 'password',
-              label: t('temporaryPassword'),
-              value: password,
-              set: setPassword,
-              type: 'password',
-            },
-          ].map((field) => (
-            <div key={field.id}>
-              <label htmlFor={field.id} className="lbl block">
-                {field.label}
-              </label>
-              <input
-                id={field.id}
-                type={field.type}
-                required
-                minLength={field.type === 'password' ? 8 : 3}
-                value={field.value}
-                onChange={(e) => field.set(e.target.value)}
-                className="mt-2 h-9 w-full border-b border-hair2 bg-transparent text-[13.5px] outline-none focus:border-accent"
-              />
-            </div>
-          ))}
-
-          <div className="md:col-span-3">
-            <span className="lbl block">{t('subsystems')}</span>
-            <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
-              {subsystems.map((subsystem) => (
-                <label
-                  key={subsystem.id}
-                  className="flex items-center gap-2 text-[13px] text-muted"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(subsystem.id)}
-                    onChange={() =>
-                      setSelected((prev) =>
-                        prev.includes(subsystem.id)
-                          ? prev.filter((id) => id !== subsystem.id)
-                          : [...prev, subsystem.id]
-                      )
-                    }
-                    className="accent-[var(--accent)]"
-                  />
-                  {subsystem.name}
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div className="md:col-span-3">
-            <button type="submit" disabled={busy} className="btn solid">
-              {t('create')}
-            </button>
-          </div>
-        </form>
-      </section>
-
-      <section className="mt-14">
-        <div className="lbl mb-3">{t('accounts')}</div>
-        <div className="border-t border-hair">
-          {users.map((user) => (
-            <div key={user.id} className="grid gap-4 border-b border-hair py-4 md:grid-cols-12">
-              <div className="md:col-span-3">
-                <div className="text-[14px]">{user.username}</div>
-                <div className="mono text-[11.5px] text-faint">{user.email}</div>
-              </div>
-              <div className="md:col-span-2">
-                <span className="lbl">{user.role}</span>
-                {user.must_change_password && (
-                  <div className="mt-1 text-[11.5px] text-warn">{t('passwordPending')}</div>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-x-5 gap-y-2 md:col-span-6">
-                {subsystems.map((subsystem) => (
-                  <label
-                    key={subsystem.id}
-                    className="flex items-center gap-2 text-[12.5px] text-muted"
-                  >
-                    <input
-                      type="checkbox"
-                      disabled={user.role === 'ADMIN'}
-                      checked={user.role === 'ADMIN' || user.subsystemIds.includes(subsystem.id)}
-                      onChange={() => toggleSubsystem(user, subsystem.id)}
-                      className="accent-[var(--accent)]"
-                    />
-                    {subsystem.name}
-                  </label>
-                ))}
-              </div>
-              <div className="flex items-start justify-end gap-4 md:col-span-1">
-                {user.id !== session?.user.id && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => resetPassword(user)}
-                      className="text-[12px] text-faint transition-colors hover:text-fg"
-                    >
-                      {t('resetPassword')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => remove(user)}
-                      className="text-[12px] text-faint transition-colors hover:text-fault"
-                    >
-                      {t('delete')}
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          ))}
+      <div className="stats">
+        <div className="stat">
+          <span className="lbl">Team</span>
+          <span className="v">{people.length}</span>
+          <span className="s">
+            {active.length} active · {people.filter((p) => p.status === 'leave').length} on leave ·{' '}
+            {people.filter((p) => p.status === 'invited').length} invited ·{' '}
+            {people.filter((p) => p.status === 'suspended').length} suspended
+          </span>
         </div>
-      </section>
+        <div className="stat">
+          <span className="lbl">On shift now</span>
+          <span className="v">{onShift.length}</span>
+          <span className="s">
+            {onShift.map((person) => person.fullName.split(' ')[0]).join(', ')}
+          </span>
+        </div>
+        <div className={`stat ${weak > 0 ? 'warn' : ''}`}>
+          <span className="lbl">Zone coverage</span>
+          <span className="v">
+            {staffed}/{coverage.length}
+          </span>
+          <span className="s">
+            zones staffed now · <b>{weak} need attention</b>
+          </span>
+        </div>
+        <div className="stat">
+          <span className="lbl">Median acknowledge time</span>
+          <span className="v">{mmss(medianAck)}</span>
+          <span className="s">last 7 days · {acknowledged} alerts acknowledged</span>
+        </div>
+      </div>
+
+      <nav className="subtabs" role="tablist" aria-label="Maintainer views">
+        {TABS.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+          >
+            {label}
+            {key === 'coverage' && weak > 0 && <span className="cnt">{weak}</span>}
+            {key === 'schedule' && gaps > 0 && <span className="cnt">{gaps}</span>}
+          </button>
+        ))}
+      </nav>
+
+      {loading ? (
+        <div className="hint">Loading…</div>
+      ) : (
+        <>
+          {tab === 'team' && (
+            <TeamTab
+              people={people}
+              zones={coverage.map((zone) => ({ id: zone.zoneId, name: zone.name }))}
+              onOpen={openPerson}
+            />
+          )}
+          {tab === 'coverage' && (
+            <CoverageTab
+              coverage={coverage}
+              junctions={junctions}
+              links={links}
+              people={people}
+              onAssign={assignZone}
+              busy={busy}
+            />
+          )}
+          {tab === 'schedule' && (
+            <ScheduleTab
+              schedule={schedule}
+              roster={people}
+              onLoad={async (nextWeek) => {
+                setWeek(nextWeek);
+                setViolations([]);
+                await load(nextWeek);
+              }}
+              onSave={saveShifts}
+              violations={violations}
+              busy={busy}
+            />
+          )}
+          {tab === 'activity' && (
+            <ActivityTab
+              entries={activity}
+              people={people}
+              userId={activityUser}
+              onUser={setActivityUser}
+              onToast={notify}
+            />
+          )}
+        </>
+      )}
+
+      {detail && (
+        <Drawer
+          person={detail}
+          zones={coverage}
+          totalJunctions={junctions.length}
+          busy={busy}
+          onClose={closeDrawer}
+          onSave={async (patch) => {
+            await run(async () => {
+              setDetail(await api.updateMaintainer(detail.id, patch));
+              await load(week);
+              notify('Saved · recorded in the audit log');
+            });
+          }}
+          onSuspend={async () => {
+            await run(async () => {
+              setDetail(await api.suspendMaintainer(detail.id));
+              await load(week);
+              notify(`${detail.fullName} suspended · signed out at once`);
+            });
+          }}
+          onReactivate={async () => {
+            await run(async () => {
+              setDetail(await api.reactivateMaintainer(detail.id));
+              await load(week);
+              notify(`${detail.fullName} reactivated`);
+            });
+          }}
+          onSignOut={async () => {
+            await run(async () => {
+              const { socketsDropped } = await api.signOutMaintainer(detail.id);
+              notify(
+                `${detail.fullName} signed out everywhere${
+                  socketsDropped > 0 ? ` · ${socketsDropped} live connection(s) dropped` : ''
+                }`
+              );
+            });
+          }}
+          onResetPassword={async () => {
+            setBusy(true);
+            try {
+              const { temporaryPassword } = await api.resetMaintainerPassword(detail.id);
+              await reloadDetail(detail.id);
+              return temporaryPassword;
+            } catch (err) {
+              fail(err);
+              return null;
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onResendInvite={async () => {
+            setBusy(true);
+            try {
+              const { inviteUrl } = await api.resendInvite(detail.id);
+              await reloadDetail(detail.id);
+              return inviteUrl;
+            } catch (err) {
+              fail(err);
+              return null;
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onDelete={async (confirm) => {
+            await run(async () => {
+              const name = detail.fullName;
+              await api.deleteMaintainer(detail.id, confirm);
+              setDetail(null);
+              await load(week);
+              notify(`${name} deleted · recorded in the audit log`);
+            });
+          }}
+          onAddLeave={async (input) => {
+            await run(async () => {
+              await api.addLeave({ userId: detail.id, ...input });
+              await reloadDetail(detail.id);
+              await load(week);
+              notify('Leave added');
+            });
+          }}
+          onRemoveLeave={async (id) => {
+            await run(async () => {
+              await api.removeLeave(id);
+              await reloadDetail(detail.id);
+              await load(week);
+              notify('Leave removed');
+            });
+          }}
+          onSeeAllActivity={() => {
+            setActivityUser(detail.id);
+            setDetail(null);
+            setTab('activity');
+          }}
+          onToast={notify}
+        />
+      )}
+
+      {inviting && (
+        <InviteDialog
+          zones={coverage}
+          busy={busy}
+          onClose={() => setInviting(false)}
+          onToast={notify}
+          onCreate={async (input): Promise<ApiInviteResult> => {
+            setBusy(true);
+            try {
+              const result = await api.inviteMaintainer(input);
+              await load(week);
+              return result;
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      )}
+
+      {toast && <div className="toast">{toast}</div>}
     </div>
   );
 }

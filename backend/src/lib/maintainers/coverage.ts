@@ -20,6 +20,7 @@ export interface ZoneInput {
   id: number;
   slug: string;
   name: string;
+  description?: string | null;
   color: string | null;
   /** Junction codes in the zone. */
   junctions: string[];
@@ -35,6 +36,7 @@ export interface ZoneCoverage {
   zoneId: number;
   slug: string;
   name: string;
+  description: string | null;
   color: string | null;
   junctions: string[];
   primaries: CoveragePerson[];
@@ -98,6 +100,7 @@ export function zoneCoverage(
     zoneId: zone.id,
     slug: zone.slug,
     name: zone.name,
+    description: zone.description ?? null,
     color: zone.color,
     junctions: zone.junctions,
     primaries,

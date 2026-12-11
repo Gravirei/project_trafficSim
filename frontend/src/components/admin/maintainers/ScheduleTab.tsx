@@ -1,0 +1,280 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import type { ApiMaintainer, ApiSchedule, ApiShiftViolation } from '@/lib/api/types';
+import { Avatar } from './TeamTab';
+import { todayDhaka } from './shared';
+
+/**
+ * The Schedule tab: a week grid, one row per maintainer, where a click cycles
+ * a cell and the whole week is saved as a batch. Rule violations come back from
+ * the server and land on the cells that broke them.
+ */
+
+const KINDS = ['M', 'E', 'N'] as const;
+const KIND_LABEL: Record<string, string> = { M: 'Morning', E: 'Evening', N: 'Night' };
+const CELL_TEXT: Record<string, string> = { M: 'MORNING', E: 'EVENING', N: 'NIGHT' };
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function shiftWeek(monday: string, weeks: number): string {
+  const at = new Date(`${monday}T00:00:00Z`);
+  return new Date(at.getTime() + weeks * 7 * 86_400_000).toISOString().slice(0, 10);
+}
+
+function isoWeek(day: string): string {
+  const target = new Date(`${day}T00:00:00Z`);
+  target.setUTCDate(target.getUTCDate() + 3 - ((target.getUTCDay() + 6) % 7));
+  const firstThursday = new Date(Date.UTC(target.getUTCFullYear(), 0, 4));
+  const week =
+    1 + Math.round((target.getTime() - firstThursday.getTime()) / (7 * 86_400_000) - 0.5);
+  return `${target.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
+function shortDay(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+}
+
+export function ScheduleTab({
+  schedule,
+  roster,
+  onLoad,
+  onSave,
+  violations,
+  busy,
+}: {
+  schedule: ApiSchedule | null;
+  roster: ApiMaintainer[];
+  onLoad: (week: string) => Promise<void>;
+  onSave: (
+    changes: Array<{ userId: number; day: string; kind: 'M' | 'E' | 'N' | null }>
+  ) => Promise<boolean>;
+  violations: ApiShiftViolation[];
+  busy: boolean;
+}) {
+  const [changes, setChanges] = useState<Record<string, 'M' | 'E' | 'N' | null>>({});
+  const today = useMemo(() => todayDhaka(), []);
+
+  useEffect(() => {
+    setChanges({});
+  }, [schedule?.week]);
+
+  if (!schedule) {
+    return (
+      <section className="pane" aria-label="Schedule">
+        <div className="hint">Loading the week…</div>
+      </section>
+    );
+  }
+
+  const leaveOn = (userId: number, day: string): boolean =>
+    schedule.leave.some(
+      (entry) => entry.userId === userId && day >= entry.fromDay && day <= entry.toDay
+    );
+
+  const current = (userId: number, day: string): 'M' | 'E' | 'N' | null => {
+    const key = `${userId}:${day}`;
+    if (key in changes) return changes[key];
+    return (
+      schedule.shifts.find((shift) => shift.userId === userId && shift.day === day)?.kind ?? null
+    );
+  };
+
+  const cycle = (userId: number, day: string) => {
+    const now = current(userId, day);
+    const next = now === null ? 'M' : now === 'M' ? 'E' : now === 'E' ? 'N' : null;
+    setChanges((pending) => ({ ...pending, [`${userId}:${day}`]: next }));
+  };
+
+  const broken = new Set(violations.map((entry) => `${entry.userId}:${entry.day}`));
+  const rows = roster.filter((person) => person.status !== 'suspended');
+
+  return (
+    <section className="pane" aria-label="Schedule">
+      <div className="toolbar">
+        <b style={{ fontSize: 15 }}>
+          Week of {shortDay(schedule.days[0])} – {shortDay(schedule.days[6])}{' '}
+          {schedule.days[6].slice(0, 4)}
+        </b>
+        <span className="hint">
+          Click a shift to change it. Morning 06–14 · Evening 14–22 · Night 22–06.
+        </span>
+        <span className="sp" />
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => void onLoad(isoWeek(shiftWeek(schedule.week, -1)))}
+        >
+          ← Previous
+        </button>
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => void onLoad(isoWeek(shiftWeek(schedule.week, 1)))}
+        >
+          Next →
+        </button>
+      </div>
+
+      <div style={{ overflowX: 'auto' }}>
+        <table className="sched">
+          <thead>
+            <tr>
+              <th />
+              {schedule.days.map((day, index) => (
+                <th key={day} className={day === today ? 'today' : ''}>
+                  {WEEKDAYS[index]}
+                  {day === today ? ' · today' : ''}
+                  <span className="d">{day.slice(8)}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((person) => (
+              <tr key={person.id}>
+                <td className="p">
+                  <div className="who">
+                    <Avatar person={person} size="sm" />
+                    <div>
+                      <b style={{ fontSize: 13 }}>{person.fullName}</b>
+                      <span>
+                        {person.zones.length > 0
+                          ? person.zones.map((zone) => zone.name).join(' · ')
+                          : '—'}
+                      </span>
+                    </div>
+                  </div>
+                </td>
+                {schedule.days.map((day) => {
+                  const onLeave = leaveOn(person.id, day);
+                  const locked = onLeave || person.status === 'invited';
+                  const kind = current(person.id, day);
+                  return (
+                    <td key={day} className={day === today ? 'today' : ''}>
+                      <button
+                        type="button"
+                        className={`cell ${onLeave ? 'L' : (kind ?? '')} ${
+                          broken.has(`${person.id}:${day}`) ? 'bad' : ''
+                        }`}
+                        disabled={locked}
+                        onClick={() => cycle(person.id, day)}
+                        aria-label={`${person.fullName}, ${WEEKDAYS[schedule.days.indexOf(day)]}: ${
+                          onLeave ? 'leave' : kind ? KIND_LABEL[kind].toLowerCase() : 'off'
+                        }`}
+                      >
+                        {onLeave ? 'LEAVE' : kind ? CELL_TEXT[kind] : '—'}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+            <tr>
+              <td colSpan={8} style={{ height: 8 }} />
+            </tr>
+            {KINDS.map((kind) => (
+              <tr className="covrow" key={kind}>
+                <td className="p">{KIND_LABEL[kind]} on duty</td>
+                {schedule.days.map((day) => {
+                  const count = schedule.onDuty.find((entry) => entry.day === day)?.[kind] ?? 0;
+                  return (
+                    <td key={day} className={day === today ? 'today' : ''}>
+                      <div
+                        className={`covn ${count === 0 ? 'zero' : count === 1 ? 'one' : ''}`}
+                        title={`${count} on duty`}
+                      >
+                        {count === 0 ? '0 — gap' : count}
+                      </div>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="keys">
+        <span>
+          <i
+            style={{
+              background: 'color-mix(in srgb, #f2c14b 30%, transparent)',
+              borderColor: '#f2c14b',
+            }}
+            aria-hidden="true"
+          />
+          Morning
+        </span>
+        <span>
+          <i
+            style={{
+              background: 'color-mix(in srgb, #7d8cff 30%, transparent)',
+              borderColor: '#7d8cff',
+            }}
+            aria-hidden="true"
+          />
+          Evening
+        </span>
+        <span>
+          <i style={{ background: '#3c50b6', borderColor: '#3c50b6' }} aria-hidden="true" />
+          Night
+        </span>
+        <span>
+          <i style={{ borderColor: 'var(--rule)' }} aria-hidden="true" />
+          Off
+        </span>
+        <span>
+          <i
+            style={{
+              background:
+                'repeating-linear-gradient(135deg, transparent 0 3px, var(--ink-3) 3px 4px)',
+              borderColor: 'var(--rule)',
+            }}
+            aria-hidden="true"
+          />
+          Leave
+        </span>
+        <span className="hint">Coverage rows turn red when nobody is on duty.</span>
+      </div>
+
+      {violations.length > 0 && (
+        <div className="warnline bad" role="alert">
+          {violations.map((violation, index) => (
+            <div key={index}>{violation.message}</div>
+          ))}
+        </div>
+      )}
+
+      {Object.keys(changes).length > 0 && (
+        <div className="savebar">
+          <b>Unsaved changes</b>
+          <span className="hint">{Object.keys(changes).length} cells</span>
+          <span className="sp" />
+          <button type="button" className="btn ghost" onClick={() => setChanges({})}>
+            Discard
+          </button>
+          <button
+            type="button"
+            className="btn solid"
+            disabled={busy}
+            onClick={async () => {
+              const saved = await onSave(
+                Object.entries(changes).map(([key, kind]) => {
+                  const [userId, day] = key.split(':');
+                  return { userId: Number(userId), day, kind };
+                })
+              );
+              if (saved) setChanges({});
+            }}
+          >
+            Save
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}

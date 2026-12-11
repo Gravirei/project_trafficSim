@@ -27,7 +27,7 @@ const SUMMARY_QUERY = `
 
 export const SubsystemModel = {
   async list(): Promise<SubsystemSummary[]> {
-    const result = await pool.query(`${SUMMARY_QUERY} ORDER BY s.name`);
+    const result = await pool.query(`${SUMMARY_QUERY} ORDER BY COALESCE(s.sort, 999), s.name`);
     return result.rows;
   },
 
