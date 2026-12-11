@@ -88,6 +88,8 @@ const runExperiment: ToolDefinition = {
     ['code', 'proposed']
   ),
   readOnly: false,
+  group: 'analytics',
+  keywords: ['experiment', 'simulate', 'sandbox', 'test', 'compare'],
   async run(ctx, args): Promise<ToolOutput> {
     if (!ctx.config.capabilities.test) {
       throw new ToolError('Simulator tests are turned off in AI control.');
@@ -200,6 +202,8 @@ const proposeChange: ToolDefinition = {
     ['kind', 'title', 'why', 'action']
   ),
   readOnly: false,
+  group: 'ai',
+  keywords: ['propose', 'suggestion', 'suggest', 'change'],
   async run(ctx, args): Promise<ToolOutput> {
     if (ctx.config.autonomy === 'off') {
       throw new ToolError('Autonomy is off, so the assistant only reads. Nothing was proposed.');
@@ -275,6 +279,8 @@ const draftWorkOrder: ToolDefinition = {
     ['code', 'assigneeTeam', 'title', 'text']
   ),
   readOnly: false,
+  group: 'ai',
+  keywords: ['work order', 'draft', 'field team'],
   async run(ctx, args): Promise<ToolOutput> {
     if (ctx.config.autonomy === 'off') {
       throw new ToolError('Autonomy is off, so the assistant only reads. No draft was written.');

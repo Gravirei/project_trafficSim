@@ -131,6 +131,17 @@ export const AiChatModel = {
     return Number(result.rows[0]?.n ?? 0);
   },
 
+  /** The tools this conversation has already called, so they can be offered again. */
+  async toolNames(conversationId: string): Promise<string[]> {
+    const result = await pool.query<{ name: string }>(
+      `SELECT DISTINCT call->>'name' AS name
+         FROM ai_message m, jsonb_array_elements(m.tool_calls) AS call
+        WHERE m.conversation_id = $1 AND call->>'name' IS NOT NULL`,
+      [conversationId]
+    );
+    return result.rows.map((row) => row.name);
+  },
+
   /** Drops conversations older than the retention window. */
   async prune(days: number = RETENTION_DAYS): Promise<number> {
     const result = await pool.query(

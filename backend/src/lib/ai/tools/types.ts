@@ -37,6 +37,8 @@ export interface ToolDefinition<S extends z.ZodTypeAny = z.ZodTypeAny> {
   keywords?: string[];
   /** For an action tool: the level its card carries. */
   level?: number;
+  /** Whether this caller may be offered the tool at all. */
+  allowed?(ctx: ToolContext): boolean;
   run(ctx: ToolContext, args: z.infer<S>): Promise<ToolOutput>;
 }
 

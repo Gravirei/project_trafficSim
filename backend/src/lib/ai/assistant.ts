@@ -9,7 +9,7 @@ import {
   type ChatResponse,
 } from './provider';
 import { dataBlock, systemPrompt } from './prompt';
-import { callTool, shortArgs, toolSpecs } from './tools';
+import { callTool, selectTools, shortArgs } from './tools';
 import type { ChatTool } from './provider';
 import { findJunctionByCode } from './tools/lookup';
 import { catalogueModel } from './catalogue';
@@ -36,6 +36,16 @@ export type AssistantEvent =
   | { type: 'proposal'; suggestionId: string; title: string }
   /** A card the server built. The panel renders it from the action, never from text. */
   | { type: 'action'; actionId: string }
+  /** A page the assistant offered to open, with the filters already in the link. */
+  | { type: 'navigate'; href: string; title: string; path: string }
+  /** Something the assistant can never do; the panel shows the refusal card. */
+  | {
+      type: 'refusal';
+      topic: string;
+      title: string;
+      explanation: string;
+      tabs: Array<{ label: string; tab: string }>;
+    }
   | { type: 'error'; message: string; kind: string | null };
 
 export type ModelCall = (request: ChatRequest) => Promise<ChatResponse>;
@@ -51,6 +61,8 @@ export interface AssistantOptions {
   toolSupport: boolean;
   /** One line per action decided since the last turn, so the model does not repeat itself. */
   notes?: string[];
+  /** Tools this conversation has already called. */
+  used?: string[];
   connection: {
     baseUrl: string;
     apiKey: string | null;
@@ -288,6 +300,17 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
       result.actions.push(outcome.action.id);
       emit({ type: 'action', actionId: outcome.action.id });
     }
+    if (outcome.navigate) {
+      emit({
+        type: 'navigate',
+        href: outcome.navigate.href,
+        title: outcome.navigate.title,
+        path: outcome.navigate.path,
+      });
+    }
+    if (outcome.refusal) {
+      emit({ type: 'refusal', ...outcome.refusal });
+    }
     if (name === 'run_experiment' && outcome.ok) ctx.experimentRuns++;
     return outcome;
   };
@@ -365,7 +388,11 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
       ...opts.history,
       { role: 'user', content: opts.message },
     ];
-    const specs = await toolSpecs(ctx);
+    const { specs } = await selectTools(ctx, {
+      route: opts.route,
+      message: opts.message,
+      used: opts.used ?? [],
+    });
     let calls = 0;
 
     for (;;) {

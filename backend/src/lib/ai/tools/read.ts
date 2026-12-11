@@ -50,6 +50,8 @@ const networkSummary: ToolDefinition = {
   schema: z.object({}).strict(),
   parameters: objectSchema({}),
   readOnly: true,
+  group: 'core',
+  keywords: ['status', 'network', 'summary', 'overview', 'how is', 'what needs'],
   async run(ctx): Promise<ToolOutput> {
     const live = simServer.networkStatus();
     const visible = live.filter((s) => ctx.junctionIds === null || ctx.junctionIds.includes(s.id));
@@ -87,6 +89,8 @@ const junctionState: ToolDefinition = {
     ['code']
   ),
   readOnly: true,
+  group: 'junctions',
+  keywords: ['junction', 't1', 'queue', 'phase', 'mode', 'slow', 'why'],
   async run(ctx, args): Promise<ToolOutput> {
     const junction = await requireJunction(ctx, args.code);
     const snapshot = simServer.snapshot(junction.id);
@@ -171,6 +175,8 @@ const history: ToolDefinition = {
     ['code']
   ),
   readOnly: true,
+  group: 'analytics',
+  keywords: ['history', 'happened', 'explain', 'incident', 'earlier'],
   async run(ctx, args): Promise<ToolOutput> {
     const junction = await requireJunction(ctx, args.code);
     const to = new Date();
@@ -225,6 +231,8 @@ const analytics: ToolDefinition = {
     },
   }),
   readOnly: true,
+  group: 'analytics',
+  keywords: ['analytics', 'trend', 'average', 'wait', 'ranking', 'worst', 'best', 'compare'],
   async run(ctx, args): Promise<ToolOutput> {
     const filter = filterFor(ctx, WINDOW_MINUTES[args.window]);
 
@@ -294,6 +302,8 @@ const alerts: ToolDefinition = {
     limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
   }),
   readOnly: true,
+  group: 'core',
+  keywords: ['alert', 'alerts', 'attention', 'open'],
   async run(ctx, args): Promise<ToolOutput> {
     const junctionIds = args.junctionCode
       ? [(await requireJunction(ctx, args.junctionCode)).id]
@@ -342,6 +352,8 @@ const incidents: ToolDefinition = {
     limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
   }),
   readOnly: true,
+  group: 'core',
+  keywords: ['incident', 'incidents', 'flapping', 'noise'],
   async run(ctx, args): Promise<ToolOutput> {
     const rows = await InboxModel.listIncidents(ctx.junctionIds, 50);
     const kept = args.status ? rows.filter((row) => row.status === args.status) : rows;
@@ -375,6 +387,8 @@ const experiments: ToolDefinition = {
   schema: z.object({ limit: z.number().int().min(1).max(30).default(10) }).strict(),
   parameters: objectSchema({ limit: { type: 'integer', minimum: 1, maximum: 30, default: 10 } }),
   readOnly: true,
+  group: 'analytics',
+  keywords: ['experiment', 'experiments', 'test', 'sandbox'],
   async run(ctx, args): Promise<ToolOutput> {
     const result = await pool.query<{
       id: string;
@@ -427,6 +441,8 @@ const audit: ToolDefinition = {
     ['from']
   ),
   readOnly: true,
+  group: 'analytics',
+  keywords: ['audit', 'who changed', 'changed', 'log'],
   async run(ctx, args): Promise<ToolOutput> {
     const from = new Date(args.from);
     const to = args.to ? new Date(args.to) : new Date();

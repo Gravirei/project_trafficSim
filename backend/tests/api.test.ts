@@ -19,7 +19,8 @@ const authHeader = (token: string) => `Bearer ${token}`;
 
 // This suite runs against a real database, and the role now comes from the
 // account rather than the token, so the maintainer has to be a real row.
-const MAINTAINER_EMAIL = 'api-test-maintainer@example.com';
+// Its own address: the maintainer API suite invites someone with the old one.
+const MAINTAINER_EMAIL = 'apitestmaint@example.com';
 let maintainerToken = '';
 
 beforeAll(async () => {

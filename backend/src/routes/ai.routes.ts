@@ -474,6 +474,7 @@ router.post(
         }`
     );
     const experimentRuns = await AiChatModel.countToolCalls(conversationId, 'run_experiment');
+    const used = await AiChatModel.toolNames(conversationId);
     await AiChatModel.addMessage(conversationId, 'user', body.message);
 
     const { apiKey, ...publicConfig } = config;
@@ -512,6 +513,7 @@ router.post(
       junctionCode: body.context.junctionCode ?? null,
       toolSupport: config.toolsSupported,
       notes,
+      used,
       connection: {
         baseUrl: config.baseUrl,
         apiKey,
@@ -532,6 +534,15 @@ router.post(
           write('proposal', { suggestionId: event.suggestionId, title: event.title });
         } else if (event.type === 'action') {
           write('action', { actionId: event.actionId });
+        } else if (event.type === 'navigate') {
+          write('navigate', { href: event.href, title: event.title, path: event.path });
+        } else if (event.type === 'refusal') {
+          write('refusal', {
+            topic: event.topic,
+            title: event.title,
+            explanation: event.explanation,
+            tabs: event.tabs,
+          });
         } else {
           write('error', { message: event.message, kind: event.kind });
         }
