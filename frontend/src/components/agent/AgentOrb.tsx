@@ -4,11 +4,13 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
+import { usePreferences } from '@/components/preferences/PreferencesProvider';
 import { BotFace, type BotExpression } from './BotFace';
 import { useAgent, type UiMessage } from './AgentContext';
 import { renderMarkdown } from './markdown';
 import { ConfirmCard } from './cards/ConfirmCard';
 import { NavCard } from './cards/NavCard';
+import { PreferencesCard } from './cards/PreferencesCard';
 import { RefusalCard } from './cards/RefusalCard';
 import { SummaryCard } from './cards/SummaryCard';
 import './cards/cards.css';
@@ -34,9 +36,23 @@ type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 /** Failures the operator can fix in AI control. */
 const FIXABLE = new Set(['auth', 'credits', 'model']);
 
+const WIDE_KEY = 'greenwave-orb-wide';
+
 function Answer({ message, onNavigate }: { message: UiMessage; onNavigate: () => void }) {
   const { replaceCard, notify } = useAgent();
+  const { setPreferences } = usePreferences();
   const t = useTranslations('agent');
+  const tTheme = useTranslations('theme');
+  const tLocale = useTranslations('locale');
+  const [undone, setUndone] = useState(false);
+
+  const change = message.preferenceChange && !undone ? message.preferenceChange : null;
+  const what = change
+    ? [change.locale ? tLocale(change.locale) : null, change.theme ? tTheme(change.theme) : null]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+
   return (
     <div className={cn('om ai', message.failed && 'failed')}>
       {message.tools.length > 0 && (
@@ -77,6 +93,20 @@ function Answer({ message, onNavigate }: { message: UiMessage; onNavigate: () =>
           ))}
         </div>
       )}
+      {change && (
+        <div className="axc-prefline">
+          <span>{t('preferences.changed', { what })}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setPreferences(change.previous);
+              setUndone(true);
+            }}
+          >
+            {t('preferences.undo')}
+          </button>
+        </div>
+      )}
       {message.cards.length > 0 && (
         <div className="axc">
           {message.cards.map((card, index) => {
@@ -103,6 +133,9 @@ function Answer({ message, onNavigate }: { message: UiMessage; onNavigate: () =>
                   onToast={notify}
                 />
               );
+            }
+            if (card.kind === 'preferences') {
+              return <PreferencesCard key={`preferences-${index}`} card={card.card} />;
             }
             if (card.kind === 'navigate') {
               return (
@@ -153,7 +186,21 @@ export function AgentOrb() {
   const [afterAnswer, setAfterAnswer] = useState(false);
   const [alerted, setAlerted] = useState(false);
   const [hopping, setHopping] = useState(false);
-  const [wide, setWide] = useState(false);
+  const [wide, setWideState] = useState(false);
+
+  // The panel's width is kept beside its open state, so a language change —
+  // which remounts the console's client tree — does not snap it back.
+  useEffect(() => {
+    setWideState(window.sessionStorage.getItem(WIDE_KEY) === 'true');
+  }, []);
+
+  const setWide = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setWideState((prev) => {
+      const value = typeof next === 'function' ? next(prev) : next;
+      window.sessionStorage.setItem(WIDE_KEY, String(value));
+      return value;
+    });
+  }, []);
   const [input, setInput] = useState('');
   const [canSpeak, setCanSpeak] = useState(false);
 

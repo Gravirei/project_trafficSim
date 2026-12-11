@@ -36,7 +36,10 @@
     "experiments": "Experiments",
     "agentInbox": "Agent inbox",
     "needsYou": "{count, plural, one {# item needs you} other {# items need you}}",
-    "zones": "Zones"
+    "zones": "Zones",
+    "settings": "Settings",
+    "settingsLanguage": "Language",
+    "settingsTheme": "Theme"
   },
   "theme": {
     "dark": "Dark",
@@ -44,7 +47,8 @@
     "accent": "Accent",
     "cobalt": "Cobalt",
     "cyan": "Cyan",
-    "violet": "Violet"
+    "violet": "Violet",
+    "system": "System"
   },
   "locale": {
     "en": "English",
@@ -1095,6 +1099,13 @@
     },
     "refusal": {
       "cannotDo": "I can't do these things"
+    },
+    "preferences": {
+      "title": "Language and theme",
+      "language": "Language",
+      "theme": "Theme",
+      "changed": "Changed to {what}",
+      "undo": "Undo"
     }
   },
   "aiControl": {

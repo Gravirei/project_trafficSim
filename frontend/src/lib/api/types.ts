@@ -724,7 +724,7 @@ export interface ApiSummaryQuery {
 export interface ApiChatRequest {
   conversationId?: string;
   message: string;
-  context: { route: string; junctionCode?: string; locale: string };
+  context: { route: string; junctionCode?: string; locale: ApiLocale; theme: ApiThemeMode };
 }
 
 /** One thing the assistant can never do. A turn's refusals travel together. */
@@ -735,11 +735,33 @@ export interface ApiRefusalItem {
   tabs: Array<{ label: string; tab: string }>;
 }
 
+/** The languages the console is written in. */
+export type ApiLocale = 'en' | 'ja' | 'zh' | 'ko';
+/** What an operator chose; `system` follows the operating system. */
+export type ApiThemeMode = 'dark' | 'light' | 'system';
+
+/** What the account saved. Null means it never chose, so the browser's own
+ *  setting stands. */
+export interface ApiPreferences {
+  locale: ApiLocale | null;
+  theme: ApiThemeMode | null;
+}
+
+/** The card that offers the two settings as buttons. */
+export interface ApiPreferencesCard {
+  languages: Array<{ code: ApiLocale; nativeName: string }>;
+  themes: ApiThemeMode[];
+  current: { locale: ApiLocale; theme: ApiThemeMode };
+}
+
 /** One event of a streamed answer. */
 export type ApiChatEvent =
   | { type: 'meta'; conversationId: string }
   | { type: 'action'; actionId: string }
-  | { type: 'card'; cardType: string; payload: ApiSummary }
+  | { type: 'card'; cardType: 'summary'; payload: ApiSummary }
+  | { type: 'card'; cardType: 'preferences'; payload: ApiPreferencesCard }
+  | { type: 'preferences'; locale?: ApiLocale; theme?: ApiThemeMode }
+  | { type: 'open-settings' }
   | { type: 'navigate'; href: string; title: ApiText; path: string; note?: ApiText }
   | { type: 'refusal'; items: ApiRefusalItem[] }
   | { type: 'tool'; phase: 'start'; name: string; args: string }

@@ -19,6 +19,10 @@ export interface ToolContext {
   conversationId: string | null;
   /** Sandbox runs already spent in this conversation. */
   experimentRuns: number;
+  /** The language the reader is looking at, when the client sent it. */
+  locale?: string;
+  /** The theme the reader is looking at, when the client sent it. */
+  theme?: string;
 }
 
 export type ToolOutput = Record<string, unknown>;

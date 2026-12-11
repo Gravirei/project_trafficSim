@@ -518,6 +518,7 @@ const PAGES = [
   'zones',
   'ai-control',
   'audit',
+  'settings',
 ] as const;
 
 type Page = (typeof PAGES)[number];
@@ -731,6 +732,7 @@ const navigateTool: ToolDefinition = {
   name: 'navigate',
   description:
     'Opens a console page with the right filters. Pages: dashboard, map, junction (junction), analytics (range, metric, junction), history (junction, from, window), experiments (id), inbox (folder, item), maintainers (tab, person), zones, ai-control (tab), audit. ' +
+    'Settings is not a page: it opens the language and theme menu in the sidebar, which is the only settings there are. ' +
     `For History, "the last N hours" is window — or last — with no from: the page then opens from now minus the window to now. ` +
     `History windows are ${WINDOW_LABELS.join(', ')}; any other duration, such as "120", "90 minutes" or "half an hour", opens the nearest of those and the card says so. ` +
     'The person still chooses whether to follow it.',
@@ -772,6 +774,11 @@ const navigateTool: ToolDefinition = {
     'desk',
   ],
   async run(ctx, args): Promise<ToolOutput> {
+    if (args.page === 'settings') {
+      // The language and theme menu lives in the sidebar, not on a page, so
+      // there is no link to build: the panel opens the menu itself.
+      return { openSettings: true, opening: 'the language and theme menu' };
+    }
     const target = await buildHref(ctx, args.page, args.params);
     // The panel renders the card from this; the model only needs to know it happened.
     return { navigate: target, opening: target.title.text ?? '', path: target.path };

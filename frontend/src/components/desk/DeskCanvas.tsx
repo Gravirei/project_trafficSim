@@ -44,7 +44,7 @@ interface DeskCanvasProps {
  */
 export function DeskCanvas({ def, snapshot, labels, detectors, paths }: DeskCanvasProps) {
   const t = useTranslations('desk');
-  const { mode } = useAppearance();
+  const { resolved: mode } = useAppearance();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewRef = useRef<SceneView>({ z: 1, cx: SZ / 2, cy: SZ / 2 });
   const [zoom, setZoom] = useState(1);

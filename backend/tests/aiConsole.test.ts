@@ -232,7 +232,7 @@ describe('opening a page', () => {
   });
 
   it('refuses a page or a filter that does not exist', async () => {
-    const page = await tool('navigate', { page: 'settings' });
+    const page = await tool('navigate', { page: 'reports' });
     expect(page.ok).toBe(false);
 
     const range = await tool('navigate', { page: 'analytics', params: { range: '99h' } });

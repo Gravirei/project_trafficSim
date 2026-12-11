@@ -36,7 +36,10 @@
     "experiments": "実験",
     "agentInbox": "エージェント受信箱",
     "needsYou": "{count, plural, other {対応待ち # 件}}",
-    "zones": "ゾーン"
+    "zones": "ゾーン",
+    "settings": "設定",
+    "settingsLanguage": "言語",
+    "settingsTheme": "テーマ"
   },
   "theme": {
     "dark": "ダーク",
@@ -44,7 +47,8 @@
     "accent": "アクセント",
     "cobalt": "コバルト",
     "cyan": "シアン",
-    "violet": "バイオレット"
+    "violet": "バイオレット",
+    "system": "システム"
   },
   "locale": {
     "en": "English",
@@ -1095,6 +1099,13 @@
     },
     "refusal": {
       "cannotDo": "これらは実行できません"
+    },
+    "preferences": {
+      "title": "言語とテーマ",
+      "language": "言語",
+      "theme": "テーマ",
+      "changed": "{what} に変更しました",
+      "undo": "元に戻す"
     }
   },
   "aiControl": {

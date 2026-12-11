@@ -36,7 +36,10 @@
     "experiments": "实验",
     "agentInbox": "智能体收件箱",
     "needsYou": "{count, plural, other {# 条待处理}}",
-    "zones": "区域"
+    "zones": "区域",
+    "settings": "设置",
+    "settingsLanguage": "语言",
+    "settingsTheme": "主题"
   },
   "theme": {
     "dark": "深色",
@@ -44,7 +47,8 @@
     "accent": "强调色",
     "cobalt": "钴蓝",
     "cyan": "青色",
-    "violet": "紫色"
+    "violet": "紫色",
+    "system": "跟随系统"
   },
   "locale": {
     "en": "English",
@@ -1095,6 +1099,13 @@
     },
     "refusal": {
       "cannotDo": "这些操作我无法执行"
+    },
+    "preferences": {
+      "title": "语言和主题",
+      "language": "语言",
+      "theme": "主题",
+      "changed": "已更改为 {what}",
+      "undo": "撤销"
     }
   },
   "aiControl": {

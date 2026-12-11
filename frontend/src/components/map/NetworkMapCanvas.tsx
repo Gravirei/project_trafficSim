@@ -99,7 +99,7 @@ export function NetworkMapCanvas({
   zoomOutLabel,
 }: NetworkMapCanvasProps) {
   const t = useTranslations('map');
-  const { mode } = useAppearance();
+  const { resolved: mode } = useAppearance();
   const container = useRef<HTMLDivElement | null>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const markers = useRef(new Map<string, { node: HTMLDivElement; lamp: HTMLElement }>());

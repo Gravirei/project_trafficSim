@@ -23,6 +23,8 @@ import { cn } from '@/lib/utils';
 import { useSession } from '@/components/auth/SessionProvider';
 import { AgentProvider } from '@/components/agent/AgentContext';
 import { AgentOrb } from '@/components/agent/AgentOrb';
+import { PreferencesProvider } from '@/components/preferences/PreferencesProvider';
+import { SettingsMenu } from './SettingsMenu';
 
 export type ConsoleRole = 'admin' | 'maintainer';
 
@@ -165,104 +167,109 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
   };
 
   return (
-    <AgentProvider>
-      <div className="flex h-screen">
-        <aside
-          data-collapsed={collapsed ? 'true' : 'false'}
-          className={cn(
-            'flex shrink-0 flex-col border-r border-hair bg-side transition-[width] duration-150',
-            collapsed ? 'w-14' : 'w-58'
-          )}
-        >
-          <div
+    <PreferencesProvider>
+      <AgentProvider>
+        <div className="flex h-screen">
+          <aside
+            data-collapsed={collapsed ? 'true' : 'false'}
             className={cn(
-              'flex h-13 items-center gap-2.25 border-b border-hair',
-              collapsed ? 'justify-center px-0' : 'px-4'
+              'flex shrink-0 flex-col border-r border-hair bg-side transition-[width] duration-150',
+              collapsed ? 'w-14' : 'w-58'
             )}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="text-accent">
-              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.2" />
-              <circle cx="12" cy="12" r="3.2" fill="currentColor" />
-            </svg>
-            {!collapsed && (
-              <span className="text-[11.5px] font-medium tracking-[0.18em]">GREENWAVE</span>
-            )}
-          </div>
-
-          <nav
-            className={cn(
-              'flex-1 space-y-6 overflow-y-auto overflow-x-hidden py-5',
-              collapsed ? 'px-2' : 'px-4'
-            )}
-          >
-            <div>
-              {!collapsed && <div className="lbl mb-2">{t('operations')}</div>}
-              <div className="space-y-0.5">{OPERATIONS.filter(visible).map(renderEntry)}</div>
+            <div
+              className={cn(
+                'flex h-13 items-center gap-2.25 border-b border-hair',
+                collapsed ? 'justify-center px-0' : 'px-4'
+              )}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="text-accent">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.2" />
+                <circle cx="12" cy="12" r="3.2" fill="currentColor" />
+              </svg>
+              {!collapsed && (
+                <span className="text-[11.5px] font-medium tracking-[0.18em]">GREENWAVE</span>
+              )}
             </div>
 
-            {role === 'admin' && (
-              <div>
-                {!collapsed && <div className="lbl mb-2">{t('administration')}</div>}
-                <div className="space-y-0.5">{ADMINISTRATION.map(renderEntry)}</div>
-              </div>
-            )}
-          </nav>
-
-          <div
-            className={cn(
-              'flex items-center gap-2.5 border-t border-hair py-3',
-              collapsed ? 'justify-center px-0' : 'px-4'
-            )}
-          >
-            <span className="grid h-5.5 w-5.5 shrink-0 place-items-center border border-accent text-[9.5px] font-semibold text-accent">
-              {role === 'admin' ? tAuth('roleBadgeAdmin') : tAuth('roleBadgeMaintainer')}
-            </span>
-            {!collapsed && (
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[12.5px]">
-                  {role === 'admin' ? tAuth('roleAdmin') : tAuth('roleMaintainer')}
-                </div>
-                <NetworkClock />
-              </div>
-            )}
-            {!collapsed && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={logout}
-                  aria-label={tAuth('signOut')}
-                  title={tAuth('signOut')}
-                  className="text-faint transition-colors hover:text-fault"
-                >
-                  <LogOut className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={toggleCollapsed}
-                  aria-label={t('collapseSidebar')}
-                  className="text-faint transition-colors hover:text-fg"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-          </div>
-
-          {collapsed && (
-            <button
-              type="button"
-              onClick={toggleCollapsed}
-              aria-label={t('expandSidebar')}
-              className="grid h-9 place-items-center border-t border-hair text-faint transition-colors hover:text-fg"
+            <nav
+              className={cn(
+                'flex-1 space-y-6 overflow-y-auto overflow-x-hidden py-5',
+                collapsed ? 'px-2' : 'px-4'
+              )}
             >
-              <ChevronLeft className="h-4 w-4 rotate-180" />
-            </button>
-          )}
-        </aside>
+              <div>
+                {!collapsed && <div className="lbl mb-2">{t('operations')}</div>}
+                <div className="space-y-0.5">{OPERATIONS.filter(visible).map(renderEntry)}</div>
+              </div>
 
-        <main className="relative min-w-0 flex-1 overflow-hidden">{children}</main>
-      </div>
-      <AgentOrb />
-    </AgentProvider>
+              {role === 'admin' && (
+                <div>
+                  {!collapsed && <div className="lbl mb-2">{t('administration')}</div>}
+                  <div className="space-y-0.5">{ADMINISTRATION.map(renderEntry)}</div>
+                </div>
+              )}
+            </nav>
+
+            <div
+              className={cn(
+                'flex border-t border-hair py-3',
+                // Collapsed, the badge and the gear stack so each stays on the
+                // rail's centre line rather than sharing one row.
+                collapsed ? 'flex-col items-center gap-2 px-0' : 'items-center gap-2.5 px-4'
+              )}
+            >
+              <span className="grid h-5.5 w-5.5 shrink-0 place-items-center border border-accent text-[9.5px] font-semibold text-accent">
+                {role === 'admin' ? tAuth('roleBadgeAdmin') : tAuth('roleBadgeMaintainer')}
+              </span>
+              {!collapsed && (
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12.5px]">
+                    {role === 'admin' ? tAuth('roleAdmin') : tAuth('roleMaintainer')}
+                  </div>
+                  <NetworkClock />
+                </div>
+              )}
+              <SettingsMenu />
+              {!collapsed && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={logout}
+                    aria-label={tAuth('signOut')}
+                    title={tAuth('signOut')}
+                    className="text-faint transition-colors hover:text-fault"
+                  >
+                    <LogOut className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleCollapsed}
+                    aria-label={t('collapseSidebar')}
+                    className="text-faint transition-colors hover:text-fg"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {collapsed && (
+              <button
+                type="button"
+                onClick={toggleCollapsed}
+                aria-label={t('expandSidebar')}
+                className="grid h-9 place-items-center border-t border-hair text-faint transition-colors hover:text-fg"
+              >
+                <ChevronLeft className="h-4 w-4 rotate-180" />
+              </button>
+            )}
+          </aside>
+
+          <main className="relative min-w-0 flex-1 overflow-hidden">{children}</main>
+        </div>
+        <AgentOrb />
+      </AgentProvider>
+    </PreferencesProvider>
   );
 }

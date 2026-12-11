@@ -35,6 +35,9 @@ import type {
   ApiActionApproval,
   ApiSummary,
   ApiSummaryQuery,
+  ApiLocale,
+  ApiThemeMode,
+  ApiPreferences,
   ApiInvite,
   ApiMaintainer,
   ApiMaintainerDetail,
@@ -243,6 +246,9 @@ export interface ApiClient {
   undoAiAction(id: string): Promise<ApiAssistantAction>;
   /** The numbers for a summary card. Never calls the model. */
   getAiSummary(query: ApiSummaryQuery): Promise<ApiSummary>;
+  /** This account's saved language and theme. */
+  getPreferences(): Promise<ApiPreferences>;
+  updatePreferences(patch: { locale?: ApiLocale; theme?: ApiThemeMode }): Promise<ApiPreferences>;
   /** Streams one answer; resolves when the stream ends. */
   streamChat(
     input: ApiChatRequest,
@@ -350,6 +356,14 @@ export function createApi(opts: ApiClientOptions): ApiClient {
       return call<ApiLoginResponse>('POST', '/api/auth/login', { email, password });
     },
     me: () => call<ApiSession>('GET', '/api/auth/me'),
+    getPreferences: async () => {
+      const res = await call<{ data: ApiPreferences }>('GET', '/api/me/preferences');
+      return res.data;
+    },
+    updatePreferences: async (patch) => {
+      const res = await call<{ data: ApiPreferences }>('PATCH', '/api/me/preferences', patch);
+      return res.data;
+    },
     changePassword: async (currentPassword, newPassword) => {
       await call<{ ok: true }>('POST', '/api/auth/change-password', {
         currentPassword,

@@ -3,6 +3,7 @@ import { ACT_TOOLS, proposalFrom } from './act';
 import { READ_TOOLS } from './read';
 import { CONSOLE_TOOLS } from './console';
 import { ACTION_TOOLS } from './actions';
+import { SETTINGS_TOOLS } from './settings';
 import { ACTIONS } from '../actions/registry';
 import { actorFor } from '../actions/service';
 import { ToolError, type ToolContext, type ToolDefinition, type ToolOutput } from './types';
@@ -23,6 +24,7 @@ export const TOOLS: ToolDefinition[] = [
   ...CONSOLE_TOOLS,
   ...ACT_TOOLS,
   ...ACTION_TOOLS,
+  ...SETTINGS_TOOLS,
 ];
 
 const BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
@@ -150,6 +152,10 @@ export interface ToolCallResult {
   navigate?: { href: string; title: I18nText; path: string; note?: I18nText };
   /** A card the server built for the panel, with the numbers already in it. */
   card?: { type: string; payload: unknown };
+  /** The reader's own language and/or theme, which the panel applies at once. */
+  preferences?: { locale?: string; theme?: string };
+  /** The sidebar's settings menu, which is not a page the panel can open. */
+  openSettings?: boolean;
   /** Something the assistant can never do, which the panel renders as a refusal card. */
   refusal?: {
     topic: string;
@@ -230,6 +236,10 @@ export async function callTool(
       output.card && typeof output.card === 'object'
         ? (output.card as { type: string; payload: unknown })
         : undefined;
+    const preferences =
+      output.preferences && typeof output.preferences === 'object'
+        ? (output.preferences as { locale?: string; theme?: string })
+        : undefined;
     return {
       ok: true,
       name,
@@ -240,6 +250,8 @@ export async function callTool(
       navigate,
       refusal,
       card,
+      preferences,
+      openSettings: output.openSettings === true,
     };
   } catch (err) {
     if (err instanceof ToolError) {
@@ -250,5 +262,5 @@ export async function callTool(
   }
 }
 
-export { READ_TOOLS, ACT_TOOLS, ACTION_TOOLS, CONSOLE_TOOLS };
+export { READ_TOOLS, ACT_TOOLS, ACTION_TOOLS, CONSOLE_TOOLS, SETTINGS_TOOLS };
 export type { ToolContext, ToolDefinition, ToolOutput };

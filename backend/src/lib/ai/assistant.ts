@@ -40,6 +40,10 @@ export type AssistantEvent =
   | { type: 'action'; actionId: string }
   /** A card the server built, such as a period summary. */
   | { type: 'card'; cardType: string; payload: unknown }
+  /** The reader's own language and/or theme, which the panel applies at once. */
+  | { type: 'preferences'; locale?: string; theme?: string }
+  /** The sidebar's settings menu, for a page that does not exist. */
+  | { type: 'open-settings' }
   /** A page the assistant offered to open, with the filters already in the link. */
   | { type: 'navigate'; href: string; title: I18nText; path: string; note?: I18nText }
   /** Something the assistant can never do; the panel shows one refusal card. */
@@ -318,6 +322,16 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
       cardShown = true;
       emit({ type: 'card', cardType: outcome.card.type, payload: outcome.card.payload });
     }
+    if (outcome.preferences) {
+      // Nothing is written here: the panel applies it and the client saves it,
+      // so the browser and the account can never disagree about who wrote what.
+      emit({
+        type: 'preferences',
+        ...(outcome.preferences.locale ? { locale: outcome.preferences.locale } : {}),
+        ...(outcome.preferences.theme ? { theme: outcome.preferences.theme } : {}),
+      });
+    }
+    if (outcome.openSettings) emit({ type: 'open-settings' });
     if (outcome.navigate) {
       emit({
         type: 'navigate',

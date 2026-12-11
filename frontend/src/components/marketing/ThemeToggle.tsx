@@ -6,12 +6,13 @@ import { useAppearance } from '@/components/appearance/AppearanceProvider';
 /**
  * The square pixel sun/moon toggle. It writes through `useAppearance` so the
  * marketing page and the console share one setting rather than each keeping
- * their own copy in the DOM.
+ * their own copy in the DOM. It always lands on a definite theme, even when
+ * the saved setting is `system`: pressing it is a choice.
  */
 export function ThemeToggle() {
   const t = useTranslations('marketing.topbar');
-  const { mode, setMode } = useAppearance();
-  const label = mode === 'dark' ? t('toLight') : t('toDark');
+  const { resolved, setMode } = useAppearance();
+  const label = resolved === 'dark' ? t('toLight') : t('toDark');
 
   return (
     <button
@@ -19,7 +20,7 @@ export function ThemeToggle() {
       className="theme-toggle"
       aria-label={label}
       title={label}
-      onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
+      onClick={() => setMode(resolved === 'dark' ? 'light' : 'dark')}
     >
       <svg className="sun" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
         <rect x="5" y="5" width="6" height="6" />

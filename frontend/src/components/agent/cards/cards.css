@@ -349,3 +349,31 @@
   font-weight: 700;
   color: var(--hot-ink);
 }
+
+/* the line under an answer that changed the reader's own settings */
+.gw-console .om.ai .axc-prefline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.gw-console .om.ai .axc-prefline button {
+  font:
+    700 10px var(--font-display),
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border: 1.5px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.gw-console .om.ai .axc-prefline button:hover {
+  border-color: var(--mint-2);
+  color: var(--ink);
+}

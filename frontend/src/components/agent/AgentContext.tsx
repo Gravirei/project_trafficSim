@@ -12,16 +12,19 @@ import {
 } from 'react';
 import { Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useLocale } from 'next-intl';
 import { useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
+import { usePreferences } from '@/components/preferences/PreferencesProvider';
 import type {
   ApiAiMessage,
   ApiAssistantAction,
   ApiChatEvent,
+  ApiLocale,
+  ApiPreferencesCard,
   ApiRefusalItem,
   ApiSummary,
   ApiText,
+  ApiThemeMode,
 } from '@/lib/api/types';
 
 /**
@@ -53,7 +56,15 @@ export type UiCard =
   | { kind: 'action'; action: ApiAssistantAction }
   | { kind: 'summary'; summary: ApiSummary }
   | { kind: 'navigate'; href: string; title: ApiText; path: string; note?: ApiText }
+  | { kind: 'preferences'; card: ApiPreferencesCard }
   | { kind: 'refusal'; items: ApiRefusalItem[] };
+
+/** What the assistant changed about the reader's own console, and how to take it back. */
+export interface PreferenceChange {
+  locale?: ApiLocale;
+  theme?: ApiThemeMode;
+  previous: { locale: ApiLocale; theme: ApiThemeMode };
+}
 
 export interface UiMessage {
   id: string;
@@ -62,6 +73,8 @@ export interface UiMessage {
   tools: UiTool[];
   proposals: UiProposal[];
   cards: UiCard[];
+  /** Set on the answer that changed a setting, until it is undone. */
+  preferenceChange?: PreferenceChange;
   failed?: boolean;
   /** What kind of provider failure this answer is, when it is one. */
   errorKind?: string | null;
@@ -112,6 +125,21 @@ const AgentContext = createContext<AgentValue | null>(null);
 const OPEN_KEY = 'greenwave-orb-open';
 const NUDGED_KEY = 'greenwave-orb-nudged';
 const POLL_MS = 15_000;
+
+/**
+ * The live conversation, kept outside React.
+ *
+ * A language change refreshes the server tree, and the console's client tree
+ * comes back remounted with it: the console sits under the `[locale]` segment,
+ * whose value is what changed. Module state is not remounted, so the answers
+ * — cards, the settings line, a half-written reply — survive the switch.
+ */
+const live = {
+  messages: [] as UiMessage[],
+  conversationId: null as string | null,
+  /** Whether the stored conversation has already been read. */
+  restored: false,
+};
 
 const PAGES: Array<{ prefix: string; page: string; key: string }> = [
   { prefix: '/app/inbox', page: 'page.inbox', key: 'inbox' },
@@ -181,13 +209,21 @@ function JunctionWatcher({ onChange }: { onChange: (junction: string | null) => 
 
 export function AgentProvider({ children }: { children: ReactNode }) {
   const { api, session } = useSession();
+  const preferences = usePreferences();
   const pathname = usePathname();
-  const locale = useLocale();
   const t = useTranslations('agent');
 
+  // The translator of the moment with a stable identity, so an effect that only
+  // reads a label does not re-run when the language changes.
+  const translateRef = useRef(t);
+  useEffect(() => {
+    translateRef.current = t;
+  }, [t]);
+  const translate = useCallback((key: string) => translateRef.current(key), []);
+
   const [open, setOpenState] = useState(false);
-  const [messages, setMessages] = useState<UiMessage[]>([]);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [messages, setMessagesState] = useState<UiMessage[]>(live.messages);
+  const [conversationId, setConversationIdState] = useState<string | null>(live.conversationId);
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [needsYou, setNeedsYou] = useState(0);
@@ -202,6 +238,20 @@ export function AgentProvider({ children }: { children: ReactNode }) {
 
   const abortRef = useRef<AbortController | null>(null);
   const isAdmin = session?.user.role === 'ADMIN';
+
+  /** Every write goes through the store as well, so a remount reads it back. */
+  const setMessages = useCallback((change: (prev: UiMessage[]) => UiMessage[]) => {
+    setMessagesState((prev) => {
+      const next = change(prev);
+      live.messages = next;
+      return next;
+    });
+  }, []);
+
+  const setConversationId = useCallback((next: string | null) => {
+    live.conversationId = next;
+    setConversationIdState(next);
+  }, []);
 
   const setOpen = useCallback((next: boolean) => {
     setOpenState(next);
@@ -281,15 +331,18 @@ export function AgentProvider({ children }: { children: ReactNode }) {
 
   // The last conversation, so a reload does not lose the thread.
   useEffect(() => {
+    // Already read in this session: a remount must not replace what is on
+    // screen with what the server stored.
+    if (live.restored) return;
     let cancelled = false;
     (async () => {
       try {
         const list = await api.getAiConversations(1);
-        if (cancelled || list.length === 0) return;
+        if (cancelled || live.restored || list.length === 0) return;
         const { messages: stored } = await api.getAiConversation(list[0].id);
-        if (cancelled) return;
+        if (cancelled || live.restored) return;
         setConversationId(list[0].id);
-        const restored = stored.map((message) => toUiMessage(message, t));
+        const restored = stored.map((message) => toUiMessage(message, translate));
         // Cards come back from the action rows, with their real status, never
         // from anything the model wrote.
         const actions = await api.listAiActions(list[0].id).catch(() => [] as ApiAssistantAction[]);
@@ -312,7 +365,8 @@ export function AgentProvider({ children }: { children: ReactNode }) {
             };
           }
         }
-        setMessages(restored);
+        setMessages(() => restored);
+        live.restored = true;
       } catch {
         // No history is not an error worth showing.
       }
@@ -320,7 +374,10 @@ export function AgentProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [api, t]);
+    // Deliberately not keyed on the translator: next-intl hands back a new one
+    // for every locale, and re-running here would replace the live answers —
+    // cards, the settings line — with the stored ones on each language change.
+  }, [api, setConversationId, setMessages, translate]);
 
   const page = useMemo(() => pageFor(pathname), [pathname]);
 
@@ -355,6 +412,10 @@ export function AgentProvider({ children }: { children: ReactNode }) {
     (question: string, opts?: { itemId?: string }) => {
       const text = question.trim();
       if (!text || busy) return;
+
+      // From here the thread is the reader's, not the stored one: a restore
+      // still on its way must not land on top of it.
+      live.restored = true;
 
       const userId = `u${Date.now()}`;
       const aiId = `a${Date.now()}`;
@@ -425,6 +486,28 @@ export function AgentProvider({ children }: { children: ReactNode }) {
             ...message,
             cards: [...message.cards, { kind: 'summary', summary: event.payload }],
           }));
+        } else if (event.type === 'card' && event.cardType === 'preferences') {
+          patch((message) => ({
+            ...message,
+            cards: [...message.cards, { kind: 'preferences', card: event.payload }],
+          }));
+        } else if (event.type === 'preferences') {
+          // What it was, so the line under the answer can put it back.
+          const previous = { locale: preferences.locale, theme: preferences.theme };
+          preferences.setPreferences({
+            ...(event.locale ? { locale: event.locale } : {}),
+            ...(event.theme ? { theme: event.theme } : {}),
+          });
+          patch((message) => ({
+            ...message,
+            preferenceChange: {
+              ...(event.locale ? { locale: event.locale } : {}),
+              ...(event.theme ? { theme: event.theme } : {}),
+              previous,
+            },
+          }));
+        } else if (event.type === 'open-settings') {
+          preferences.setSettingsOpen(true);
         } else if (event.type === 'navigate') {
           patch((message) => ({
             ...message,
@@ -454,7 +537,12 @@ export function AgentProvider({ children }: { children: ReactNode }) {
           {
             conversationId: conversationId ?? undefined,
             message: text,
-            context: { route, ...(junctionCode ? { junctionCode } : {}), locale },
+            context: {
+              route,
+              ...(junctionCode ? { junctionCode } : {}),
+              locale: preferences.locale,
+              theme: preferences.theme,
+            },
           },
           onEvent,
           controller.signal
@@ -469,26 +557,45 @@ export function AgentProvider({ children }: { children: ReactNode }) {
           setAnnouncement(t('announce.answered'));
         });
     },
-    [api, busy, conversationId, junctionCode, locale, pathname, setOpen, t]
+    [
+      api,
+      busy,
+      conversationId,
+      junctionCode,
+      pathname,
+      preferences,
+      setConversationId,
+      setMessages,
+      setOpen,
+      t,
+    ]
   );
 
   const newConversation = useCallback(() => {
     abortRef.current?.abort();
     setBusy(false);
     setConversationId(null);
-    setMessages([]);
+    setMessages(() => []);
+    // A new thread must not be replaced by the stored one on the next mount.
+    live.restored = true;
     setAnnouncement('');
-  }, []);
+  }, [setConversationId, setMessages]);
 
-  const replaceCard = useCallback((messageId: string, index: number, card: UiCard) => {
-    setMessages((prev) =>
-      prev.map((message) =>
-        message.id === messageId
-          ? { ...message, cards: message.cards.map((current, i) => (i === index ? card : current)) }
-          : message
-      )
-    );
-  }, []);
+  const replaceCard = useCallback(
+    (messageId: string, index: number, card: UiCard) => {
+      setMessages((prev) =>
+        prev.map((message) =>
+          message.id === messageId
+            ? {
+                ...message,
+                cards: message.cards.map((current, i) => (i === index ? card : current)),
+              }
+            : message
+        )
+      );
+    },
+    [setMessages]
+  );
 
   const [toast, setToast] = useState<string | null>(null);
   const notify = useCallback((message: string) => setToast(message), []);

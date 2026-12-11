@@ -451,6 +451,8 @@ const chatSchema = z
         junctionCode: z.string().min(1).max(16).optional(),
         // The language the console is in, so the answer is written in it.
         locale: z.enum(['en', 'zh', 'ja', 'ko']).default('en'),
+        // The theme the console is in, so a question about it can be answered.
+        theme: z.enum(['dark', 'light', 'system']).default('dark'),
       })
       .strict(),
   })
@@ -544,6 +546,8 @@ router.post(
         config: publicConfig,
         conversationId,
         experimentRuns,
+        locale: body.context.locale,
+        theme: body.context.theme,
       },
       message: body.message,
       history,
@@ -577,6 +581,13 @@ router.post(
           // The event's name is what the client dispatches on, so the card's
           // own kind travels as cardType.
           write('card', { cardType: event.cardType, payload: event.payload });
+        } else if (event.type === 'preferences') {
+          write('preferences', {
+            ...(event.locale ? { locale: event.locale } : {}),
+            ...(event.theme ? { theme: event.theme } : {}),
+          });
+        } else if (event.type === 'open-settings') {
+          write('open-settings', {});
         } else if (event.type === 'navigate') {
           write('navigate', {
             href: event.href,

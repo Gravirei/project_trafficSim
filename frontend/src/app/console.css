@@ -279,6 +279,76 @@
       transition: none;
     }
   }
+
+  /* ---------- sidebar settings ---------- */
+
+  .gw-console .setmenu-wrap {
+    position: relative;
+    display: inline-flex;
+  }
+  .gw-console .setmenu-wrap .gear {
+    display: grid;
+    place-items: center;
+    color: var(--ink-3);
+    transition: color 0.15s;
+  }
+  .gw-console .setmenu-wrap .gear:hover,
+  .gw-console .setmenu-wrap .gear[aria-expanded='true'] {
+    color: var(--ink);
+  }
+  .gw-console .setmenu {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    /* Anchored to the gear's left edge: the rail is narrower than the menu, so
+       hanging it to the left would put it off the side of the window. */
+    left: 0;
+    z-index: 40;
+    min-width: 176px;
+    padding: 6px;
+    display: grid;
+    gap: 8px;
+    background: var(--surface);
+    border: 2px solid var(--rule);
+    box-shadow: 4px 4px 0 var(--shadow);
+  }
+  .gw-console .setmenu [role='group'] {
+    display: grid;
+    gap: 2px;
+  }
+  .gw-console .setmenu-h {
+    padding: 2px 6px 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .gw-console .setmenu [role='menuitem'] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .gw-console .setmenu [role='menuitem'] svg {
+    width: 14px;
+    height: 14px;
+    flex: none;
+  }
+  .gw-console .setmenu [role='menuitem']:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+  .gw-console .setmenu [role='menuitem'][aria-current='true'] {
+    background: var(--mint);
+    color: var(--navy-1);
+    font-weight: 700;
+  }
 }
 
 /* ---------- buttons ---------- */

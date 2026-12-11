@@ -9,6 +9,7 @@ import { requestId } from './middleware/requestId';
 import { generalRateLimiter } from './middleware/rateLimit';
 import { authenticate, requireUsableAccount } from './middleware/auth';
 import authRoutes from './routes/auth.routes';
+import preferencesRoutes from './routes/preferences.routes';
 import historyRoutes from './routes/history.routes';
 import analyticsRoutes from './routes/analytics.routes';
 import junctionsRoutes from './routes/junctions.routes';
@@ -73,6 +74,10 @@ app.get('/api/ready', async (_req, res) => {
 
 // Auth Routes (Public)
 app.use('/api/auth', authRoutes);
+
+// A reader's own language and theme. Only `authenticate`: an account held on
+// its forced password change still has to read the form it must fill in.
+app.use('/api/me/preferences', authenticate, preferencesRoutes);
 
 // Protected routes. `requireUsableAccount` holds an account that still owes a
 // forced password change on every endpoint except the ones under /api/auth.

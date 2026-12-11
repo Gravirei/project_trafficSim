@@ -1,28 +1,13 @@
 'use client';
 
-import { useTransition } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { routing } from '@/i18n/routing';
+import { useLocaleSwitch } from '@/lib/i18n/useLocaleSwitch';
 
-const COOKIE = 'NEXT_LOCALE';
-const ONE_YEAR = 60 * 60 * 24 * 365;
-
-/**
- * next-intl runs with localePrefix: 'never', so the locale is a cookie. Setting
- * it and refreshing lets the server re-render in the new language.
- */
+/** The four languages, each in its own name. */
 export function LocaleMenu() {
-  const locale = useLocale();
   const t = useTranslations('marketing.locales');
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-
-  function select(next: string) {
-    if (next === locale) return;
-    document.cookie = `${COOKIE}=${next}; path=/; max-age=${ONE_YEAR}; samesite=lax`;
-    startTransition(() => router.refresh());
-  }
+  const { locale, pending, select } = useLocaleSwitch();
 
   return (
     <div className="locales">

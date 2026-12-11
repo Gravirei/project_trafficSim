@@ -2,6 +2,17 @@ import pool from '../config/db';
 
 export type Role = 'ADMIN' | 'MAINTAINER';
 
+/** The languages the console is written in. */
+export type Locale = 'en' | 'ja' | 'zh' | 'ko';
+/** What an operator chose; `system` follows the operating system. */
+export type ThemeMode = 'dark' | 'light' | 'system';
+
+/** Null means the account never chose, so the browser's own setting stands. */
+export interface UserPreferences {
+  locale: Locale | null;
+  theme: ThemeMode | null;
+}
+
 export interface User {
   id: number;
   username: string;
@@ -20,6 +31,8 @@ export interface User {
   /** Bumped to invalidate every token this account has. */
   token_version: number;
   last_login_at: Date | null;
+  locale: Locale | null;
+  theme: ThemeMode | null;
 }
 
 export type PublicUser = Omit<User, 'password_hash'>;
@@ -187,6 +200,35 @@ export const UserModel = {
 
   async touchLogin(id: number): Promise<void> {
     await pool.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [id]);
+  },
+
+  /** What this account saved, so a new browser can start where the last one did. */
+  async preferences(id: number): Promise<UserPreferences> {
+    const result = await pool.query<UserPreferences>(
+      'SELECT locale, theme FROM users WHERE id = $1',
+      [id]
+    );
+    return result.rows[0] ?? { locale: null, theme: null };
+  },
+
+  /**
+   * Writes only the settings named, so changing one leaves the other alone.
+   * The row is named by the caller's own id: there is no way to address
+   * somebody else's.
+   */
+  async setPreferences(
+    id: number,
+    patch: { locale?: Locale; theme?: ThemeMode }
+  ): Promise<UserPreferences> {
+    const result = await pool.query<UserPreferences>(
+      `UPDATE users
+          SET locale = COALESCE($2, locale),
+              theme = COALESCE($3, theme)
+        WHERE id = $1
+        RETURNING locale, theme`,
+      [id, patch.locale ?? null, patch.theme ?? null]
+    );
+    return result.rows[0] ?? { locale: null, theme: null };
   },
 
   async subsystemIds(userId: number): Promise<number[]> {

@@ -36,7 +36,10 @@
     "experiments": "실험",
     "agentInbox": "에이전트 받은편지함",
     "needsYou": "{count, plural, other {처리 대기 #건}}",
-    "zones": "구역"
+    "zones": "구역",
+    "settings": "설정",
+    "settingsLanguage": "언어",
+    "settingsTheme": "테마"
   },
   "theme": {
     "dark": "다크",
@@ -44,7 +47,8 @@
     "accent": "강조색",
     "cobalt": "코발트",
     "cyan": "시안",
-    "violet": "바이올렛"
+    "violet": "바이올렛",
+    "system": "시스템"
   },
   "locale": {
     "en": "English",
@@ -1095,6 +1099,13 @@
     },
     "refusal": {
       "cannotDo": "이 작업들은 수행할 수 없습니다"
+    },
+    "preferences": {
+      "title": "언어 및 테마",
+      "language": "언어",
+      "theme": "테마",
+      "changed": "{what}(으)로 변경했습니다",
+      "undo": "되돌리기"
     }
   },
   "aiControl": {
