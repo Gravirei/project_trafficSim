@@ -1,37 +1,36 @@
 import { Router, Request, Response } from 'express';
-import crypto from 'node:crypto';
-import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import pool from '../config/db';
-import { env } from '../config/env';
 import { MaintainerModel } from '../models/maintainer.model';
-import { UserModel } from '../models/user.model';
-import { SubsystemModel } from '../models/subsystem.model';
-import { AuditModel } from '../models/audit.model';
 import { listMaintainers, maintainerDetail, describeAction } from '../lib/maintainers/roster';
-import { buildCoverage, onDutyCounts } from '../lib/maintainers/coverage';
-import { validateShifts } from '../lib/maintainers/shiftRules';
-import { TEMPLATES, PERMISSIONS } from '../lib/maintainers/permissions';
 import {
-  SHIFT_KINDS,
-  addDays,
-  dhakaParts,
-  shiftCovering,
-  weekDays,
-  weekStart,
-} from '../lib/maintainers/time';
+  MaintainerError,
+  addLeave,
+  coverage,
+  deleteMaintainer,
+  inviteMaintainer,
+  reactivateMaintainer,
+  removeLeave,
+  resendInvite,
+  resetPassword,
+  schedule,
+  setShifts,
+  signOutEverywhere,
+  suspendMaintainer,
+  updateMaintainer,
+} from '../lib/maintainers/service';
+import { PERMISSIONS, TEMPLATES } from '../lib/maintainers/permissions';
+import { SHIFT_KINDS, shiftCovering } from '../lib/maintainers/time';
 import { derivedStatus } from '../lib/maintainers/status';
-import { disconnectUser } from '../websocket/liveSocket';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../lib/errors';
-import { logger } from '../config/logger';
 
 /**
  * The maintainer API: the roster, the coverage model, the schedule, leave,
  * invites and the activity feed.
  *
- * Every action is one endpoint with its own validation and its own audit
- * entry, because the assistant's maintainer tools will call the same ones.
+ * Every handler validates its own input and hands the work to a service
+ * function, so the assistant's actions run the very same code.
  */
 
 const router = Router();
@@ -85,36 +84,16 @@ const leaveSchema = z
     toDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     note: z.string().trim().max(300).nullable().default(null),
   })
-  .strict()
-  .refine((leave) => leave.toDay >= leave.fromDay, {
-    message: 'The last day cannot be before the first',
-    path: ['toDay'],
+  .strict();
+
+/** Turns a service refusal into the response the routes have always sent. */
+function refuse(res: Response, err: unknown): boolean {
+  if (!(err instanceof MaintainerError)) return false;
+  res.status(err.status).json({
+    error: err.message,
+    ...(err.violations ? { violations: err.violations } : {}),
   });
-
-/** A token an operator can paste into a URL, and the hash that is stored. */
-function newInviteToken(): { token: string; hash: string } {
-  const token = crypto.randomBytes(32).toString('base64url');
-  return { token, hash: hashToken(token) };
-}
-
-export function hashToken(token: string): string {
-  return crypto.createHash('sha256').update(token).digest('hex');
-}
-
-/** A temporary password an operator can hand over once. */
-function newTemporaryPassword(): string {
-  return crypto.randomBytes(12).toString('base64url');
-}
-
-/** A password nobody can guess, for an account that has not accepted yet. */
-async function unusablePassword(): Promise<string> {
-  return bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
-}
-
-function inviteUrl(token: string): string {
-  // The invite page belongs to the console, not to the API, so the link is
-  // built from the console's origin rather than the request's host.
-  return `${env.CORS_ORIGIN.replace(/\/+$/, '')}/invite/${token}`;
+  return true;
 }
 
 /* --------------------------------------------------------------- the roster */
@@ -153,47 +132,11 @@ router.patch(
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as z.infer<typeof idParam>;
     const patch = req.body as z.infer<typeof patchSchema>;
-    const actor = req.user!;
-
-    const target = await MaintainerModel.findById(id);
-    if (!target) {
-      res.status(404).json({ error: 'Maintainer not found' });
-      return;
+    try {
+      res.json({ data: await updateMaintainer(req.user!, id, patch) });
+    } catch (err) {
+      if (!refuse(res, err)) throw err;
     }
-
-    const before = {
-      profile: { fullName: target.full_name, phone: target.phone, title: target.title },
-      zones: await MaintainerModel.zones(id),
-      permissions: await UserModel.permissions(id),
-    };
-
-    if (patch.fullName !== undefined || patch.phone !== undefined || patch.title !== undefined) {
-      await MaintainerModel.setProfile(id, {
-        fullName: patch.fullName ?? target.full_name,
-        phone: patch.phone ?? target.phone,
-        title: patch.title ?? target.title,
-      });
-    }
-    if (patch.zones) {
-      const unknown = await unknownZones(patch.zones.map((zone) => zone.zoneId));
-      if (unknown.length > 0) {
-        res.status(400).json({ error: `Unknown zone: ${unknown.join(', ')}` });
-        return;
-      }
-      await MaintainerModel.setZones(id, patch.zones);
-    }
-    if (patch.permissions) await UserModel.setPermissions(id, patch.permissions);
-
-    await AuditModel.append({
-      actorId: actor.id,
-      actorRole: actor.role,
-      junctionId: null,
-      action: 'admin.maintainer_updated',
-      before: { userId: id, ...before },
-      after: { userId: id, ...patch },
-    });
-
-    res.json({ data: await maintainerDetail(id) });
   })
 );
 
@@ -204,72 +147,12 @@ router.post(
   validate({ body: inviteSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const body = req.body as z.infer<typeof inviteSchema>;
-    const actor = req.user!;
-
-    if (await UserModel.findByEmail(body.email)) {
-      res.status(409).json({ error: 'Email already registered' });
-      return;
+    try {
+      const result = await inviteMaintainer(req.user!, body);
+      res.status(201).json({ data: result });
+    } catch (err) {
+      if (!refuse(res, err)) throw err;
     }
-    if (await UserModel.findByUsername(body.username)) {
-      res.status(409).json({ error: 'Username already taken' });
-      return;
-    }
-    const unknown = await unknownZones(body.zones.map((zone) => zone.zoneId));
-    if (unknown.length > 0) {
-      res.status(400).json({ error: `Unknown zone: ${unknown.join(', ')}` });
-      return;
-    }
-
-    // An invited account has no usable password until the invite is accepted.
-    const password = body.method === 'temp' ? newTemporaryPassword() : null;
-    const created = await UserModel.create(
-      body.username,
-      body.email,
-      password ? await bcrypt.hash(password, 10) : await unusablePassword(),
-      'MAINTAINER',
-      true
-    );
-    await MaintainerModel.setProfile(created.id, {
-      fullName: body.fullName,
-      phone: body.phone,
-      title: null,
-    });
-    await MaintainerModel.setZones(created.id, body.zones);
-    await UserModel.setPermissions(created.id, TEMPLATES[body.template]);
-
-    let url: string | null = null;
-    if (body.method === 'link') {
-      const { token, hash } = newInviteToken();
-      await pool.query(
-        `INSERT INTO invite (user_id, token_hash, expires_at, created_by)
-         VALUES ($1, $2, NOW() + INTERVAL '7 days', $3)`,
-        [created.id, hash, actor.id]
-      );
-      url = inviteUrl(token);
-    }
-
-    await AuditModel.append({
-      actorId: actor.id,
-      actorRole: actor.role,
-      junctionId: null,
-      action: 'admin.maintainer_invited',
-      // The method, never the token or the password.
-      after: {
-        userId: created.id,
-        username: body.username,
-        method: body.method,
-        template: body.template,
-      },
-    });
-
-    res.status(201).json({
-      data: {
-        maintainer: await maintainerDetail(created.id),
-        // Shown once and never again.
-        inviteUrl: url,
-        temporaryPassword: password,
-      },
-    });
   })
 );
 
@@ -278,34 +161,11 @@ router.post(
   validate({ params: idParam }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as z.infer<typeof idParam>;
-    const actor = req.user!;
-    const target = await MaintainerModel.findById(id);
-    if (!target) {
-      res.status(404).json({ error: 'Maintainer not found' });
-      return;
+    try {
+      res.json({ data: await resendInvite(req.user!, id) });
+    } catch (err) {
+      if (!refuse(res, err)) throw err;
     }
-
-    // The old invite stops working the moment a new one is issued.
-    await pool.query(
-      'UPDATE invite SET expires_at = NOW() WHERE user_id = $1 AND used_at IS NULL',
-      [id]
-    );
-    const { token, hash } = newInviteToken();
-    await pool.query(
-      `INSERT INTO invite (user_id, token_hash, expires_at, created_by)
-       VALUES ($1, $2, NOW() + INTERVAL '7 days', $3)`,
-      [id, hash, actor.id]
-    );
-
-    await AuditModel.append({
-      actorId: actor.id,
-      actorRole: actor.role,
-      junctionId: null,
-      action: 'admin.maintainer_invite_resent',
-      after: { userId: id, username: target.username },
-    });
-
-    res.json({ data: { inviteUrl: inviteUrl(token) } });
   })
 );
 
@@ -314,26 +174,12 @@ router.post(
   validate({ params: idParam }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as z.infer<typeof idParam>;
-    const actor = req.user!;
-    const target = await MaintainerModel.findById(id);
-    if (!target) {
-      res.status(404).json({ error: 'Maintainer not found' });
-      return;
+    try {
+      const { maintainer } = await suspendMaintainer(req.user!, id);
+      res.json({ data: maintainer });
+    } catch (err) {
+      if (!refuse(res, err)) throw err;
     }
-
-    await UserModel.setStatus(id, 'suspended', actor.id);
-    await UserModel.bumpTokenVersion(id);
-    const dropped = await disconnectUser(id, 'account suspended');
-
-    await AuditModel.append({
-      actorId: actor.id,
-      actorRole: actor.role,
-      junctionId: null,
-      action: 'admin.maintainer_suspended',
-      after: { userId: id, username: target.username, socketsDropped: dropped },
-    });
-
-    res.json({ data: await maintainerDetail(id) });
   })
 );
 
@@ -342,24 +188,11 @@ router.post(
   validate({ params: idParam }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as z.infer<typeof idParam>;
-    const actor = req.user!;
-    const target = await MaintainerModel.findById(id);
-    if (!target) {
-      res.status(404).json({ error: 'Maintainer not found' });
-      return;
+    try {
+      res.json({ data: await reactivateMaintainer(req.user!, id) });
+    } catch (err) {
+      if (!refuse(res, err)) throw err;
     }
-
-    await UserModel.setStatus(id, 'active', null);
-
-    await AuditModel.append({
-      actorId: actor.id,
-      actorRole: actor.role,
-      junctionId: null,
-      action: 'admin.maintainer_reactivated',
-      after: { userId: id, username: target.username },
-    });
-
-    res.json({ data: await maintainerDetail(id) });
   })
 );
 
@@ -368,25 +201,11 @@ router.post(
   validate({ params: idParam }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as z.infer<typeof idParam>;
-    const actor = req.user!;
-    const target = await MaintainerModel.findById(id);
-    if (!target) {
-      res.status(404).json({ error: 'Maintainer not found' });
-      return;
+    try {
+      res.json({ data: await signOutEverywhere(req.user!, id) });
+    } catch (err) {
+      if (!refuse(res, err)) throw err;
     }
-
-    await UserModel.bumpTokenVersion(id);
-    const dropped = await disconnectUser(id, 'signed out everywhere');
-
-    await AuditModel.append({
-      actorId: actor.id,
-      actorRole: actor.role,
-      junctionId: null,
-      action: 'admin.maintainer_signed_out',
-      after: { userId: id, username: target.username, socketsDropped: dropped },
-    });
-
-    res.json({ data: { socketsDropped: dropped } });
   })
 );
 
@@ -395,28 +214,11 @@ router.post(
   validate({ params: idParam }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as z.infer<typeof idParam>;
-    const actor = req.user!;
-    const target = await MaintainerModel.findById(id);
-    if (!target) {
-      res.status(404).json({ error: 'Maintainer not found' });
-      return;
+    try {
+      res.json({ data: await resetPassword(req.user!, id) });
+    } catch (err) {
+      if (!refuse(res, err)) throw err;
     }
-
-    const password = newTemporaryPassword();
-    await UserModel.resetPassword(id, await bcrypt.hash(password, 10));
-    await UserModel.bumpTokenVersion(id);
-    await disconnectUser(id, 'password reset');
-
-    await AuditModel.append({
-      actorId: actor.id,
-      actorRole: actor.role,
-      junctionId: null,
-      action: 'admin.maintainer_password_reset',
-      // Never the password itself.
-      after: { userId: id, username: target.username, mustChangePassword: true },
-    });
-
-    res.json({ data: { temporaryPassword: password } });
   })
 );
 
@@ -426,30 +228,12 @@ router.delete(
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as z.infer<typeof idParam>;
     const { confirm } = req.body as z.infer<typeof confirmSchema>;
-    const actor = req.user!;
-
-    const target = await MaintainerModel.findById(id);
-    if (!target) {
-      res.status(404).json({ error: 'Maintainer not found' });
-      return;
+    try {
+      await deleteMaintainer(req.user!, id, confirm);
+      res.json({ ok: true });
+    } catch (err) {
+      if (!refuse(res, err)) throw err;
     }
-    if (confirm !== target.username) {
-      res.status(400).json({ error: 'Type the username to confirm' });
-      return;
-    }
-
-    await disconnectUser(id, 'account deleted');
-    await UserModel.remove(id);
-
-    await AuditModel.append({
-      actorId: actor.id,
-      actorRole: actor.role,
-      junctionId: null,
-      action: 'admin.maintainer_deleted',
-      before: { userId: id, username: target.username, email: target.email },
-    });
-
-    res.json({ ok: true });
   })
 );
 
@@ -458,37 +242,7 @@ router.delete(
 router.get(
   '/coverage',
   asyncHandler(async (_req: Request, res: Response) => {
-    const [zones, roster] = await Promise.all([SubsystemModel.list(), listMaintainers()]);
-    const assignments = await pool.query<{
-      zone_id: number;
-      user_id: number;
-      role: 'primary' | 'backup';
-    }>('SELECT subsystem_id AS zone_id, user_id, role FROM maintainer_subsystem');
-    const people = roster.map((person) => ({
-      id: person.id,
-      name: person.fullName,
-      username: person.username,
-      status: person.status,
-    }));
-    const coverage = buildCoverage(
-      zones.map((zone) => ({
-        id: zone.id,
-        slug: zone.slug,
-        name: zone.name,
-        description: zone.description,
-        color: (zone as { color?: string | null }).color ?? null,
-        junctions: zone.junction_ids
-          .map((id) => junctionCodeOf(id))
-          .filter((code): code is string => code !== null),
-      })),
-      assignments.rows.map((row) => ({
-        zoneId: row.zone_id,
-        userId: row.user_id,
-        role: row.role,
-      })),
-      people
-    );
-    res.json({ data: coverage });
+    res.json({ data: await coverage() });
   })
 );
 
@@ -498,39 +252,7 @@ router.get(
   '/shifts',
   asyncHandler(async (req: Request, res: Response) => {
     const week = typeof req.query.week === 'string' ? req.query.week : null;
-    const monday = week ? mondayOf(week) : weekStart(dhakaParts(new Date()).day);
-    const days = weekDays(monday);
-
-    const [shifts, roster, leave] = await Promise.all([
-      MaintainerModel.shiftsBetween(days[0], days[6]),
-      listMaintainers(),
-      MaintainerModel.allLeave(),
-    ]);
-
-    const working = roster.filter(
-      (person) => person.status !== 'suspended' && person.status !== 'invited'
-    );
-    res.json({
-      data: {
-        week: monday,
-        days,
-        shifts,
-        leave: leave.map((entry) => ({
-          id: entry.id,
-          userId: entry.user_id,
-          fromDay: entry.from_day,
-          toDay: entry.to_day,
-          note: entry.note,
-        })),
-        onDuty: onDutyCounts({ days, shifts, userIds: working.map((person) => person.id) }),
-        people: roster.map((person) => ({
-          id: person.id,
-          fullName: person.fullName,
-          username: person.username,
-          status: person.status,
-        })),
-      },
-    });
+    res.json({ data: await schedule(week) });
   })
 );
 
@@ -539,57 +261,11 @@ router.put(
   validate({ body: shiftsSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { changes } = req.body as z.infer<typeof shiftsSchema>;
-    const actor = req.user!;
-    if (changes.length === 0) {
-      res.json({ data: { saved: 0, violations: [] } });
-      return;
+    try {
+      res.json({ data: { ...(await setShifts(req.user!, changes)), violations: [] } });
+    } catch (err) {
+      if (!refuse(res, err)) throw err;
     }
-
-    const days = [...new Set(changes.map((change) => change.day))].sort();
-    const userIds = [...new Set(changes.map((change) => change.userId))];
-    // The rest rule compares a shift with the one before and the one after it,
-    // so the week is read a day wider than the batch.
-    const [existing, leave, roster] = await Promise.all([
-      MaintainerModel.shiftsBetween(addDays(days[0], -1), addDays(days[days.length - 1], 1)),
-      MaintainerModel.allLeave(),
-      listMaintainers(),
-    ]);
-
-    const violations = validateShifts({
-      proposed: changes.map((change) => ({
-        userId: change.userId,
-        day: change.day,
-        kind: change.kind,
-      })),
-      existing: existing.filter((shift) => userIds.includes(shift.userId)),
-      leaves: leave.map((entry) => ({
-        userId: entry.user_id,
-        fromDay: entry.from_day,
-        toDay: entry.to_day,
-      })),
-      users: roster.map((person) => ({
-        id: person.id,
-        name: person.fullName,
-        status: (person.status === 'suspended' ? 'suspended' : 'active') as 'active' | 'suspended',
-        invited: person.status === 'invited',
-      })),
-    });
-
-    if (violations.length > 0) {
-      res.status(400).json({ error: 'The week breaks the shift rules', violations });
-      return;
-    }
-
-    await MaintainerModel.applyShifts(changes);
-    await AuditModel.append({
-      actorId: actor.id,
-      actorRole: actor.role,
-      junctionId: null,
-      action: 'admin.shifts_saved',
-      after: { changes: changes.length, users: userIds.length },
-    });
-
-    res.json({ data: { saved: changes.length, violations: [] } });
   })
 );
 
@@ -616,31 +292,11 @@ router.post(
   validate({ body: leaveSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const body = req.body as z.infer<typeof leaveSchema>;
-    const actor = req.user!;
-    const target = await MaintainerModel.findById(body.userId);
-    if (!target) {
-      res.status(404).json({ error: 'Maintainer not found' });
-      return;
+    try {
+      res.status(201).json({ data: await addLeave(req.user!, body) });
+    } catch (err) {
+      if (!refuse(res, err)) throw err;
     }
-
-    const entry = await MaintainerModel.addLeave({ ...body, createdBy: actor.id });
-    await AuditModel.append({
-      actorId: actor.id,
-      actorRole: actor.role,
-      junctionId: null,
-      action: 'admin.leave_added',
-      after: { userId: body.userId, fromDay: body.fromDay, toDay: body.toDay },
-    });
-
-    res.status(201).json({
-      data: {
-        id: entry.id,
-        userId: entry.user_id,
-        fromDay: entry.from_day,
-        toDay: entry.to_day,
-        note: entry.note,
-      },
-    });
   })
 );
 
@@ -649,61 +305,14 @@ router.delete(
   validate({ params: z.object({ id: z.coerce.number().int().positive() }) }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as { id: number };
-    const removed = await MaintainerModel.removeLeave(String(id));
-    if (!removed) {
-      res.status(404).json({ error: 'Leave not found' });
-      return;
+    try {
+      await removeLeave(req.user!, String(id));
+      res.json({ ok: true });
+    } catch (err) {
+      if (!refuse(res, err)) throw err;
     }
-    await AuditModel.append({
-      actorId: req.user!.id,
-      actorRole: req.user!.role,
-      junctionId: null,
-      action: 'admin.leave_removed',
-      after: { leaveId: id },
-    });
-    res.json({ ok: true });
   })
 );
-
-/* ------------------------------------------------------------------ helpers */
-
-async function unknownZones(zoneIds: number[]): Promise<number[]> {
-  const unknown: number[] = [];
-  for (const id of zoneIds) {
-    if (!(await SubsystemModel.findById(id))) unknown.push(id);
-  }
-  return unknown;
-}
-
-function junctionCodeOf(id: string): string | null {
-  // The coverage map needs codes; the id is an OSM id, so it is resolved by the
-  // caller that already has the junction list.
-  return codeCache.get(id) ?? null;
-}
-
-const codeCache = new Map<string, string>();
-
-/** Fills the junction code cache once per process. */
-export async function loadJunctionCodes(): Promise<void> {
-  const result = await pool.query<{ id: string; code: string }>(
-    'SELECT id, code FROM junction_def'
-  );
-  for (const row of result.rows) codeCache.set(row.id, row.code);
-}
-
-void loadJunctionCodes().catch((err) => logger.warn({ err }, 'junction codes not loaded'));
-
-/** YYYY-Www, the ISO week, to the Monday it starts on. */
-function mondayOf(week: string): string {
-  const match = /^(\d{4})-W(\d{2})$/.exec(week);
-  if (!match) return weekStart(dhakaParts(new Date()).day);
-  const year = Number(match[1]);
-  const number = Number(match[2]);
-  // ISO week 1 contains 4 January.
-  const jan4 = new Date(Date.UTC(year, 0, 4));
-  const monday = new Date(jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * 86_400_000);
-  return new Date(monday.getTime() + (number - 1) * 7 * 86_400_000).toISOString().slice(0, 10);
-}
 
 /* ------------------------------------------------------------ activity feed */
 
@@ -871,5 +480,5 @@ async function activityFeed(query: Record<string, string>): Promise<
     .map((entry) => ({ ...entry, at: entry.at.toISOString() }));
 }
 
-export { ACTIVITY_KINDS, SHIFT_KINDS, PERMISSIONS, derivedStatus, shiftCovering };
+export { ACTIVITY_KINDS, SHIFT_KINDS, PERMISSIONS, TEMPLATES, derivedStatus, shiftCovering };
 export default router;

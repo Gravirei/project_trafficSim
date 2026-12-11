@@ -21,6 +21,7 @@ import devicesRoutes from './routes/devices.routes';
 import alertsRoutes from './routes/alerts.routes';
 import experimentsRoutes from './routes/experiments.routes';
 import inboxRoutes from './routes/inbox.routes';
+import aiActionsRoutes from './routes/aiActions.routes';
 import inviteRoutes from './routes/invite.routes';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { logger } from './config/logger';
@@ -89,6 +90,7 @@ app.use('/api/devices', ...protectedMiddleware, devicesRoutes);
 app.use('/api/alerts', ...protectedMiddleware, alertsRoutes);
 app.use('/api/experiments', ...protectedMiddleware, experimentsRoutes);
 app.use('/api/inbox', ...protectedMiddleware, inboxRoutes);
+app.use('/api/ai/actions', ...protectedMiddleware, aiActionsRoutes);
 // Accepting an invite is the one endpoint that cannot require an account.
 app.use('/api/invite', inviteRoutes);
 

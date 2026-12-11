@@ -6,7 +6,8 @@ import { AiModel } from '../models/ai.model';
 import { AuditModel } from '../models/audit.model';
 import { alertEngine } from '../engine/alertEngine';
 import { simServer } from '../engine/simServer';
-import { executeCommand } from './commands.routes';
+import { executeCommand } from '../lib/commands/service';
+import { draftWorkOrder } from '../lib/inbox/workOrder';
 import { safetyCheck, writeBriefing } from '../lib/ai/analysers/runner';
 import { revertApplied } from '../lib/ai/revert';
 import { canControlJunction, controllableJunctionIds } from '../lib/access';
@@ -359,37 +360,7 @@ router.post(
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as { id: number };
     const { assigneeTeam, text } = req.body as z.infer<typeof workOrderSchema>;
-    const incident = await InboxModel.getIncident(String(id));
-    if (!incident) throw new AppError(404, 'Incident not found', 'NOT_FOUND');
-
-    const suggestion = await InboxModel.upsertSuggestion({
-      key: `wo:${incident.id}`,
-      kind: 'wo',
-      junctionIds: incident.junction_ids,
-      title: `Work order: ${incident.title}`,
-      why: [`From incident “${incident.title}”`],
-      action: { assigneeTeam, text },
-      test: null,
-      testReason: 'a work order is not a signal change, so there is nothing to simulate',
-      safety: {
-        ok: true,
-        text: 'A draft work order changes no signal timing; it is text for a person to send.',
-      },
-      confidence: 1,
-      risk: 'low',
-      source: 'incident',
-      expiresAt: null,
-    });
-
-    await AuditModel.append({
-      actorId: req.user!.id,
-      actorRole: req.user!.role,
-      junctionId: incident.junction_ids[0] ?? null,
-      action: 'ai.workorder.drafted',
-      after: { incidentId: incident.id, suggestionId: suggestion.id, assigneeTeam },
-    });
-
-    res.json({ data: suggestion });
+    res.json({ data: await draftWorkOrder(req.user!, String(id), { assigneeTeam, text }) });
   })
 );
 

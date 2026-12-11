@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { AiModel } from '../models/ai.model';
 import { AiChatModel } from '../models/aiChat.model';
+import { AiActionModel } from '../models/aiAction.model';
 import { AuditModel } from '../models/audit.model';
 import { simServer } from '../engine/simServer';
 import { chat, ProviderError } from '../lib/ai/provider';
@@ -459,6 +460,19 @@ router.post(
     const history = stored
       .filter((message) => message.content.trim() !== '')
       .map((message) => ({ role: message.role, content: message.content }));
+
+    // What the person decided since the last turn, so the model does not
+    // propose the same change again.
+    const lastAt = stored.length > 0 ? new Date(stored[stored.length - 1].created_at) : null;
+    const decided = (await AiActionModel.listForConversation(conversationId)).filter(
+      (action) => action.decidedAt && (!lastAt || new Date(action.decidedAt) > lastAt)
+    );
+    const notes = decided.map(
+      (action) =>
+        `action #${action.id} (${action.kind}) was ${
+          action.status === 'executed' ? 'approved and executed' : action.status
+        }`
+    );
     const experimentRuns = await AiChatModel.countToolCalls(conversationId, 'run_experiment');
     await AiChatModel.addMessage(conversationId, 'user', body.message);
 
@@ -497,6 +511,7 @@ router.post(
       route: body.context.route,
       junctionCode: body.context.junctionCode ?? null,
       toolSupport: config.toolsSupported,
+      notes,
       connection: {
         baseUrl: config.baseUrl,
         apiKey,
@@ -515,6 +530,8 @@ router.post(
           write('text', { delta: event.delta });
         } else if (event.type === 'proposal') {
           write('proposal', { suggestionId: event.suggestionId, title: event.title });
+        } else if (event.type === 'action') {
+          write('action', { actionId: event.actionId });
         } else {
           write('error', { message: event.message, kind: event.kind });
         }

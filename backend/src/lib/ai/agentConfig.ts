@@ -19,7 +19,15 @@ export type Policy = (typeof POLICIES)[number];
  */
 export const NEVER_AUTO: readonly Action[] = ['mode', 'wave', 'rule'];
 
-export const CAPABILITIES = ['orb', 'review', 'incidents', 'brief', 'test', 'wave'] as const;
+export const CAPABILITIES = [
+  'orb',
+  'review',
+  'incidents',
+  'brief',
+  'test',
+  'wave',
+  'chatActions',
+] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
 export const PROVIDERS = ['openai', 'openrouter', 'ollama', 'custom'] as const;
@@ -63,6 +71,8 @@ export const DEFAULT_CAPABILITIES: Record<Capability, boolean> = {
   brief: true,
   test: true,
   wave: false,
+  // Off means the assistant is offered no tool that can change anything.
+  chatActions: true,
 };
 
 /** `hist` and `alerts` are locked on: without them the agent cannot explain anything. */
@@ -118,6 +128,8 @@ export const capabilitiesSchema = z
     brief: z.boolean(),
     test: z.boolean(),
     wave: z.boolean(),
+    /** Optional, so an older client that does not send it leaves it alone. */
+    chatActions: z.boolean().optional(),
   })
   .strict();
 

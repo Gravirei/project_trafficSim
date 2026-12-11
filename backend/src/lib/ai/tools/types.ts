@@ -31,6 +31,12 @@ export interface ToolDefinition<S extends z.ZodTypeAny = z.ZodTypeAny> {
   parameters: Record<string, unknown>;
   /** Read-only tools are the ones the "used" chips show as evidence. */
   readOnly: boolean;
+  /** Which group the tool selector draws it from. */
+  group?: string;
+  /** Words that make the tool relevant to a message. */
+  keywords?: string[];
+  /** For an action tool: the level its card carries. */
+  level?: number;
   run(ctx: ToolContext, args: z.infer<S>): Promise<ToolOutput>;
 }
 

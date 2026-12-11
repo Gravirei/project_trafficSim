@@ -10,6 +10,7 @@ import {
 } from './provider';
 import { dataBlock, systemPrompt } from './prompt';
 import { callTool, shortArgs, toolSpecs } from './tools';
+import type { ChatTool } from './provider';
 import { findJunctionByCode } from './tools/lookup';
 import { catalogueModel } from './catalogue';
 import type { ToolContext } from './tools/types';
@@ -33,6 +34,8 @@ export type AssistantEvent =
   | { type: 'tool'; phase: 'end'; name: string; ok: boolean }
   | { type: 'text'; delta: string }
   | { type: 'proposal'; suggestionId: string; title: string }
+  /** A card the server built. The panel renders it from the action, never from text. */
+  | { type: 'action'; actionId: string }
   | { type: 'error'; message: string; kind: string | null };
 
 export type ModelCall = (request: ChatRequest) => Promise<ChatResponse>;
@@ -46,6 +49,8 @@ export interface AssistantOptions {
   junctionCode?: string | null;
   /** Whether the configured model can call tools at all. */
   toolSupport: boolean;
+  /** One line per action decided since the last turn, so the model does not repeat itself. */
+  notes?: string[];
   connection: {
     baseUrl: string;
     apiKey: string | null;
@@ -63,6 +68,8 @@ export interface AssistantResult {
   answer: string;
   toolCalls: Array<{ name: string; args: Record<string, unknown>; ok: boolean }>;
   proposals: string[];
+  /** The cards this turn created, in the order they were proposed. */
+  actions: string[];
   costUsd: number;
   promptTokens: number;
   outputTokens: number;
@@ -173,6 +180,7 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
     answer: '',
     toolCalls: [],
     proposals: [],
+    actions: [],
     costUsd: 0,
     promptTokens: 0,
     outputTokens: 0,
@@ -231,7 +239,7 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
     DEFAULT_CONTEXT;
 
   /** One model call, with the spend cap in front of it. */
-  const ask = async (messages: ChatMessage[], tools: ReturnType<typeof toolSpecs> | undefined) => {
+  const ask = async (messages: ChatMessage[], tools: ChatTool[] | undefined) => {
     if (Number((await AiModel.spendToday()).spent_usd) >= config.dailyCapUsd) return null;
 
     const fitted = fitToContext(messages, contextLength);
@@ -276,6 +284,10 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
         title: outcome.proposal.title,
       });
     }
+    if (outcome.action) {
+      result.actions.push(outcome.action.id);
+      emit({ type: 'action', actionId: outcome.action.id });
+    }
     if (name === 'run_experiment' && outcome.ok) ctx.experimentRuns++;
     return outcome;
   };
@@ -287,12 +299,18 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
     }
   };
 
-  const system = systemPrompt({
-    route: opts.route,
-    junctionCode: junction?.code ?? null,
-    autonomy: config.autonomy,
-    tools: opts.toolSupport,
-  });
+  const system =
+    systemPrompt({
+      route: opts.route,
+      junctionCode: junction?.code ?? null,
+      autonomy: config.autonomy,
+      tools: opts.toolSupport,
+    }) +
+    (opts.notes && opts.notes.length > 0
+      ? `\n\nSince your last answer, the person decided these cards. Do not propose them again:\n${opts.notes
+          .map((note) => `- ${note}`)
+          .join('\n')}`
+      : '');
 
   const spendNow = Number((await AiModel.spendToday()).spent_usd);
   if (spendNow >= config.dailyCapUsd) {
@@ -347,7 +365,7 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
       ...opts.history,
       { role: 'user', content: opts.message },
     ];
-    const specs = toolSpecs(ctx);
+    const specs = await toolSpecs(ctx);
     let calls = 0;
 
     for (;;) {

@@ -1,5 +1,4 @@
 import { Router, Request, Response } from 'express';
-import { createHash } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
@@ -7,6 +6,7 @@ import pool from '../config/db';
 import { UserModel } from '../models/user.model';
 import { AuditModel } from '../models/audit.model';
 import { controllableJunctionIds } from '../lib/access';
+import { hashToken } from '../lib/maintainers/service';
 import { env } from '../config/env';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../lib/errors';
@@ -21,11 +21,6 @@ import { asyncHandler } from '../lib/errors';
 const router = Router();
 
 const acceptSchema = z.object({ password: z.string().min(8).max(128) }).strict();
-
-/** The same token hashing the issuer used. */
-function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
-}
 
 interface InviteRow {
   id: string;

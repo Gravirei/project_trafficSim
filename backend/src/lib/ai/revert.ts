@@ -1,6 +1,6 @@
 import { AiModel, type AppliedRow } from '../../models/ai.model';
 import { simServer } from '../../engine/simServer';
-import { executeCommand } from '../../routes/commands.routes';
+import { executeCommand } from '../commands/service';
 import type { Role } from '../../models/user.model';
 
 /**

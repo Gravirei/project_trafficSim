@@ -213,8 +213,15 @@ export const AiModel = {
     if (patch.autonomy !== undefined) put('autonomy', patch.autonomy);
     if (patch.actionPolicy !== undefined)
       put('action_policy', JSON.stringify(patch.actionPolicy), '::jsonb');
-    if (patch.capabilities !== undefined)
-      put('capabilities', JSON.stringify(patch.capabilities), '::jsonb');
+    if (patch.capabilities !== undefined) {
+      // A patch that leaves a capability out keeps whatever it was set to.
+      const current = await this.getPublicConfig();
+      put(
+        'capabilities',
+        JSON.stringify({ ...current?.capabilities, ...patch.capabilities }),
+        '::jsonb'
+      );
+    }
     if (patch.limits !== undefined) put('limits', JSON.stringify(patch.limits), '::jsonb');
     if (patch.junctionScope !== undefined) put('junction_scope', patch.junctionScope);
     if (patch.modelMeta !== undefined)

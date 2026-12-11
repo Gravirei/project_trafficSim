@@ -1,6 +1,9 @@
 import type { ChatTool } from '../provider';
 import { ACT_TOOLS, proposalFrom } from './act';
 import { READ_TOOLS } from './read';
+import { ACTION_TOOLS } from './actions';
+import { ACTIONS } from '../actions/registry';
+import { actorFor } from '../actions/service';
 import { ToolError, type ToolContext, type ToolDefinition, type ToolOutput } from './types';
 import { logger } from '../../../config/logger';
 
@@ -13,15 +16,26 @@ import { logger } from '../../../config/logger';
  * the tool body runs.
  */
 
-export const TOOLS: ToolDefinition[] = [...READ_TOOLS, ...ACT_TOOLS];
+export const TOOLS: ToolDefinition[] = [...READ_TOOLS, ...ACT_TOOLS, ...ACTION_TOOLS];
 
 const BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
+const ACTION_DEFINITIONS = new Map(ACTIONS.map((action) => [action.kind, action]));
 
 /** The tools this caller may be offered, as the model sees them. */
-export function toolSpecs(ctx: ToolContext): ChatTool[] {
+export async function toolSpecs(ctx: ToolContext): Promise<ChatTool[]> {
+  const actor = await actorFor(ctx.userId, ctx.role);
   return TOOLS.filter((tool) => {
-    // With autonomy off the assistant only reads, so the writing tools are
-    // not even offered — the model cannot try one and be refused.
+    const definition = ACTION_DEFINITIONS.get(tool.name);
+    if (definition) {
+      // An action tool builds a card a person approves, so autonomy does not
+      // gate it: nothing is applied by the AI alone. It is offered while
+      // "Make changes from chat" is on, and only to a caller its gate allows.
+      if (ctx.config.capabilities.chatActions === false) return false;
+      return definition.allowed(actor);
+    }
+
+    // With autonomy off the assistant does not write to the inbox either, so
+    // those tools are not even offered — the model cannot try one and be refused.
     if (!tool.readOnly && ctx.config.autonomy === 'off') return false;
     if (tool.name === 'run_experiment' && !ctx.config.capabilities.test) return false;
     return true;
@@ -40,6 +54,8 @@ export interface ToolCallResult {
   error?: string;
   /** The suggestion a proposal tool created, if any. */
   proposal?: { id: string; title: string };
+  /** The action a write tool created, which the panel renders as a card. */
+  action?: { id: string; summary: string };
 }
 
 /** A one-line summary of the arguments, for the "used" chip in the panel. */
@@ -87,12 +103,17 @@ export async function callTool(
 
   try {
     const output = await tool.run(ctx, validation.data);
+    const action =
+      typeof output.actionId === 'string'
+        ? { id: output.actionId, summary: String(output.summary ?? 'Change') }
+        : undefined;
     return {
       ok: true,
       name,
       output,
       content: JSON.stringify(output),
       proposal: proposalFrom(output) ?? undefined,
+      action,
     };
   } catch (err) {
     if (err instanceof ToolError) {
@@ -103,5 +124,5 @@ export async function callTool(
   }
 }
 
-export { READ_TOOLS, ACT_TOOLS };
+export { READ_TOOLS, ACT_TOOLS, ACTION_TOOLS };
 export type { ToolContext, ToolDefinition, ToolOutput };
