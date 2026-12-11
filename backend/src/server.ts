@@ -11,6 +11,7 @@ import { simServer } from './engine/simServer';
 import { deviceSimulator } from './engine/deviceSimulator';
 import { AiModel } from './models/ai.model';
 import { startSummaryJob } from './lib/ai/summaryJob';
+import { startActionSweep } from './lib/ai/actionSweep';
 
 const PORT = env.PORT;
 
@@ -37,6 +38,9 @@ async function start(): Promise<void> {
 
     // Yesterday's per-junction totals, at ten past midnight in Rajshahi.
     startSummaryJob();
+
+    // The cards nobody came back to, so their rows stop reading as pending.
+    startActionSweep();
 
     // The AI key is supplied by the environment so deployment does not need a
     // manual step through the admin screen. An existing key is never

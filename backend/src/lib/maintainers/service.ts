@@ -49,6 +49,9 @@ export type Template = 'trainee' | 'technician' | 'senior';
 
 const ZONE_ROLE: ZoneRole[] = ['primary', 'backup'];
 
+/** How long an invite link works, as the approved design and the console say. */
+export const INVITE_TTL_HOURS = 48;
+
 /** A token an operator can paste into a URL, and the hash that is stored. */
 function newInviteToken(): { token: string; hash: string } {
   const token = crypto.randomBytes(32).toString('base64url');
@@ -141,8 +144,8 @@ export async function inviteMaintainer(
     const { token, hash } = newInviteToken();
     await pool.query(
       `INSERT INTO invite (user_id, token_hash, expires_at, created_by)
-       VALUES ($1, $2, NOW() + INTERVAL '7 days', $3)`,
-      [created.id, hash, actor.id]
+       VALUES ($1, $2, NOW() + make_interval(hours => $3), $4)`,
+      [created.id, hash, INVITE_TTL_HOURS, actor.id]
     );
     url = inviteUrl(token);
   }
@@ -181,8 +184,8 @@ export async function resendInvite(
   const { token, hash } = newInviteToken();
   await pool.query(
     `INSERT INTO invite (user_id, token_hash, expires_at, created_by)
-     VALUES ($1, $2, NOW() + INTERVAL '7 days', $3)`,
-    [id, hash, actor.id]
+     VALUES ($1, $2, NOW() + make_interval(hours => $3), $4)`,
+    [id, hash, INVITE_TTL_HOURS, actor.id]
   );
 
   await AuditModel.append({

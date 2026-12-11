@@ -3,6 +3,7 @@ import pool from '../../../../config/db';
 import { UserModel } from '../../../../models/user.model';
 import { listMaintainers } from '../../../maintainers/roster';
 import {
+  INVITE_TTL_HOURS,
   MaintainerError,
   coverage,
   deleteMaintainer,
@@ -216,7 +217,7 @@ const inviteAction: ActionDefinition<typeof inviteSchema> = {
             },
           ],
       undoable: false,
-      doneNote: 'Invite expires in 7 days. Recorded in the audit log.',
+      doneNote: `Invite expires in ${INVITE_TTL_HOURS} h. Recorded in the audit log.`,
       // Only what the card was built from: a field the person types in later
       // is not part of the state the card describes.
       fingerprint: fingerprint({ username: params.username }),

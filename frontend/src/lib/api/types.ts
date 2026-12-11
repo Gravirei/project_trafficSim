@@ -699,19 +699,21 @@ export interface ApiChatRequest {
   context: { route: string; junctionCode?: string };
 }
 
+/** One thing the assistant can never do. A turn's refusals travel together. */
+export interface ApiRefusalItem {
+  topic: string;
+  title: string;
+  explanation: string;
+  tabs: Array<{ label: string; tab: string }>;
+}
+
 /** One event of a streamed answer. */
 export type ApiChatEvent =
   | { type: 'meta'; conversationId: string }
   | { type: 'action'; actionId: string }
   | { type: 'card'; cardType: string; payload: ApiSummary }
   | { type: 'navigate'; href: string; title: string; path: string }
-  | {
-      type: 'refusal';
-      topic: string;
-      title: string;
-      explanation: string;
-      tabs: Array<{ label: string; tab: string }>;
-    }
+  | { type: 'refusal'; items: ApiRefusalItem[] }
   | { type: 'tool'; phase: 'start'; name: string; args: string }
   | { type: 'tool'; phase: 'end'; name: string; ok: boolean }
   | { type: 'text'; delta: string }

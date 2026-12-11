@@ -35,6 +35,27 @@ function round(value: unknown, digits = 1): number {
 
 /* ------------------------------------------------------------ maintainers */
 
+/**
+ * The names and zones a request about the maintainers needs, small enough to
+ * sit in the question, so the model does not spend a call looking them up
+ * before it can build a card.
+ */
+export async function maintainerContext(): Promise<{
+  maintainers: Array<{ username: string; name: string; status: string; zones: string }>;
+  zones: Array<{ zone: string; junctions: number }>;
+}> {
+  const [roster, coverageRows] = await Promise.all([listMaintainers(), coverage()]);
+  return {
+    maintainers: roster.map((person) => ({
+      username: person.username,
+      name: person.fullName,
+      status: person.status,
+      zones: person.zones.map((zone) => `${zone.name} (${zone.role})`).join(', ') || 'none',
+    })),
+    zones: coverageRows.map((zone) => ({ zone: zone.name, junctions: zone.junctions.length })),
+  };
+}
+
 const listMaintainersTool: ToolDefinition = {
   name: 'list_maintainers',
   description:
@@ -417,7 +438,7 @@ const getDeviceStatusTool: ToolDefinition = {
 const summarizePeriodTool: ToolDefinition = {
   name: 'summarize_period',
   description:
-    'Summarises a period: today, the last 7 days, this month, one day, or a range. The card shows the numbers from the database; you write two to four highlight sentences from the facts it returns, and no number that is not in them.',
+    'Summarises a period: today, the last 7 days, this month, one day, or a range. The card shows the numbers from the database; you write one sentence from the facts it returns, and no number that is not in them.',
   schema: z
     .object({
       preset: z.enum(['today', '7d', 'month', 'day', 'range']).default('today'),

@@ -37,6 +37,8 @@ function toRow(row: Record<string, unknown>): AiActionRow {
       : value === null || value === undefined
         ? null
         : String(value);
+  const expiresAt = iso(row.expires_at) as string;
+  const status = row.status as ActionStatus;
   return {
     id: String(row.id),
     conversationId: row.conversation_id === null ? null : String(row.conversation_id),
@@ -45,9 +47,12 @@ function toRow(row: Record<string, unknown>): AiActionRow {
     level: Number(row.level),
     params: (row.params as Record<string, unknown>) ?? {},
     preview: (row.preview as Record<string, unknown>) ?? {},
-    status: row.status as ActionStatus,
+    // A card nobody decided in time reads as expired, whether or not the sweep
+    // has reached the row yet.
+    status:
+      status === 'pending' && new Date(expiresAt).getTime() <= Date.now() ? 'expired' : status,
     createdAt: iso(row.created_at) as string,
-    expiresAt: iso(row.expires_at) as string,
+    expiresAt,
     decidedBy: row.decided_by === null ? null : Number(row.decided_by),
     decidedAt: iso(row.decided_at),
     result: (row.result as Record<string, unknown>) ?? null,

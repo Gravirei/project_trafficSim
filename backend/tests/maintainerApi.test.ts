@@ -133,6 +133,16 @@ describe('inviting a maintainer', () => {
       .send({ fullName: 'Someone Else', username: USERNAME, email: 'other@example.com' });
     expect(res.status).toBe(409);
   });
+
+  it('gives the link 48 hours', async () => {
+    const created = await invite('link');
+    const row = await pool.query<{ hours: string }>(
+      `SELECT EXTRACT(EPOCH FROM (expires_at - created_at)) / 3600 AS hours
+         FROM invite WHERE user_id = $1`,
+      [created.id]
+    );
+    expect(Number(row.rows[0].hours)).toBeCloseTo(48, 1);
+  });
 });
 
 describe('accepting an invite', () => {

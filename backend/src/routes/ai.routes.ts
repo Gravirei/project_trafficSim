@@ -577,12 +577,7 @@ router.post(
         } else if (event.type === 'navigate') {
           write('navigate', { href: event.href, title: event.title, path: event.path });
         } else if (event.type === 'refusal') {
-          write('refusal', {
-            topic: event.topic,
-            title: event.title,
-            explanation: event.explanation,
-            tabs: event.tabs,
-          });
+          write('refusal', { items: event.items });
         } else {
           write('error', { message: event.message, kind: event.kind });
         }

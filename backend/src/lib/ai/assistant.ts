@@ -8,8 +8,9 @@ import {
   type ChatRequest,
   type ChatResponse,
 } from './provider';
-import { dataBlock, systemPrompt } from './prompt';
+import { dataBlock, systemPrompt, CARD_RULE } from './prompt';
 import { callTool, selectTools, shortArgs } from './tools';
+import { maintainerContext } from './tools/console';
 import type { ChatTool } from './provider';
 import { findJunctionByCode } from './tools/lookup';
 import { catalogueModel } from './catalogue';
@@ -40,15 +41,17 @@ export type AssistantEvent =
   | { type: 'card'; cardType: string; payload: unknown }
   /** A page the assistant offered to open, with the filters already in the link. */
   | { type: 'navigate'; href: string; title: string; path: string }
-  /** Something the assistant can never do; the panel shows the refusal card. */
-  | {
-      type: 'refusal';
-      topic: string;
-      title: string;
-      explanation: string;
-      tabs: Array<{ label: string; tab: string }>;
-    }
+  /** Something the assistant can never do; the panel shows one refusal card. */
+  | { type: 'refusal'; items: RefusalItem[] }
   | { type: 'error'; message: string; kind: string | null };
+
+/** One thing the assistant can never do. A turn's refusals travel together. */
+export interface RefusalItem {
+  topic: string;
+  title: string;
+  explanation: string;
+  tabs: Array<{ label: string; tab: string }>;
+}
 
 export type ModelCall = (request: ChatRequest) => Promise<ChatResponse>;
 
@@ -201,6 +204,11 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
     stop: 'answer',
   };
 
+  /** However many times the model refuses, the turn shows one card listing them. */
+  const refusals: RefusalItem[] = [];
+  /** Whether this turn put a card on screen, which limits the answer to a sentence. */
+  let cardShown = false;
+
   const junction = opts.junctionCode ? await findJunctionByCode(opts.junctionCode) : null;
   const junctionId =
     junction && (ctx.junctionIds === null || ctx.junctionIds.includes(junction.id))
@@ -300,9 +308,11 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
     }
     if (outcome.action) {
       result.actions.push(outcome.action.id);
+      cardShown = true;
       emit({ type: 'action', actionId: outcome.action.id });
     }
     if (outcome.card) {
+      cardShown = true;
       emit({ type: 'card', cardType: outcome.card.type, payload: outcome.card.payload });
     }
     if (outcome.navigate) {
@@ -313,8 +323,8 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
         path: outcome.navigate.path,
       });
     }
-    if (outcome.refusal) {
-      emit({ type: 'refusal', ...outcome.refusal });
+    if (outcome.refusal && !refusals.some((entry) => entry.topic === outcome.refusal?.topic)) {
+      refusals.push(outcome.refusal);
     }
     if (name === 'run_experiment' && outcome.ok) ctx.experimentRuns++;
     return outcome;
@@ -388,19 +398,36 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
       return result;
     }
 
-    const messages: ChatMessage[] = [
-      { role: 'system', content: system },
-      ...opts.history,
-      { role: 'user', content: opts.message },
-    ];
-    const { specs } = await selectTools(ctx, {
+    const { specs, groups } = await selectTools(ctx, {
       route: opts.route,
       message: opts.message,
       used: opts.used ?? [],
     });
+
+    // A request about the people who maintain the network starts with their
+    // names and the zones already in front of the model, so it does not spend
+    // a call looking them up. The roster is administrator work, like its tools.
+    const aboutPeople = groups.some(
+      (group) => group === 'maintainers' || group === 'actions:people'
+    );
+    const context = ctx.role === 'ADMIN' && aboutPeople ? await maintainerContext() : null;
+
+    const messages: ChatMessage[] = [
+      { role: 'system', content: system },
+      ...opts.history,
+      {
+        role: 'user',
+        content: context ? `${opts.message}\n\n${dataBlock('context', context)}` : opts.message,
+      },
+    ];
     let calls = 0;
+    let cardRuleApplied = false;
 
     for (;;) {
+      if (cardShown && !cardRuleApplied) {
+        cardRuleApplied = true;
+        messages[0] = { ...messages[0], content: `${messages[0].content}\n\n${CARD_RULE}` };
+      }
       const response = await ask(messages, calls < MAX_TOOL_CALLS ? specs : undefined);
       if (!response) {
         result.stop = 'cap';
@@ -482,6 +509,7 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
     emit({ type: 'error', message: reason, kind: failure?.kind ?? null });
   }
 
+  if (refusals.length > 0) emit({ type: 'refusal', items: refusals });
   await stream(result.answer || 'I could not produce an answer to that. Nothing was changed.');
   return result;
 }

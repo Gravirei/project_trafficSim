@@ -13,7 +13,13 @@ import {
 import { Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useSession } from '@/components/auth/SessionProvider';
-import type { ApiAiMessage, ApiAssistantAction, ApiChatEvent, ApiSummary } from '@/lib/api/types';
+import type {
+  ApiAiMessage,
+  ApiAssistantAction,
+  ApiChatEvent,
+  ApiRefusalItem,
+  ApiSummary,
+} from '@/lib/api/types';
 
 /**
  * The assistant's state, shared by the orb, the panel and any page with an
@@ -44,13 +50,7 @@ export type UiCard =
   | { kind: 'action'; action: ApiAssistantAction }
   | { kind: 'summary'; summary: ApiSummary }
   | { kind: 'navigate'; href: string; title: string; path: string }
-  | {
-      kind: 'refusal';
-      topic: string;
-      title: string;
-      explanation: string;
-      tabs: Array<{ label: string; tab: string }>;
-    };
+  | { kind: 'refusal'; items: ApiRefusalItem[] };
 
 export interface UiMessage {
   id: string;
@@ -431,16 +431,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
         } else if (event.type === 'refusal') {
           patch((message) => ({
             ...message,
-            cards: [
-              ...message.cards,
-              {
-                kind: 'refusal',
-                topic: event.topic,
-                title: event.title,
-                explanation: event.explanation,
-                tabs: event.tabs,
-              },
-            ],
+            cards: [...message.cards, { kind: 'refusal', items: event.items }],
           }));
         } else if (event.type === 'error') {
           patch((message) => ({ ...message, failed: true, errorKind: event.kind ?? null }));

@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import type { ApiRefusalItem } from '@/lib/api/types';
 import { levelOf } from './levels';
 
 /**
- * The refusal card: something the assistant can never do, and where a person
- * does it instead.
+ * The refusal card: the things the assistant can never do, and where a person
+ * does them instead. One card lists everything a turn refused.
  */
 
 const ROUTES: Record<string, string> = {
@@ -13,28 +14,32 @@ const ROUTES: Record<string, string> = {
   audit: '/app/admin/audit',
 };
 
-export function RefusalCard({
-  title,
-  explanation,
-  tabs,
-}: {
-  title: string;
-  explanation: string;
-  tabs: Array<{ label: string; tab: string }>;
-}) {
+export function RefusalCard({ items }: { items: ApiRefusalItem[] }) {
   const level = levelOf(3);
+  const tabs = items
+    .flatMap((item) => item.tabs)
+    .filter((tab, index, all) => all.findIndex((other) => other.tab === tab.tab) === index);
+  const heading = items.length === 1 ? items[0].title : "I can't do these things";
+
   return (
     <section className="axc-card c3 axc-refuse" role="region" aria-labelledby="axc-refusal-title">
       <div className="axc-ch">
         <span className={`risk ${level.className}`}>{level.label}</span>
-        <b id="axc-refusal-title">{title}</b>
+        <b id="axc-refusal-title">{heading}</b>
       </div>
 
       <div className="axc-cb">
         <span className="axc-lock" aria-hidden="true">
           ✕
         </span>
-        <div>{explanation}</div>
+        <div>
+          {items.map((item) => (
+            <div key={item.topic}>
+              {items.length > 1 && <b>{item.title}</b>}
+              <div>{item.explanation}</div>
+            </div>
+          ))}
+        </div>
       </div>
 
       <div className="axc-cf">

@@ -113,14 +113,7 @@ function Answer({ message, onNavigate }: { message: UiMessage; onNavigate: () =>
                 />
               );
             }
-            return (
-              <RefusalCard
-                key={`refusal-${index}`}
-                title={card.title}
-                explanation={card.explanation}
-                tabs={card.tabs}
-              />
-            );
+            return <RefusalCard key={`refusal-${index}`} items={card.items} />;
           })}
         </div>
       )}

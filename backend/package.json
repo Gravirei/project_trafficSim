@@ -17,6 +17,7 @@
     "db:test:prepare": "tsx src/scripts/prepareTestDb.ts",
     "db:clean-test-experiments": "tsx src/scripts/cleanTestExperiments.ts",
     "db:clean-test-users": "tsx src/scripts/cleanTestUsers.ts",
+    "db:clean-verification": "tsx src/scripts/cleanVerificationLeftovers.ts",
     "db:setup": "node ../scripts/db-setup.mjs",
     "db:setup:schema-only": "node ../scripts/db-setup.mjs --schema-only",
     "db:setup:seed-only": "node ../scripts/db-setup.mjs --seed-only",

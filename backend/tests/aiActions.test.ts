@@ -5,6 +5,7 @@ import app from '../src/app';
 import pool from '../src/config/db';
 import { env } from '../src/config/env';
 import { AiModel } from '../src/models/ai.model';
+import { AiActionModel } from '../src/models/aiAction.model';
 import { AiChatModel } from '../src/models/aiChat.model';
 import { simServer } from '../src/engine/simServer';
 import { controllableJunctionIds } from '../src/lib/access';
@@ -129,7 +130,9 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await pool.query("DELETE FROM users WHERE username = 'ai-action-invitee'");
+  await pool.query('DELETE FROM users WHERE username = ANY($1::text[])', [
+    ['ai-action-invitee', 'ai-action-resend', 'ai-action-expiry', 'ai-action-doomed'],
+  ]);
   await pool.query('DELETE FROM shift WHERE user_id IN ($1, $2)', [
     aliceId,
     (await pool.query<{ id: number }>('SELECT id FROM users WHERE username = $1', [BOB])).rows[0]
@@ -362,6 +365,73 @@ describe('an approval is re-checked against the world', () => {
   });
 });
 
+describe('a card nobody decided in time', () => {
+  it('reads as expired before the sweep reaches the row, and the sweep closes it', async () => {
+    const ctx = await ctxFor(adminId, 'ADMIN', conversationId);
+    const { id } = await propose(ctx, 'set_shifts', {
+      changes: [{ username: ALICE, day: '2026-12-14', kind: 'M' }],
+    });
+    await pool.query(
+      "UPDATE ai_action SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1",
+      [id]
+    );
+
+    const raw = await pool.query<{ status: string }>('SELECT status FROM ai_action WHERE id = $1', [
+      id,
+    ]);
+    expect(raw.rows[0].status).toBe('pending');
+    expect((await AiActionModel.get(id))?.status).toBe('expired');
+
+    const card = await read(id);
+    expect(card.body.data.status).toBe('expired');
+
+    const swept = await pool.query<{ status: string }>(
+      'SELECT status FROM ai_action WHERE id = $1',
+      [id]
+    );
+    expect(swept.rows[0].status).toBe('expired');
+  });
+
+  it('comes back expired in the cards a reopened panel restores', async () => {
+    const ctx = await ctxFor(adminId, 'ADMIN', conversationId);
+    const { id } = await propose(ctx, 'set_shifts', {
+      changes: [{ username: ALICE, day: '2026-12-14', kind: 'M' }],
+    });
+    await pool.query(
+      "UPDATE ai_action SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1",
+      [id]
+    );
+
+    const restored = await request(app)
+      .get('/api/ai/actions')
+      .query({ conversationId })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(restored.status).toBe(200);
+    const found = restored.body.data.find((entry: { id: string }) => entry.id === id);
+    expect(found.status).toBe('expired');
+  });
+
+  it('does not count against the three cards waiting', async () => {
+    const ctx = await ctxFor(adminId, 'ADMIN', conversationId);
+    const days = ['2026-12-14', '2026-12-15', '2026-12-16'];
+    const ids: string[] = [];
+    for (const day of days) {
+      ids.push(
+        (await propose(ctx, 'set_shifts', { changes: [{ username: ALICE, day, kind: 'M' }] })).id
+      );
+    }
+    await pool.query(
+      "UPDATE ai_action SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1",
+      [ids[0]]
+    );
+
+    const fourth = await propose(ctx, 'set_shifts', {
+      changes: [{ username: ALICE, day: '2026-12-17', kind: 'M' }],
+    });
+    expect(fourth.id).toBeDefined();
+  });
+});
+
 describe('who may see and decide', () => {
   it('offers a maintainer only the actions their permissions allow', async () => {
     const ctx = await ctxFor(aliceId, 'MAINTAINER', conversationId);
@@ -586,6 +656,30 @@ describe('every action kind', () => {
     expect(JSON.stringify(messages.rows)).not.toContain('/invite/');
 
     await pool.query("DELETE FROM users WHERE username = 'ai-action-resend'");
+  });
+
+  it('gives an invite 48 hours, and the card says so', async () => {
+    const ctx = await ctxFor(adminId, 'ADMIN', conversationId);
+    const { id } = await propose(ctx, 'invite_maintainer', {
+      fullName: 'Expiry Test',
+      username: 'ai-action-expiry',
+      email: 'ai-action-expiry@example.com',
+      template: 'trainee',
+      zones: [],
+      method: 'link',
+    });
+
+    const card = await read(id);
+    expect(card.body.data.preview.doneNote).toBe(
+      'Invite expires in 48 h. Recorded in the audit log.'
+    );
+    expect((await approve(id)).status).toBe(200);
+
+    const invite = await pool.query<{ hours: string }>(
+      `SELECT EXTRACT(EPOCH FROM (expires_at - created_at)) / 3600 AS hours
+         FROM invite WHERE user_id = (SELECT id FROM users WHERE username = 'ai-action-expiry')`
+    );
+    expect(Number(invite.rows[0].hours)).toBeCloseTo(48, 1);
   });
 });
 
