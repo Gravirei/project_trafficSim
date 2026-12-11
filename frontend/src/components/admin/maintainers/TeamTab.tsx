@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import type { ApiMaintainer, ApiMaintainerStatus } from '@/lib/api/types';
-import { STATUS_LABEL, available, avatarColour, initials, lastLine, mmss } from './shared';
+import { STATUS_KEY, available, avatarColour, initials, useMaintainerFormat } from './shared';
 
 /**
  * The Team tab: everyone, filtered, as cards or as a table.
@@ -11,10 +12,11 @@ import { STATUS_LABEL, available, avatarColour, initials, lastLine, mmss } from 
 const STATUS_ORDER: ApiMaintainerStatus[] = ['on', 'off', 'leave', 'invited', 'suspended'];
 
 function Status({ status }: { status: ApiMaintainerStatus }) {
+  const t = useTranslations('maintainers');
   return (
     <span className={`st ${status}`}>
       <i aria-hidden="true" />
-      {STATUS_LABEL[status]}
+      {t(STATUS_KEY[status])}
     </span>
   );
 }
@@ -46,11 +48,18 @@ export function ZoneChip({
   color: string | null;
   role: 'primary' | 'backup';
 }) {
+  const t = useTranslations('maintainers');
+  const roleLabel = t(`roles.${role}`);
   return (
-    <span className={`zc ${role === 'backup' ? 'backup' : ''}`} title={role}>
+    <span className={`zc ${role === 'backup' ? 'backup' : ''}`} title={roleLabel}>
       <i style={{ background: color ?? 'var(--ink-3)' }} aria-hidden="true" />
       {name}
-      {role === 'backup' ? ' · backup' : ''}
+      {role === 'backup' && (
+        <>
+          {' · '}
+          {roleLabel}
+        </>
+      )}
     </span>
   );
 }
@@ -64,6 +73,9 @@ export function TeamTab({
   zones: Array<{ id: number; name: string }>;
   onOpen: (id: number) => void;
 }) {
+  const t = useTranslations('maintainers');
+  const { lastLine, mmss, num } = useMaintainerFormat();
+
   const [search, setSearch] = useState('');
   const [zone, setZone] = useState<number | null>(null);
   const [statuses, setStatuses] = useState<ApiMaintainerStatus[]>([]);
@@ -101,23 +113,23 @@ export function TeamTab({
     );
 
   return (
-    <section className="pane" aria-label="Team">
+    <section className="pane" aria-label={t('tabs.team')}>
       <div className="toolbar">
         <input
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search name, username, junction…"
-          aria-label="Search maintainers"
+          placeholder={t('team.searchPlaceholder')}
+          aria-label={t('team.searchLabel')}
         />
         <select
           value={zone ?? ''}
           onChange={(event) =>
             setZone(event.target.value === '' ? null : Number(event.target.value))
           }
-          aria-label="Filter by zone"
+          aria-label={t('team.zoneFilterLabel')}
         >
-          <option value="">All zones</option>
+          <option value="">{t('team.allZones')}</option>
           {zones.map((entry) => (
             <option key={entry.id} value={entry.id}>
               {entry.name}
@@ -131,7 +143,8 @@ export function TeamTab({
             aria-pressed={statuses.length === 0}
             onClick={() => setStatuses([])}
           >
-            All<span className="n">{people.length}</span>
+            {t('common.all')}
+            <span className="n">{num(people.length)}</span>
           </button>
           {STATUS_ORDER.map((status) => (
             <button
@@ -141,25 +154,25 @@ export function TeamTab({
               aria-pressed={statuses.includes(status)}
               onClick={() => toggleStatus(status)}
             >
-              {STATUS_LABEL[status]}
-              <span className="n">{counts.get(status) ?? 0}</span>
+              {t(STATUS_KEY[status])}
+              <span className="n">{num(counts.get(status) ?? 0)}</span>
             </button>
           ))}
         </div>
         <span className="sp" />
-        <div className="seg" role="group" aria-label="View">
+        <div className="seg" role="group" aria-label={t('team.viewLabel')}>
           <button type="button" aria-pressed={!table} onClick={() => setTable(false)}>
-            Cards
+            {t('team.viewCards')}
           </button>
           <button type="button" aria-pressed={table} onClick={() => setTable(true)}>
-            Table
+            {t('team.viewTable')}
           </button>
         </div>
       </div>
 
       {filtered.length === 0 ? (
         <div className="hint" style={{ padding: '24px 0' }}>
-          No maintainers match.{' '}
+          {t('team.noMatch')}{' '}
           <button
             type="button"
             className="linkbtn"
@@ -169,20 +182,20 @@ export function TeamTab({
               setStatuses([]);
             }}
           >
-            Clear filters
+            {t('team.clearFilters')}
           </button>
         </div>
       ) : table ? (
         <table className="tbl2">
           <thead>
             <tr>
-              <th>Maintainer</th>
-              <th>Status</th>
-              <th>Zones</th>
-              <th>Junctions</th>
-              <th>Open</th>
-              <th>Median ack</th>
-              <th>Last activity</th>
+              <th>{t('team.col.maintainer')}</th>
+              <th>{t('team.col.status')}</th>
+              <th>{t('team.col.zones')}</th>
+              <th>{t('team.col.junctions')}</th>
+              <th>{t('team.col.open')}</th>
+              <th>{t('team.col.medianAck')}</th>
+              <th>{t('team.col.lastActivity')}</th>
             </tr>
           </thead>
           <tbody>
@@ -216,8 +229,8 @@ export function TeamTab({
                     {person.zones.length === 0 && <span className="hint">—</span>}
                   </div>
                 </td>
-                <td className="num">{person.junctionCount}</td>
-                <td className="num">{person.openItems}</td>
+                <td className="num">{num(person.junctionCount)}</td>
+                <td className="num">{num(person.openItems)}</td>
                 <td className="num">{mmss(person.medianAckSeconds)}</td>
                 <td style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>{lastLine(person)}</td>
               </tr>
@@ -261,30 +274,28 @@ export function TeamTab({
                     ))
                 ) : (
                   <span className="hint">
-                    {person.status === 'invited'
-                      ? 'Zones are assigned once the invite is accepted'
-                      : 'No zones'}
+                    {person.status === 'invited' ? t('team.zonesAfterInvite') : t('team.noZones')}
                   </span>
                 )}
               </div>
 
               <div className="figs">
                 <div>
-                  <b>{person.junctionCount}</b>
-                  <span>junctions</span>
+                  <b>{num(person.junctionCount)}</b>
+                  <span>{t('team.figJunctions')}</span>
                 </div>
                 <div>
-                  <b>{person.openItems}</b>
-                  <span>open items</span>
+                  <b>{num(person.openItems)}</b>
+                  <span>{t('team.figOpenItems')}</span>
                 </div>
                 <div>
                   <b>{mmss(person.medianAckSeconds)}</b>
-                  <span>median ack</span>
+                  <span>{t('team.figMedianAck')}</span>
                 </div>
               </div>
 
               {available(person) && (
-                <div className="load" title={`Workload: ${person.openItems} open items`}>
+                <div className="load" title={t('team.workload', { count: person.openItems })}>
                   <i
                     style={{
                       width: `${(person.openItems / maxOpen) * 100}%`,

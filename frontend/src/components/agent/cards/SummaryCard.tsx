@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import type { ApiSummary, ApiSummaryQuery } from '@/lib/api/types';
-import { levelOf } from './levels';
+import { levelLabel, levelOf } from './levels';
 
 /**
  * The summary card: the numbers for a period, straight from the database.
@@ -13,15 +14,16 @@ import { levelOf } from './levels';
  * figures on the card are the same ones the assistant was given.
  */
 
-const PERIODS: Array<{ key: ApiSummaryQuery['preset']; label: string }> = [
-  { key: 'today', label: 'Today' },
-  { key: '7d', label: '7 days' },
-  { key: 'day', label: 'A day' },
-  { key: 'month', label: 'This month' },
+const PERIODS: Array<{ preset: ApiSummaryQuery['preset']; labelKey: string }> = [
+  { preset: 'today', labelKey: 'summary.period.today' },
+  { preset: '7d', labelKey: 'summary.period.sevenDays' },
+  { preset: 'day', labelKey: 'summary.period.day' },
+  { preset: 'month', labelKey: 'summary.period.month' },
 ];
 
 /** The wait series as a line, with a gap where a period has no data. */
 function Spark({ series }: { series: ApiSummary['series'] }) {
+  const t = useTranslations('agent');
   const values = series.map((point) => point.wait);
   const known = values.filter((value): value is number => value !== null);
   if (known.length === 0) return null;
@@ -47,7 +49,7 @@ function Spark({ series }: { series: ApiSummary['series'] }) {
       viewBox={`0 0 ${W} ${H}`}
       preserveAspectRatio="none"
       role="img"
-      aria-label="Average wait over the period"
+      aria-label={t('summary.sparkLabel')}
     >
       <path d={d} fill="none" stroke="var(--mint-2)" strokeWidth={2.5} />
     </svg>
@@ -64,6 +66,7 @@ export function SummaryCard({
   onToast: (message: string) => void;
 }) {
   const { api } = useSession();
+  const t = useTranslations('agent');
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState<'day' | 'range' | null>(null);
   const [date, setDate] = useState(summary.range.to);
@@ -80,7 +83,7 @@ export function SummaryCard({
       onSummary(await api.getAiSummary(query));
       setPicking(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'That period could not be read.');
+      setError(err instanceof Error ? err.message : t('error.period'));
     } finally {
       setBusy(false);
     }
@@ -88,7 +91,7 @@ export function SummaryCard({
 
   const copy = async () => {
     const lines = [
-      `Summary · ${summary.range.label}`,
+      t('summary.title', { range: summary.range.label }),
       ...summary.kpis.map(
         (kpi) => `${kpi.value} ${kpi.label}${kpi.delta ? ` (${kpi.delta})` : ''}`
       ),
@@ -96,33 +99,33 @@ export function SummaryCard({
     ];
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
-      onToast('Copied');
+      onToast(t('toast.copied'));
     } catch {
-      onToast('Copy failed');
+      onToast(t('toast.copyFailedShort'));
     }
   };
 
   return (
     <section className="axc-card" role="region" aria-labelledby="axc-summary-title">
       <div className="axc-ch">
-        <span className={`risk ${level.className}`}>{level.label}</span>
-        <b id="axc-summary-title">Summary · {summary.range.label}</b>
+        <span className={`risk ${level.className}`}>{levelLabel(t, 0)}</span>
+        <b id="axc-summary-title">{t('summary.title', { range: summary.range.label })}</b>
       </div>
 
       <div className="axc-cb">
-        <div className="axc-period" role="group" aria-label="Period">
+        <div className="axc-period" role="group" aria-label={t('summary.periodLabel')}>
           {PERIODS.map((period) => (
             <button
-              key={period.key}
+              key={period.preset}
               type="button"
-              aria-pressed={summary.preset === period.key && picking === null}
+              aria-pressed={summary.preset === period.preset && picking === null}
               disabled={busy}
               onClick={() => {
-                if (period.key === 'day') setPicking('day');
-                else void load({ preset: period.key });
+                if (period.preset === 'day') setPicking('day');
+                else void load({ preset: period.preset });
               }}
             >
-              {period.label}
+              {t(period.labelKey)}
             </button>
           ))}
           <button
@@ -131,24 +134,24 @@ export function SummaryCard({
             disabled={busy}
             onClick={() => setPicking('range')}
           >
-            Pick dates…
+            {t('summary.pickDates')}
           </button>
         </div>
 
         {picking === 'day' && (
           <label className="axc-typed">
-            <span>Which day</span>
+            <span>{t('summary.whichDay')}</span>
             <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
           </label>
         )}
         {picking === 'range' && (
           <div style={{ display: 'grid', gap: 8 }}>
             <label className="axc-typed">
-              <span>From</span>
+              <span>{t('summary.from')}</span>
               <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
             </label>
             <label className="axc-typed">
-              <span>To</span>
+              <span>{t('summary.to')}</span>
               <input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
             </label>
           </div>
@@ -165,7 +168,7 @@ export function SummaryCard({
                 )
               }
             >
-              Show
+              {t('summary.show')}
             </button>
           </div>
         )}
@@ -183,7 +186,7 @@ export function SummaryCard({
         </div>
 
         <div>
-          <div className="axc-hint">Average wait</div>
+          <div className="axc-hint">{t('summary.avgWait')}</div>
           <Spark series={summary.series} />
         </div>
 
@@ -193,9 +196,7 @@ export function SummaryCard({
           </div>
         )}
 
-        <div className="axc-hint">
-          The numbers come from the database; the AI only writes the sentences.
-        </div>
+        <div className="axc-hint">{t('summary.sourceNote')}</div>
       </div>
 
       <div className="axc-cf">
@@ -203,14 +204,14 @@ export function SummaryCard({
           className="btn ghost"
           href={`/app/analytics?range=${summary.preset === 'today' ? '24h' : '7d'}`}
         >
-          Open in Analytics
+          {t('summary.openAnalytics')}
         </Link>
         <Link className="btn ghost" href="/app/history">
-          Open History
+          {t('summary.openHistory')}
         </Link>
         <span className="sp" />
         <button type="button" className="btn ghost" onClick={() => void copy()}>
-          Copy
+          {t('card.copy')}
         </button>
       </div>
     </section>

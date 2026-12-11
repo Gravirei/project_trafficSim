@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import type {
   ApiAiMessage,
@@ -110,37 +111,37 @@ const OPEN_KEY = 'greenwave-orb-open';
 const NUDGED_KEY = 'greenwave-orb-nudged';
 const POLL_MS = 15_000;
 
-const PAGES: Array<{ prefix: string; title: string; key: string }> = [
-  { prefix: '/app/inbox', title: 'Agent inbox', key: 'inbox' },
-  { prefix: '/app/map', title: 'Network map', key: 'map' },
-  { prefix: '/app/analytics', title: 'Analytics', key: 'analytics' },
-  { prefix: '/app/history', title: 'History', key: 'history' },
-  { prefix: '/app/experiments', title: 'Experiments', key: 'experiments' },
-  { prefix: '/app/my-junctions', title: 'My junctions', key: 'dashboard' },
-  { prefix: '/app/admin/ai', title: 'AI control', key: 'ai' },
-  { prefix: '/app/admin', title: 'Administration', key: 'dashboard' },
-  { prefix: '/app', title: 'Dashboard', key: 'dashboard' },
+const PAGES: Array<{ prefix: string; page: string; key: string }> = [
+  { prefix: '/app/inbox', page: 'page.inbox', key: 'inbox' },
+  { prefix: '/app/map', page: 'page.map', key: 'map' },
+  { prefix: '/app/analytics', page: 'page.analytics', key: 'analytics' },
+  { prefix: '/app/history', page: 'page.history', key: 'history' },
+  { prefix: '/app/experiments', page: 'page.experiments', key: 'experiments' },
+  { prefix: '/app/my-junctions', page: 'page.myJunctions', key: 'dashboard' },
+  { prefix: '/app/admin/ai', page: 'page.aiControl', key: 'ai' },
+  { prefix: '/app/admin', page: 'page.administration', key: 'dashboard' },
+  { prefix: '/app', page: 'page.dashboard', key: 'dashboard' },
 ];
 
 /** Suggested questions, by page. The same set the approved demo offered. */
 const CHIPS: Record<string, string[]> = {
-  dashboard: ['What needs my attention?', 'Why is T14 slow?', 'Summarise the last hour'],
-  inbox: ['Triage my inbox', 'Why is T14 slow?', 'What needs my attention?'],
-  map: ['Which roads are congested?', 'Why is T14 slow?', 'What needs my attention?'],
-  analytics: ['Explain this trend', 'Which junction got worse today?', 'Summarise the last hour'],
-  history: ['What happened at 15:04?', 'Why is T14 slow?'],
-  experiments: ['Design an experiment for T01 evening peak', 'Is the AI helping?'],
-  ai: ['Is the AI helping?', 'What needs my attention?'],
+  dashboard: ['chip.needsAttention', 'chip.whyT14Slow', 'chip.summariseLastHour'],
+  inbox: ['chip.triageInbox', 'chip.whyT14Slow', 'chip.needsAttention'],
+  map: ['chip.congestedRoads', 'chip.whyT14Slow', 'chip.needsAttention'],
+  analytics: ['chip.explainTrend', 'chip.worseToday', 'chip.summariseLastHour'],
+  history: ['chip.whatHappened', 'chip.whyT14Slow'],
+  experiments: ['chip.designExperiment', 'chip.isAiHelping'],
+  ai: ['chip.isAiHelping', 'chip.needsAttention'],
 };
 
-function pageFor(pathname: string): { title: string; key: string } {
+function pageFor(pathname: string): { page: string; key: string } {
   const match = PAGES.find(
     (page) => pathname === page.prefix || pathname.startsWith(`${page.prefix}/`)
   );
-  return match ?? { title: 'Console', key: 'dashboard' };
+  return match ?? { page: 'page.console', key: 'dashboard' };
 }
 
-function toUiMessage(message: ApiAiMessage): UiMessage {
+function toUiMessage(message: ApiAiMessage, t: (key: string) => string): UiMessage {
   return {
     id: message.id,
     role: message.role,
@@ -155,7 +156,7 @@ function toUiMessage(message: ApiAiMessage): UiMessage {
       done: true,
       ok: call.ok,
     })),
-    proposals: message.proposals.map((id) => ({ id, title: 'Proposal' })),
+    proposals: message.proposals.map((id) => ({ id, title: t('proposal') })),
     cards: [],
   };
 }
@@ -179,6 +180,7 @@ function JunctionWatcher({ onChange }: { onChange: (junction: string | null) => 
 export function AgentProvider({ children }: { children: ReactNode }) {
   const { api, session } = useSession();
   const pathname = usePathname();
+  const t = useTranslations('agent');
 
   const [open, setOpenState] = useState(false);
   const [messages, setMessages] = useState<UiMessage[]>([]);
@@ -284,7 +286,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
         const { messages: stored } = await api.getAiConversation(list[0].id);
         if (cancelled) return;
         setConversationId(list[0].id);
-        const restored = stored.map(toUiMessage);
+        const restored = stored.map((message) => toUiMessage(message, t));
         // Cards come back from the action rows, with their real status, never
         // from anything the model wrote.
         const actions = await api.listAiActions(list[0].id).catch(() => [] as ApiAssistantAction[]);
@@ -315,7 +317,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [api]);
+  }, [api, t]);
 
   const page = useMemo(() => pageFor(pathname), [pathname]);
 
@@ -450,15 +452,15 @@ export function AgentProvider({ children }: { children: ReactNode }) {
         )
         .catch((err: unknown) => {
           if (err instanceof Error && err.name === 'AbortError') return;
-          const reason = err instanceof Error ? err.message : 'The assistant could not be reached.';
+          const reason = err instanceof Error ? err.message : t('error.unreachable');
           patch((message) => ({ ...message, text: reason, failed: true }));
         })
         .finally(() => {
           setBusy(false);
-          setAnnouncement('Greenwave AI has answered.');
+          setAnnouncement(t('announce.answered'));
         });
     },
-    [api, busy, conversationId, junctionCode, pathname, setOpen]
+    [api, busy, conversationId, junctionCode, pathname, setOpen, t]
   );
 
   const newConversation = useCallback(() => {
@@ -502,8 +504,8 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       asleep: autonomy === 'off' || modelState !== 'ready' || !orbEnabled,
       isAdmin: Boolean(isAdmin),
       testModel,
-      pageTitle: page.title,
-      chips: CHIPS[page.key] ?? CHIPS.dashboard,
+      pageTitle: t(page.page),
+      chips: (CHIPS[page.key] ?? CHIPS.dashboard).map((chip) => t(chip)),
       ask,
       newConversation,
       announcement,
@@ -533,6 +535,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       orbEnabled,
       page,
       setOpen,
+      t,
       testModel,
     ]
   );

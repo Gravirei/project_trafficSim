@@ -2,15 +2,15 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import type { ApiActivityEntry, ApiMaintainer } from '@/lib/api/types';
 import {
   ACTIVITY_KINDS,
   avatarColour,
-  clock,
-  dayHeading,
   dhakaDay,
   initials,
   todayDhaka,
+  useMaintainerFormat,
 } from './shared';
 
 /**
@@ -18,8 +18,6 @@ import {
  * grouped by day. A mode change that is still in force is flagged with the
  * inbox suggestion that would undo it.
  */
-
-const KIND_TEXT = new Map(ACTIVITY_KINDS);
 
 /** A cell that a spreadsheet would read as a formula is neutralised. */
 function cell(value: string): string {
@@ -40,15 +38,18 @@ export function ActivityTab({
   onUser: (id: number | null) => void;
   onToast: (message: string) => void;
 }) {
+  const t = useTranslations('maintainers');
+  const { clock, dayHeading, kindLabel } = useMaintainerFormat();
+
   const [kind, setKind] = useState('all');
   const today = todayDhaka();
 
   const nameOf = (entry: ApiActivityEntry): string => {
-    if (entry.userId === null) return entry.username ?? 'deleted user';
+    if (entry.userId === null) return entry.username ?? t('activity.deletedUser');
     return (
       people.find((person) => person.id === entry.userId)?.fullName ??
       entry.username ??
-      'deleted user'
+      t('activity.deletedUser')
     );
   };
 
@@ -72,14 +73,21 @@ export function ActivityTab({
 
   const exportCsv = () => {
     const lines = [
-      ['When', 'Person', 'Kind', 'Junction', 'What', 'Still in force'],
+      [
+        t('activity.csv.when'),
+        t('activity.csv.person'),
+        t('activity.csv.kind'),
+        t('activity.csv.junction'),
+        t('activity.csv.what'),
+        t('activity.csv.stillInForce'),
+      ],
       ...rows.map((entry) => [
         entry.at,
         nameOf(entry),
-        entry.kind,
+        kindLabel(entry.kind),
         entry.junction ?? '',
         entry.text,
-        entry.flagged ? 'yes' : 'no',
+        entry.flagged ? t('activity.csv.yes') : t('activity.csv.no'),
       ]),
     ];
     const csv = lines.map((line) => line.map(cell).join(',')).join('\n');
@@ -89,14 +97,14 @@ export function ActivityTab({
     anchor.download = `maintainer-activity-${today}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
-    onToast(`Exported ${rows.length} entries`);
+    onToast(t('toast.exported', { count: rows.length }));
   };
 
   return (
-    <section className="pane" aria-label="Activity">
+    <section className="pane" aria-label={t('tabs.activity')}>
       <div className="toolbar">
         <div className="chips">
-          {ACTIVITY_KINDS.map(([key, label]) => (
+          {ACTIVITY_KINDS.map(([key, keyPath]) => (
             <button
               key={key}
               type="button"
@@ -104,7 +112,7 @@ export function ActivityTab({
               aria-pressed={kind === key}
               onClick={() => setKind(key)}
             >
-              {label}
+              {t(keyPath)}
             </button>
           ))}
         </div>
@@ -113,9 +121,9 @@ export function ActivityTab({
           onChange={(event) =>
             onUser(event.target.value === '' ? null : Number(event.target.value))
           }
-          aria-label="Person"
+          aria-label={t('activity.personLabel')}
         >
-          <option value="">Everyone</option>
+          <option value="">{t('activity.everyone')}</option>
           {people.map((person) => (
             <option key={person.id} value={person.id}>
               {person.fullName}
@@ -129,12 +137,12 @@ export function ActivityTab({
           onClick={exportCsv}
           disabled={rows.length === 0}
         >
-          Export CSV
+          {t('activity.export')}
         </button>
       </div>
 
       <div className="feed">
-        {days.length === 0 && <div className="hint">No activity matches.</div>}
+        {days.length === 0 && <div className="hint">{t('activity.noMatch')}</div>}
         {days.map(([day, list]) => (
           <div key={day}>
             <div className="day">{dayHeading(day, today)}</div>
@@ -155,7 +163,7 @@ export function ActivityTab({
                     <b>{name}</b> {entry.text}
                     {entry.flagged && (
                       <div className="note">
-                        {entry.junction} is still not on adaptive control.{' '}
+                        {t('activity.notAdaptive', { junction: entry.junction ?? '' })}{' '}
                         <Link
                           href={
                             entry.suggestionId
@@ -163,14 +171,14 @@ export function ActivityTab({
                               : '/app/inbox'
                           }
                         >
-                          Review the suggestion in the inbox →
+                          {t('activity.reviewSuggestion')}
                         </Link>
                       </div>
                     )}
                   </div>
                   <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                     {entry.junction && <span className="code">{entry.junction}</span>}
-                    <span className="k">{KIND_TEXT.get(entry.kind) ?? entry.kind}</span>
+                    <span className="k">{kindLabel(entry.kind)}</span>
                   </span>
                 </div>
               );

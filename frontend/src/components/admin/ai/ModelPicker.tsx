@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useFormatter, useNow, useTranslations } from 'next-intl';
 import type { ApiAiModel, ApiAiModelMeta } from '@/lib/api/types';
 
 /**
@@ -16,44 +17,57 @@ const MAX_ROWS = 100;
 
 type Sort = 'price' | 'context' | 'name';
 
-function contextLabel(tokens: number | null | undefined): string {
+/** What `useFormatter()` hands over, and what `useTranslations()` hands over. */
+type Format = ReturnType<typeof useFormatter>;
+type Translate = (key: string, values?: Record<string, string | number>) => string;
+
+function contextLabel(tokens: number | null | undefined, format: Format): string {
   if (tokens === null || tokens === undefined) return '—';
-  if (tokens >= 1_000_000) return `${Math.round(tokens / 1_000_000)}M`;
-  return `${Math.round(tokens / 1000)}k`;
+  return format.number(tokens, { notation: 'compact', maximumFractionDigits: 1 });
 }
 
-function priceLabel(value: number | null | undefined): string {
+function priceLabel(value: number | null | undefined, format: Format): string {
   if (value === null || value === undefined) return '—';
-  if (value === 0) return '$0';
-  if (value < 0.01) return `$${value.toFixed(4)}`;
-  if (value < 1) return `$${value.toFixed(3)}`;
-  return `$${value.toFixed(2)}`;
+  if (value === 0) {
+    return format.number(0, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  }
+  const digits = value < 0.01 ? 4 : value < 1 ? 3 : 2;
+  return format.number(value, {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
 }
 
 /** What a row says about cost: the provider's price, or the entered list price. */
-function costLabel(model: ApiAiModel, meta?: ApiAiModelMeta): string {
+function costLabel(
+  model: ApiAiModel,
+  meta: ApiAiModelMeta | undefined,
+  t: Translate,
+  format: Format
+): string {
   if (model.priceInPerM !== null && model.priceOutPerM !== null) {
-    if (model.local) return 'local';
-    if (model.priceVaries) return 'price varies';
-    if (model.free) return 'free';
-    return `${priceLabel(model.priceInPerM)} in · ${priceLabel(model.priceOutPerM)} out`;
+    if (model.local) return t('picker.cost.local');
+    if (model.priceVaries) return t('picker.cost.varies');
+    if (model.free) return t('picker.cost.free');
+    return t('picker.cost.inOut', {
+      input: priceLabel(model.priceInPerM, format),
+      output: priceLabel(model.priceOutPerM, format),
+    });
   }
   if (meta?.price) {
-    return `list price ${priceLabel(meta.price.inputPerM)} in · ${priceLabel(meta.price.outputPerM)} out`;
+    return t('picker.cost.listInOut', {
+      input: priceLabel(meta.price.inputPerM, format),
+      output: priceLabel(meta.price.outputPerM, format),
+    });
   }
-  return 'no price';
+  return t('picker.cost.none');
 }
 
 /** The context window: the provider's, or the one the operator entered. */
 function contextOf(model: ApiAiModel, meta?: ApiAiModelMeta): number | null {
   return model.contextLength ?? meta?.contextLength ?? null;
-}
-
-function minutesAgo(iso: string): string {
-  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
-  if (minutes < 1) return 'just now';
-  if (minutes === 1) return '1 min ago';
-  return `${minutes} min ago`;
 }
 
 interface ModelPickerProps {
@@ -82,6 +96,9 @@ export function ModelPicker({
   onRefresh,
   disabled,
 }: ModelPickerProps) {
+  const t = useTranslations('aiControl');
+  const format = useFormatter();
+  const now = useNow();
   const [search, setSearch] = useState('');
   const [toolsOnly, setToolsOnly] = useState(true);
   const [freeOnly, setFreeOnly] = useState(false);
@@ -122,19 +139,19 @@ export function ModelPicker({
           className="mp-search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search models by name or id…"
-          aria-label="Search models"
+          placeholder={t('picker.searchPlaceholder')}
+          aria-label={t('picker.searchAriaLabel')}
           disabled={disabled}
         />
         <select
           value={sort}
           onChange={(event) => setSort(event.target.value as Sort)}
-          aria-label="Sort models"
+          aria-label={t('picker.sortAriaLabel')}
           disabled={disabled}
         >
-          <option value="price">Price: low to high</option>
-          <option value="context">Context: largest first</option>
-          <option value="name">Name</option>
+          <option value="price">{t('picker.sortPrice')}</option>
+          <option value="context">{t('picker.sortContext')}</option>
+          <option value="name">{t('picker.sortName')}</option>
         </select>
       </div>
 
@@ -146,7 +163,7 @@ export function ModelPicker({
           onClick={() => setToolsOnly(!toolsOnly)}
           disabled={disabled}
         >
-          Tool calling
+          {t('picker.chipTools')}
         </button>
         <button
           type="button"
@@ -155,7 +172,7 @@ export function ModelPicker({
           onClick={() => setFreeOnly(!freeOnly)}
           disabled={disabled}
         >
-          Free
+          {t('picker.chipFree')}
         </button>
         <button
           type="button"
@@ -164,14 +181,14 @@ export function ModelPicker({
           onClick={() => setJsonOnly(!jsonOnly)}
           disabled={disabled}
         >
-          Structured output
+          {t('picker.chipJson')}
         </button>
         <span className="mp-count">
-          {matches.length} of {models.length}
+          {t('picker.count', { count: matches.length, total: models.length })}
         </span>
       </div>
 
-      <div className="mp-list" role="listbox" aria-label="Models">
+      <div className="mp-list" role="listbox" aria-label={t('picker.listAriaLabel')}>
         {/* The saved model is always shown, even when the list no longer has it. */}
         {value !== '' && !shown.some((model) => model.id === value) && (
           <button
@@ -188,14 +205,14 @@ export function ModelPicker({
               {value}
             </span>
             <span className="mp-cost">
-              {chosen ? costLabel(chosen, chosenMeta) : 'not in the list'}
+              {chosen ? costLabel(chosen, chosenMeta, t, format) : t('picker.notInList')}
             </span>
             <span className="mp-ctx">
-              {chosen ? contextLabel(contextOf(chosen, chosenMeta)) : '—'}
+              {chosen ? contextLabel(contextOf(chosen, chosenMeta), format) : '—'}
             </span>
             <span className="mp-badges">
-              {chosen?.tools && <i className="mp-badge">tools</i>}
-              {chosen?.structuredOutput && <i className="mp-badge">JSON</i>}
+              {chosen?.tools && <i className="mp-badge">{t('picker.badgeTools')}</i>}
+              {chosen?.structuredOutput && <i className="mp-badge">{t('picker.badgeJson')}</i>}
             </span>
           </button>
         )}
@@ -216,27 +233,27 @@ export function ModelPicker({
             <span className="mp-id" title={model.id}>
               {model.id}
             </span>
-            <span className="mp-cost">{costLabel(model, modelMeta[model.id])}</span>
-            <span className="mp-ctx">{contextLabel(contextOf(model, modelMeta[model.id]))}</span>
+            <span className="mp-cost">{costLabel(model, modelMeta[model.id], t, format)}</span>
+            <span className="mp-ctx">
+              {contextLabel(contextOf(model, modelMeta[model.id]), format)}
+            </span>
             <span className="mp-badges">
-              {model.tools && <i className="mp-badge">tools</i>}
-              {model.structuredOutput && <i className="mp-badge">JSON</i>}
+              {model.tools && <i className="mp-badge">{t('picker.badgeTools')}</i>}
+              {model.structuredOutput && <i className="mp-badge">{t('picker.badgeJson')}</i>}
             </span>
           </button>
         ))}
 
         {matches.length === 0 && (
-          <div className="mp-empty">
-            {loading ? 'Loading the provider’s models…' : 'No model matches those filters.'}
-          </div>
+          <div className="mp-empty">{loading ? t('picker.loading') : t('picker.noMatch')}</div>
         )}
       </div>
 
-      {hidden > 0 && <div className="mp-more">{hidden} more — refine the search</div>}
+      {hidden > 0 && <div className="mp-more">{t('picker.more', { count: hidden })}</div>}
 
       {canUseTyped && (
         <button type="button" className="btn ghost mp-use" onClick={() => onChange(search.trim())}>
-          Use “{search.trim()}”
+          {t('picker.useTyped', { value: search.trim() })}
         </button>
       )}
 
@@ -247,20 +264,20 @@ export function ModelPicker({
           onClick={onRefresh}
           disabled={loading || disabled}
         >
-          {loading ? 'Refreshing…' : 'Refresh list'}
+          {loading ? t('picker.refreshing') : t('picker.refresh')}
         </button>
         <span className="hint">
-          {fetchedAt ? `updated ${minutesAgo(fetchedAt)}` : 'not fetched yet'}
-          {stale ? ' · showing the last good list' : ''}
+          {fetchedAt
+            ? t('picker.updated', { time: format.relativeTime(new Date(fetchedAt), now) })
+            : t('picker.notFetched')}
+          {stale ? ` · ${t('picker.stale')}` : ''}
         </span>
       </div>
 
       {error && <div className="hint mp-error">{error}</div>}
 
       {chosen && !chosen.tools && !modelMeta[value]?.price && (
-        <div className="hint mp-warn">
-          The assistant will run in simple mode (no live data lookups).
-        </div>
+        <div className="hint mp-warn">{t('picker.simpleMode')}</div>
       )}
     </div>
   );

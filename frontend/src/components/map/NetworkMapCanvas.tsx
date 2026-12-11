@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { useTranslations } from 'next-intl';
 import { useAppearance } from '@/components/appearance/AppearanceProvider';
 import {
   isOffline,
@@ -97,6 +98,7 @@ export function NetworkMapCanvas({
   zoomInLabel,
   zoomOutLabel,
 }: NetworkMapCanvasProps) {
+  const t = useTranslations('map');
   const { mode } = useAppearance();
   const container = useRef<HTMLDivElement | null>(null);
   const map = useRef<maplibregl.Map | null>(null);
@@ -271,12 +273,12 @@ export function NetworkMapCanvas({
       marker.node.classList.toggle('sel', junction.id === selected);
       marker.node.classList.toggle('dim', filter ? !filter(junction) : false);
       const label = `${junction.code} ${junction.name} · ${
-        offline ? 'offline' : `${totalQueue(junction)} queued`
+        offline ? t('markerOffline') : t('markerQueued', { count: totalQueue(junction) })
       }`;
       marker.node.title = label;
       marker.node.setAttribute('aria-label', label);
     }
-  }, [junctions, links, selected, filter]);
+  }, [junctions, links, selected, filter, t]);
 
   useEffect(() => {
     const instance = map.current;
@@ -316,7 +318,7 @@ export function NetworkMapCanvas({
   return (
     <div className="mapview">
       <div ref={container} className="ml" />
-      <div className="mapctl" role="group" aria-label="Zoom">
+      <div className="mapctl" role="group" aria-label={t('zoomControls')}>
         <button
           type="button"
           aria-label={zoomInLabel}

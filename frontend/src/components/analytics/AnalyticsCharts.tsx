@@ -2,21 +2,45 @@
 
 import { useCallback } from 'react';
 import type { ChartConfiguration } from 'chart.js';
+import { useFormatter, useTranslations } from 'next-intl';
 import { ChartCanvas } from '@/components/charts/ChartCanvas';
 import { MODE_COLORS, RULE_COLORS, alpha, type ChartColors } from '@/components/charts/theme';
-import { fmtHour, num } from '@/lib/format';
+import { NETWORK_TIME_ZONE } from '@/lib/format';
 import type { ApiAlertsByHour, ApiJunctionStat, ApiModeWait } from '@/lib/api/types';
 
 export type RankKey = 'avgWait' | 'p95Queue' | 'avgQueue';
 
-const RANK_LABEL: Record<RankKey, string> = {
-  avgWait: 'avg wait (s)',
-  p95Queue: 'P95 queue (veh)',
-  avgQueue: 'avg queue (veh)',
+const RANK_KEY: Record<RankKey, string> = {
+  avgWait: 'charts.rankAxis.avgWait',
+  p95Queue: 'charts.rankAxis.p95Queue',
+  avgQueue: 'charts.rankAxis.avgQueue',
 };
+
+const MODE_KEY: Record<string, string> = {
+  actuated: 'modeNames.actuated',
+  ai: 'modeNames.ai',
+  fixed: 'modeNames.fixed',
+  manual: 'modeNames.manual',
+};
+
+/** Every instant is drawn in the network's local time, so a chart and the
+ * console clock agree whichever locale the console is in. */
+const CLOCK = {
+  timeZone: NETWORK_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+} as const;
+
+const ONE_DP = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
+const AT_MOST_ONE_DP = { maximumFractionDigits: 1 } as const;
 
 /** p10–p90 and p25–p75 as floating bars, with the median as a marker. */
 export function ModeWaitChart({ modes }: { modes: ApiModeWait[] }) {
+  const t = useTranslations('analytics');
+  const format = useFormatter();
+  const modeName = useCallback((mode: string) => (MODE_KEY[mode] ? t(MODE_KEY[mode]) : mode), [t]);
+
   const build = useCallback(
     // Chart.js types a dataset by the chart's own type, so a bar chart holding
     // a scatter dataset for the median marker needs one cast.
@@ -24,24 +48,24 @@ export function ModeWaitChart({ modes }: { modes: ApiModeWait[] }) {
       ({
         type: 'bar',
         data: {
-          labels: modes.map((m) => m.mode),
+          labels: modes.map((m) => modeName(m.mode)),
           datasets: [
             {
-              label: 'p10–p90',
+              label: t('charts.p10p90'),
               data: modes.map((m) => [m.p10, m.p90]),
               backgroundColor: modes.map((m) => alpha(MODE_COLORS[m.mode] ?? c.off, 0.22)),
               barPercentage: 0.18,
               grouped: false,
             },
             {
-              label: 'p25–p75',
+              label: t('charts.p25p75'),
               data: modes.map((m) => [m.p25, m.p75]),
               backgroundColor: modes.map((m) => alpha(MODE_COLORS[m.mode] ?? c.off, 0.85)),
               barPercentage: 0.6,
               grouped: false,
             },
             {
-              label: 'median',
+              label: t('charts.median'),
               type: 'scatter',
               data: modes.map((m) => ({ x: m.mode, y: m.p50 })),
               pointStyle: 'line',
@@ -60,13 +84,22 @@ export function ModeWaitChart({ modes }: { modes: ApiModeWait[] }) {
               filter: () => true,
               callbacks: {
                 label: (item: {
+                  datasetIndex: number;
                   dataset: { label?: string };
                   parsed: { y: number | null };
                   raw: unknown;
                 }) =>
-                  item.dataset.label === 'median'
-                    ? ` median ${item.parsed.y} s`
-                    : ` ${item.dataset.label}: ${(item.raw as number[])[0]}–${(item.raw as number[])[1]} s`,
+                  item.datasetIndex === 2
+                    ? t('charts.medianTooltip', {
+                        value: format.number(item.parsed.y ?? 0, AT_MOST_ONE_DP),
+                        unit: t('units.s'),
+                      })
+                    : t('charts.rangeTooltip', {
+                        label: item.dataset.label ?? '',
+                        from: format.number((item.raw as number[])[0], AT_MOST_ONE_DP),
+                        to: format.number((item.raw as number[])[1], AT_MOST_ONE_DP),
+                        unit: t('units.s'),
+                      }),
               },
             },
           },
@@ -76,30 +109,37 @@ export function ModeWaitChart({ modes }: { modes: ApiModeWait[] }) {
               type: 'logarithmic',
               min: 0.1,
               grid: { color: c.rule2 },
-              title: { display: true, text: 'wait, s (log)' },
+              title: { display: true, text: t('charts.waitLogAxis') },
             },
           },
         },
       }) as unknown as ChartConfiguration,
-    [modes]
+    [modes, modeName, format, t]
   );
 
   return (
     <div className="chartbox h240">
-      <ChartCanvas build={build} ariaLabel="Wait distribution by control mode" />
+      <ChartCanvas build={build} ariaLabel={t('charts.modeWaitAria')} />
     </div>
   );
 }
 
 export function QueueHistogramChart({ bins }: { bins: Array<{ bin: number; count: number }> }) {
+  const t = useTranslations('analytics');
+  const format = useFormatter();
+
   const build = useCallback(
     (c: ChartColors): ChartConfiguration => ({
       type: 'bar',
       data: {
-        labels: bins.map((b) => (b.bin >= 60 ? '60+' : `${b.bin}–${b.bin + 4}`)),
+        labels: bins.map((b) =>
+          b.bin >= 60
+            ? t('charts.binOpen', { from: format.number(b.bin) })
+            : t('charts.bin', { from: format.number(b.bin), to: format.number(b.bin + 4) })
+        ),
         datasets: [
           {
-            label: 'samples',
+            label: t('charts.samples'),
             data: bins.map((b) => b.count),
             backgroundColor: bins.map((b) =>
               b.bin >= 15
@@ -116,20 +156,23 @@ export function QueueHistogramChart({ bins }: { bins: Array<{ bin: number; count
       options: {
         plugins: { legend: { display: false } },
         scales: {
-          x: { grid: { display: false }, title: { display: true, text: 'peak queue (vehicles)' } },
+          x: {
+            grid: { display: false },
+            title: { display: true, text: t('charts.peakQueueAxis') },
+          },
           y: {
             grid: { color: c.rule2 },
-            ticks: { callback: (v) => (Number(v) >= 1000 ? `${Number(v) / 1000}k` : v) },
+            ticks: { callback: (v) => format.number(Number(v)) },
           },
         },
       },
     }),
-    [bins]
+    [bins, format, t]
   );
 
   return (
     <div className="chartbox h240">
-      <ChartCanvas build={build} ariaLabel="Peak queue distribution" />
+      <ChartCanvas build={build} ariaLabel={t('charts.peakQueueAria')} />
     </div>
   );
 }
@@ -141,13 +184,16 @@ export function QueueVsWaitChart({
   junctions: ApiJunctionStat[];
   selectedJunctionId: string;
 }) {
+  const t = useTranslations('analytics');
+  const format = useFormatter();
+
   const build = useCallback(
     (c: ChartColors): ChartConfiguration => ({
       type: 'bubble',
       data: {
         datasets: [
           {
-            label: 'junctions',
+            label: t('charts.junctions'),
             data: junctions.map((j) => ({
               x: j.avgQueue,
               y: j.avgWait,
@@ -171,23 +217,28 @@ export function QueueVsWaitChart({
             callbacks: {
               label: (item) => {
                 const raw = item.raw as { code: string; x: number; y: number };
-                return ` ${raw.code}: queue ${raw.x.toFixed(1)}, wait ${raw.y.toFixed(1)} s`;
+                return t('charts.bubbleTooltip', {
+                  code: raw.code,
+                  queue: format.number(raw.x, ONE_DP),
+                  wait: format.number(raw.y, ONE_DP),
+                  unit: t('units.s'),
+                });
               },
             },
           },
         },
         scales: {
-          x: { grid: { color: c.rule2 }, title: { display: true, text: 'avg queue (veh)' } },
-          y: { grid: { color: c.rule2 }, title: { display: true, text: 'avg wait (s)' } },
+          x: { grid: { color: c.rule2 }, title: { display: true, text: t('charts.avgQueueAxis') } },
+          y: { grid: { color: c.rule2 }, title: { display: true, text: t('charts.avgWaitAxis') } },
         },
       },
     }),
-    [junctions, selectedJunctionId]
+    [junctions, selectedJunctionId, format, t]
   );
 
   return (
     <div className="chartbox h240">
-      <ChartCanvas build={build} ariaLabel="Queue versus wait" />
+      <ChartCanvas build={build} ariaLabel={t('charts.queueVsWaitAria')} />
     </div>
   );
 }
@@ -203,7 +254,9 @@ export function JunctionRankingChart({
   selectedJunctionId: string;
   onFocus: (junctionId: string) => void;
 }) {
+  const t = useTranslations('analytics');
   const rows = [...junctions].sort((a, b) => b[rankBy] - a[rankBy]);
+  const rankLabel = t(RANK_KEY[rankBy]);
 
   const build = useCallback(
     (c: ChartColors): ChartConfiguration => ({
@@ -212,7 +265,7 @@ export function JunctionRankingChart({
         labels: rows.map((r) => r.code),
         datasets: [
           {
-            label: RANK_LABEL[rankBy],
+            label: rankLabel,
             data: rows.map((r) => r[rankBy]),
             backgroundColor: rows.map((r, i) =>
               r.junctionId === selectedJunctionId
@@ -249,26 +302,29 @@ export function JunctionRankingChart({
               autoSkip: false,
             },
           },
-          x: { grid: { color: c.rule2 }, title: { display: true, text: RANK_LABEL[rankBy] } },
+          x: { grid: { color: c.rule2 }, title: { display: true, text: rankLabel } },
         },
       },
     }),
-    [rows, rankBy, selectedJunctionId, onFocus]
+    [rows, rankBy, rankLabel, selectedJunctionId, onFocus]
   );
 
   return (
     <div className="chartbox h360">
-      <ChartCanvas build={build} ariaLabel="Junction ranking" />
+      <ChartCanvas build={build} ariaLabel={t('charts.rankingAria')} />
     </div>
   );
 }
 
 export function AlertsByHourChart({ alerts }: { alerts: ApiAlertsByHour }) {
+  const t = useTranslations('analytics');
+  const format = useFormatter();
+
   const build = useCallback(
     (c: ChartColors): ChartConfiguration => ({
       type: 'bar',
       data: {
-        labels: alerts.hours.map((h) => fmtHour(h)),
+        labels: alerts.hours.map((h) => format.dateTime(new Date(h), CLOCK)),
         datasets: alerts.rules.map((rule) => ({
           label: rule.rule.replace(/_/g, ' '),
           data: rule.counts,
@@ -280,7 +336,13 @@ export function AlertsByHourChart({ alerts }: { alerts: ApiAlertsByHour }) {
         plugins: {
           legend: { position: 'bottom' },
           tooltip: {
-            callbacks: { label: (item) => ` ${item.dataset.label}: ${num(item.parsed.y ?? 0)}` },
+            callbacks: {
+              label: (item) =>
+                t('charts.ruleTooltip', {
+                  rule: item.dataset.label ?? '',
+                  count: format.number(item.parsed.y ?? 0),
+                }),
+            },
           },
         },
         scales: {
@@ -293,12 +355,12 @@ export function AlertsByHourChart({ alerts }: { alerts: ApiAlertsByHour }) {
         },
       },
     }),
-    [alerts]
+    [alerts, format, t]
   );
 
   return (
     <div className="chartbox h360">
-      <ChartCanvas build={build} ariaLabel="Alerts opened per hour" />
+      <ChartCanvas build={build} ariaLabel={t('charts.alertsAria')} />
     </div>
   );
 }

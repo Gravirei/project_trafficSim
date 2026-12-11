@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { BotFace, type BotExpression } from './BotFace';
 import { useAgent, type UiMessage } from './AgentContext';
@@ -35,6 +36,7 @@ const FIXABLE = new Set(['auth', 'credits', 'model']);
 
 function Answer({ message, onNavigate }: { message: UiMessage; onNavigate: () => void }) {
   const { replaceCard, notify } = useAgent();
+  const t = useTranslations('agent');
   return (
     <div className={cn('om ai', message.failed && 'failed')}>
       {message.tools.length > 0 && (
@@ -53,7 +55,7 @@ function Answer({ message, onNavigate }: { message: UiMessage; onNavigate: () =>
       {message.text ? (
         <div className="txt">{renderMarkdown(message.text)}</div>
       ) : (
-        <div className="dots" aria-label="Thinking">
+        <div className="dots" aria-label={t('panel.thinking')}>
           <span />
           <span />
           <span />
@@ -62,7 +64,7 @@ function Answer({ message, onNavigate }: { message: UiMessage; onNavigate: () =>
       {message.failed && FIXABLE.has(message.errorKind ?? '') && (
         <div className="acts">
           <Link href="/app/admin/ai?tab=model" onClick={onNavigate}>
-            Open AI control
+            {t('panel.openAiControl')}
           </Link>
         </div>
       )}
@@ -70,7 +72,7 @@ function Answer({ message, onNavigate }: { message: UiMessage; onNavigate: () =>
         <div className="acts">
           {message.proposals.map((proposal) => (
             <Link key={proposal.id} href={`/app/inbox?folder=need&item=s:${proposal.id}`}>
-              Review in inbox
+              {t('panel.reviewInbox')}
             </Link>
           ))}
         </div>
@@ -144,6 +146,7 @@ export function AgentOrb() {
     actingAs,
     toast,
   } = useAgent();
+  const t = useTranslations('agent');
 
   const [hovered, setHovered] = useState(false);
   const [afterAnswer, setAfterAnswer] = useState(false);
@@ -287,39 +290,51 @@ export function AgentOrb() {
       {nudge && !open && (
         <div className="orb-nudge" role="status">
           <span>
-            <b>{nudge.title}</b> needs your decision.
+            {t.rich('nudge.needsDecision', {
+              title: nudge.title,
+              b: (chunks) => <b>{chunks}</b>,
+            })}
           </span>
-          <button type="button" className="x" aria-label="Dismiss" onClick={dismissNudge}>
+          <button
+            type="button"
+            className="x"
+            aria-label={t('nudge.dismiss')}
+            onClick={dismissNudge}
+          >
             ×
           </button>
           <Link href={`/app/inbox?folder=need&item=s:${nudge.id}`} onClick={dismissNudge}>
-            Review in inbox →
+            {t('panel.reviewInbox')} →
           </Link>
         </div>
       )}
 
-      <section className={cn('orb-panel', wide && 'wide')} hidden={!open} aria-label="Greenwave AI">
+      <section
+        className={cn('orb-panel', wide && 'wide')}
+        hidden={!open}
+        aria-label={t('panel.title')}
+      >
         <div className="orb-head">
           <BotFace size={26} expression={expression} />
-          <span className="t">Greenwave AI</span>
+          <span className="t">{t('panel.title')}</span>
           {testModel && (
-            <span
-              className="ctx testmodel"
-              title="The saved model is the fake one that ships with the backend"
-            >
-              Test model
+            <span className="ctx testmodel" title={t('panel.testModelHint')}>
+              {t('panel.testModel')}
             </span>
           )}
-          <span className="ctx">on: {pageTitle}</span>
+          <span className="ctx">{t('panel.onPage', { page: pageTitle })}</span>
           <span className="sp" />
-          <span className="ctx who" title="Changes are made with your permissions">
-            acting as <b>{actingAs}</b>
+          <span className="ctx who" title={t('panel.actingAsHint')}>
+            {t.rich('panel.actingAs', {
+              name: actingAs,
+              b: (chunks) => <b>{chunks}</b>,
+            })}
           </span>
           <button
             type="button"
             onClick={newConversation}
-            title="New conversation"
-            aria-label="New conversation"
+            title={t('panel.newConversation')}
+            aria-label={t('panel.newConversation')}
           >
             <svg
               width="14"
@@ -335,8 +350,8 @@ export function AgentOrb() {
           <button
             type="button"
             onClick={() => setWide((prev) => !prev)}
-            title={wide ? 'Collapse' : 'Expand'}
-            aria-label={wide ? 'Collapse' : 'Expand'}
+            title={wide ? t('panel.collapse') : t('panel.expand')}
+            aria-label={wide ? t('panel.collapse') : t('panel.expand')}
           >
             <svg
               width="14"
@@ -352,8 +367,8 @@ export function AgentOrb() {
           <button
             type="button"
             onClick={() => setOpen(false)}
-            title="Close (Esc)"
-            aria-label="Close"
+            title={t('panel.closeWithEsc')}
+            aria-label={t('panel.close')}
           >
             <svg
               width="14"
@@ -374,19 +389,16 @@ export function AgentOrb() {
               <BotFace size={74} expression={expression} />
               {isAdmin ? (
                 <>
-                  <h3>Connect a model</h3>
-                  <p>
-                    The assistant needs a model before it can answer. Nothing else in the console
-                    depends on it.
-                  </p>
+                  <h3>{t('hello.connectTitle')}</h3>
+                  <p>{t('hello.connectBody')}</p>
                   <Link href="/app/admin/ai?tab=model" onClick={() => setOpen(false)}>
-                    Open AI control →
+                    {t('panel.openAiControl')} →
                   </Link>
                 </>
               ) : (
                 <>
-                  <h3>The AI is unavailable</h3>
-                  <p>An administrator has not connected a model yet.</p>
+                  <h3>{t('hello.unavailableTitle')}</h3>
+                  <p>{t('hello.unavailableBody')}</p>
                 </>
               )}
             </div>
@@ -394,11 +406,8 @@ export function AgentOrb() {
           {usable && messages.length === 0 && (
             <div className="orb-hello">
               <BotFace size={74} expression={expression} />
-              <h3>Good afternoon.</h3>
-              <p>
-                I watch the junctions you can see, their alerts and their experiments. Ask me
-                anything about the system, or pick a question below.
-              </p>
+              <h3>{t('hello.greeting')}</h3>
+              <p>{t('hello.body')}</p>
             </div>
           )}
           {messages.map((message) =>
@@ -425,9 +434,9 @@ export function AgentOrb() {
               ref={inputRef}
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              placeholder={usable ? 'Ask, or tell me what to change…' : 'No model connected'}
+              placeholder={usable ? t('panel.placeholder') : t('panel.placeholderNoModel')}
               autoComplete="off"
-              aria-label="Message"
+              aria-label={t('panel.messageLabel')}
               disabled={!usable}
             />
             {canSpeak && (
@@ -436,8 +445,8 @@ export function AgentOrb() {
                 className={cn(listening && 'rec')}
                 onClick={speak}
                 disabled={!usable}
-                title="Speak"
-                aria-label="Speak"
+                title={t('panel.speak')}
+                aria-label={t('panel.speak')}
               >
                 <svg
                   width="15"
@@ -456,8 +465,8 @@ export function AgentOrb() {
               className="send"
               type="submit"
               disabled={!usable || !input.trim()}
-              title="Send"
-              aria-label="Send"
+              title={t('panel.send')}
+              aria-label={t('panel.send')}
             >
               <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
                 <path d="M2 2l12 6-12 6 2-6z" />
@@ -465,7 +474,7 @@ export function AgentOrb() {
             </button>
           </form>
           <div className="orb-hint">
-            <span>Changes need your approval · nothing is applied by the AI alone</span>
+            <span>{t('panel.footerHint')}</span>
             <span>
               <kbd>Ctrl</kbd> <kbd>J</kbd>
             </span>
@@ -483,9 +492,9 @@ export function AgentOrb() {
         ref={buttonRef}
         type="button"
         className={cn('orb', open && 'open', hopping && 'hop')}
-        aria-label="Open Greenwave AI, Ctrl+J"
+        aria-label={t('orb.open')}
         aria-expanded={open}
-        title="Greenwave AI · Ctrl+J"
+        title={t('orb.title')}
         onClick={() => {
           hop();
           setOpen(!open);

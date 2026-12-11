@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import type { ApiMaintainer, ApiSchedule, ApiShiftViolation } from '@/lib/api/types';
 import { Avatar } from './TeamTab';
-import { todayDhaka } from './shared';
+import { todayDhaka, useMaintainerFormat } from './shared';
 
 /**
  * The Schedule tab: a week grid, one row per maintainer, where a click cycles
@@ -12,9 +13,16 @@ import { todayDhaka } from './shared';
  */
 
 const KINDS = ['M', 'E', 'N'] as const;
-const KIND_LABEL: Record<string, string> = { M: 'Morning', E: 'Evening', N: 'Night' };
-const CELL_TEXT: Record<string, string> = { M: 'MORNING', E: 'EVENING', N: 'NIGHT' };
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const KIND_KEY: Record<string, string> = {
+  M: 'schedule.kind.M',
+  E: 'schedule.kind.E',
+  N: 'schedule.kind.N',
+};
+const CELL_KEY: Record<string, string> = {
+  M: 'schedule.cell.M',
+  E: 'schedule.cell.E',
+  N: 'schedule.cell.N',
+};
 
 function shiftWeek(monday: string, weeks: number): string {
   const at = new Date(`${monday}T00:00:00Z`);
@@ -28,14 +36,6 @@ function isoWeek(day: string): string {
   const week =
     1 + Math.round((target.getTime() - firstThursday.getTime()) / (7 * 86_400_000) - 0.5);
   return `${target.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
-}
-
-function shortDay(day: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  });
 }
 
 export function ScheduleTab({
@@ -57,6 +57,9 @@ export function ScheduleTab({
   violations: ApiShiftViolation[];
   busy: boolean;
 }) {
+  const t = useTranslations('maintainers');
+  const { dayLabel, hour, num, weekday } = useMaintainerFormat();
+
   const [changes, setChanges] = useState<Record<string, 'M' | 'E' | 'N' | null>>({});
   const today = useMemo(() => todayDhaka(), []);
 
@@ -66,8 +69,8 @@ export function ScheduleTab({
 
   if (!schedule) {
     return (
-      <section className="pane" aria-label="Schedule">
-        <div className="hint">Loading the week…</div>
+      <section className="pane" aria-label={t('tabs.schedule')}>
+        <div className="hint">{t('schedule.loading')}</div>
       </section>
     );
   }
@@ -95,14 +98,19 @@ export function ScheduleTab({
   const rows = roster.filter((person) => person.status !== 'suspended');
 
   return (
-    <section className="pane" aria-label="Schedule">
+    <section className="pane" aria-label={t('tabs.schedule')}>
       <div className="toolbar">
         <b style={{ fontSize: 15 }}>
-          Week of {shortDay(schedule.days[0])} – {shortDay(schedule.days[6])}{' '}
-          {schedule.days[6].slice(0, 4)}
+          {t('schedule.weekOf', {
+            start: dayLabel(schedule.days[0]),
+            end: dayLabel(schedule.days[6]),
+            year: schedule.days[6].slice(0, 4),
+          })}
         </b>
         <span className="hint">
-          Click a shift to change it. Morning 06–14 · Evening 14–22 · Night 22–06.
+          {t('schedule.hint')} {t('schedule.hours.M', { start: hour(6), end: hour(14) })} ·{' '}
+          {t('schedule.hours.E', { start: hour(14), end: hour(22) })} ·{' '}
+          {t('schedule.hours.N', { start: hour(22), end: hour(6) })}
         </span>
         <span className="sp" />
         <button
@@ -110,14 +118,14 @@ export function ScheduleTab({
           className="btn ghost"
           onClick={() => void onLoad(isoWeek(shiftWeek(schedule.week, -1)))}
         >
-          ← Previous
+          {t('schedule.previous')}
         </button>
         <button
           type="button"
           className="btn ghost"
           onClick={() => void onLoad(isoWeek(shiftWeek(schedule.week, 1)))}
         >
-          Next →
+          {t('schedule.next')}
         </button>
       </div>
 
@@ -126,10 +134,15 @@ export function ScheduleTab({
           <thead>
             <tr>
               <th />
-              {schedule.days.map((day, index) => (
+              {schedule.days.map((day) => (
                 <th key={day} className={day === today ? 'today' : ''}>
-                  {WEEKDAYS[index]}
-                  {day === today ? ' · today' : ''}
+                  {weekday(day)}
+                  {day === today && (
+                    <>
+                      {' · '}
+                      {t('schedule.todayMark')}
+                    </>
+                  )}
                   <span className="d">{day.slice(8)}</span>
                 </th>
               ))}
@@ -155,6 +168,11 @@ export function ScheduleTab({
                   const onLeave = leaveOn(person.id, day);
                   const locked = onLeave || person.status === 'invited';
                   const kind = current(person.id, day);
+                  const state = onLeave
+                    ? t('schedule.state.leave')
+                    : kind
+                      ? t(KIND_KEY[kind])
+                      : t('schedule.state.off');
                   return (
                     <td key={day} className={day === today ? 'today' : ''}>
                       <button
@@ -164,11 +182,13 @@ export function ScheduleTab({
                         }`}
                         disabled={locked}
                         onClick={() => cycle(person.id, day)}
-                        aria-label={`${person.fullName}, ${WEEKDAYS[schedule.days.indexOf(day)]}: ${
-                          onLeave ? 'leave' : kind ? KIND_LABEL[kind].toLowerCase() : 'off'
-                        }`}
+                        aria-label={t('schedule.cellLabel', {
+                          name: person.fullName,
+                          day: weekday(day),
+                          state,
+                        })}
                       >
-                        {onLeave ? 'LEAVE' : kind ? CELL_TEXT[kind] : '—'}
+                        {onLeave ? t('schedule.cell.leave') : kind ? t(CELL_KEY[kind]) : '—'}
                       </button>
                     </td>
                   );
@@ -180,16 +200,16 @@ export function ScheduleTab({
             </tr>
             {KINDS.map((kind) => (
               <tr className="covrow" key={kind}>
-                <td className="p">{KIND_LABEL[kind]} on duty</td>
+                <td className="p">{t('schedule.onDuty', { shift: t(KIND_KEY[kind]) })}</td>
                 {schedule.days.map((day) => {
                   const count = schedule.onDuty.find((entry) => entry.day === day)?.[kind] ?? 0;
                   return (
                     <td key={day} className={day === today ? 'today' : ''}>
                       <div
                         className={`covn ${count === 0 ? 'zero' : count === 1 ? 'one' : ''}`}
-                        title={`${count} on duty`}
+                        title={t('schedule.onDutyCount', { count })}
                       >
-                        {count === 0 ? '0 — gap' : count}
+                        {count === 0 ? t('schedule.gapCell') : num(count)}
                       </div>
                     </td>
                   );
@@ -209,7 +229,7 @@ export function ScheduleTab({
             }}
             aria-hidden="true"
           />
-          Morning
+          {t('schedule.kind.M')}
         </span>
         <span>
           <i
@@ -219,15 +239,15 @@ export function ScheduleTab({
             }}
             aria-hidden="true"
           />
-          Evening
+          {t('schedule.kind.E')}
         </span>
         <span>
           <i style={{ background: '#3c50b6', borderColor: '#3c50b6' }} aria-hidden="true" />
-          Night
+          {t('schedule.kind.N')}
         </span>
         <span>
           <i style={{ borderColor: 'var(--rule)' }} aria-hidden="true" />
-          Off
+          {t('schedule.legendOff')}
         </span>
         <span>
           <i
@@ -238,9 +258,9 @@ export function ScheduleTab({
             }}
             aria-hidden="true"
           />
-          Leave
+          {t('schedule.legendLeave')}
         </span>
-        <span className="hint">Coverage rows turn red when nobody is on duty.</span>
+        <span className="hint">{t('schedule.coverageHint')}</span>
       </div>
 
       {violations.length > 0 && (
@@ -253,8 +273,10 @@ export function ScheduleTab({
 
       {Object.keys(changes).length > 0 && (
         <div className="savebar">
-          <b>Unsaved changes</b>
-          <span className="hint">{Object.keys(changes).length} cells</span>
+          <b>{t('common.unsaved')}</b>
+          <span className="hint">
+            {t('schedule.cells', { count: Object.keys(changes).length })}
+          </span>
           <span className="sp" />
           <button
             type="button"
@@ -264,7 +286,7 @@ export function ScheduleTab({
               onDiscard();
             }}
           >
-            Discard
+            {t('common.discard')}
           </button>
           <button
             type="button"
@@ -280,7 +302,7 @@ export function ScheduleTab({
               if (saved) setChanges({});
             }}
           >
-            Save
+            {t('common.save')}
           </button>
         </div>
       )}

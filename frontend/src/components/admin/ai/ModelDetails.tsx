@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import type { ApiAiModel, ApiAiModelMeta } from '@/lib/api/types';
 
 /**
@@ -49,6 +50,7 @@ function parseNumber(value: string): number | undefined {
 }
 
 export function ModelDetails({ modelId, meta, catalogue, onChange, disabled }: ModelDetailsProps) {
+  const t = useTranslations('aiControl');
   const [contextLength, setContextLength] = useState('');
   const [maxOutput, setMaxOutput] = useState('');
   const [inputPerM, setInputPerM] = useState('');
@@ -140,16 +142,12 @@ export function ModelDetails({ modelId, meta, catalogue, onChange, disabled }: M
 
   return (
     <div className="md">
-      <div className="lbl">Model details</div>
-      <p className="hint">
-        This provider does not describe {modelId}. Enter its context window and list price so
-        conversations are trimmed before they are cut off and calls are costed at the real price
-        rather than a guess.
-      </p>
+      <div className="lbl">{t('details.title')}</div>
+      <p className="hint">{t('details.lead', { modelId })}</p>
 
       <div className="md-grid">
         <label className="fld">
-          <span className="lbl">Context window</span>
+          <span className="lbl">{t('details.contextLength')}</span>
           <input
             value={contextLength}
             onChange={(event) => {
@@ -161,7 +159,7 @@ export function ModelDetails({ modelId, meta, catalogue, onChange, disabled }: M
           />
         </label>
         <label className="fld">
-          <span className="lbl">Max output</span>
+          <span className="lbl">{t('details.maxOutput')}</span>
           <input
             value={maxOutput}
             onChange={(event) => {
@@ -176,7 +174,7 @@ export function ModelDetails({ modelId, meta, catalogue, onChange, disabled }: M
 
       <div className="md-grid three">
         <label className="fld">
-          <span className="lbl">Input $ / 1M</span>
+          <span className="lbl">{t('details.inputPerM')}</span>
           <input
             value={inputPerM}
             onChange={(event) => {
@@ -188,7 +186,7 @@ export function ModelDetails({ modelId, meta, catalogue, onChange, disabled }: M
           />
         </label>
         <label className="fld">
-          <span className="lbl">Cached input $ / 1M</span>
+          <span className="lbl">{t('details.cachedInputPerM')}</span>
           <input
             value={cachedInputPerM}
             onChange={(event) => {
@@ -200,7 +198,7 @@ export function ModelDetails({ modelId, meta, catalogue, onChange, disabled }: M
           />
         </label>
         <label className="fld">
-          <span className="lbl">Output $ / 1M</span>
+          <span className="lbl">{t('details.outputPerM')}</span>
           <input
             value={outputPerM}
             onChange={(event) => {
@@ -223,13 +221,13 @@ export function ModelDetails({ modelId, meta, catalogue, onChange, disabled }: M
           }}
           disabled={disabled}
         />
-        <span>Off-peak discount</span>
+        <span>{t('details.offPeak')}</span>
       </label>
 
       {offPeak && (
         <div className="md-grid three">
           <label className="fld">
-            <span className="lbl">Factor</span>
+            <span className="lbl">{t('details.factor')}</span>
             <input
               value={factor}
               onChange={(event) => {
@@ -241,7 +239,7 @@ export function ModelDetails({ modelId, meta, catalogue, onChange, disabled }: M
             />
           </label>
           <label className="fld">
-            <span className="lbl">Peak windows (UTC)</span>
+            <span className="lbl">{t('details.windows')}</span>
             <input
               value={windows}
               onChange={(event) => {
@@ -262,20 +260,20 @@ export function ModelDetails({ modelId, meta, catalogue, onChange, disabled }: M
               }}
               disabled={disabled}
             />
-            <span>Weekends are off-peak</span>
+            <span>{t('details.weekdaysOnly')}</span>
           </label>
         </div>
       )}
 
       <label className="fld">
-        <span className="lbl">Source</span>
+        <span className="lbl">{t('details.source')}</span>
         <input
           value={source}
           onChange={(event) => {
             setSource(event.target.value);
             emit({ source: event.target.value });
           }}
-          placeholder="Where these numbers came from"
+          placeholder={t('details.sourcePlaceholder')}
           disabled={disabled}
         />
       </label>

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { levelOf } from './levels';
+import { useTranslations } from 'next-intl';
+import { levelLabel, levelOf } from './levels';
 
 /**
  * The navigation card: the assistant built a link, the person decides whether
@@ -23,6 +24,7 @@ export function NavCard({
   onToast: (message: string) => void;
 }) {
   const router = useRouter();
+  const t = useTranslations('agent');
   const [stayed, setStayed] = useState(false);
   const [going, setGoing] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -42,8 +44,8 @@ export function NavCard({
   return (
     <section className="axc-card axc-nav" role="region" aria-labelledby="axc-nav-title">
       <div className="axc-ch">
-        <span className={`risk ${level.className}`}>{level.label}</span>
-        <b id="axc-nav-title">Open page</b>
+        <span className={`risk ${level.className}`}>{levelLabel(t, 0)}</span>
+        <b id="axc-nav-title">{t('nav.openPage')}</b>
       </div>
 
       <div className="axc-cb">
@@ -79,7 +81,7 @@ export function NavCard({
             router.push(href);
           }}
         >
-          Open now
+          {t('nav.openNow')}
         </button>
         <button
           type="button"
@@ -87,14 +89,14 @@ export function NavCard({
           onClick={() => {
             if (timer.current) clearTimeout(timer.current);
             setStayed(true);
-            onToast('Staying here');
+            onToast(t('toast.staying'));
           }}
         >
-          Stay here
+          {t('nav.stayHere')}
         </button>
         <span className="sp" />
         <span className="hint">
-          {going ? 'Opening…' : stayed ? 'Staying here' : 'Opens in a moment'}
+          {going ? t('nav.opening') : stayed ? t('nav.staying') : t('nav.opensSoon')}
         </span>
       </div>
     </section>

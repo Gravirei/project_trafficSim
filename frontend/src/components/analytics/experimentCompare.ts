@@ -10,23 +10,57 @@ import type {
  * Everything the Experiments page derives from a stored comparison. Kept pure
  * so the verdict, the tiles and the scorecard can be unit tested without a
  * server.
+ *
+ * No display text lives here: the page hands in its `useTranslations`
+ * function, so the same derivation reads in whichever locale the console is
+ * in and the wording stays in the message files.
  */
+
+/** A `useTranslations('experiments')` function, narrowed to what this module needs. */
+export type TranslateFn = (key: string, values?: Record<string, string | number>) => string;
 
 export interface MetricSpec {
   key: 'avgWait' | 'p95Queue' | 'peakQueue' | 'maxWait' | 'throughput';
-  label: string;
+  labelKey: string;
   unit: 's' | 'veh' | '/min';
+  unitKey: string;
   /** Which direction is better for this metric. */
   good: 'up' | 'down';
 }
 
 export const METRICS: readonly MetricSpec[] = [
-  { key: 'avgWait', label: 'Avg wait', unit: 's', good: 'down' },
-  { key: 'p95Queue', label: 'P95 queue', unit: 'veh', good: 'down' },
-  { key: 'peakQueue', label: 'Peak queue', unit: 'veh', good: 'down' },
-  { key: 'maxWait', label: 'Longest wait', unit: 's', good: 'down' },
-  { key: 'throughput', label: 'Throughput', unit: '/min', good: 'up' },
+  { key: 'avgWait', labelKey: 'metric.avgWait', unit: 's', unitKey: 'units.s', good: 'down' },
+  {
+    key: 'p95Queue',
+    labelKey: 'metric.p95Queue',
+    unit: 'veh',
+    unitKey: 'units.veh',
+    good: 'down',
+  },
+  {
+    key: 'peakQueue',
+    labelKey: 'metric.peakQueue',
+    unit: 'veh',
+    unitKey: 'units.veh',
+    good: 'down',
+  },
+  { key: 'maxWait', labelKey: 'metric.maxWait', unit: 's', unitKey: 'units.s', good: 'down' },
+  {
+    key: 'throughput',
+    labelKey: 'metric.throughput',
+    unit: '/min',
+    unitKey: 'units.perMin',
+    good: 'up',
+  },
 ];
+
+/** The message key that names a control mode. */
+export const MODE_KEY: Record<ApiExperimentMode, string> = {
+  actuated: 'modeNames.actuated',
+  ai: 'modeNames.ai',
+  fixed: 'modeNames.fixed',
+  manual: 'modeNames.manual',
+};
 
 /** Fixed timing is the baseline every other mode is measured against. */
 export function baselineRun(runs: ApiExperimentRun[]): ApiExperimentRun | undefined {
@@ -78,30 +112,41 @@ export function compareRuns(baseline: ApiExperimentRun, candidate: ApiExperiment
   }));
 }
 
-function label(mode: ApiExperimentMode): string {
-  return mode === 'actuated' ? 'Adaptive' : mode.charAt(0).toUpperCase() + mode.slice(1);
+function label(mode: ApiExperimentMode, t: TranslateFn): string {
+  return t(MODE_KEY[mode]);
 }
 
 /** "Adaptive wins on 4 of 5 metrics…" */
 export function verdict(
   experiment: Pick<ApiExperiment, 'duration_s' | 'seed'>,
   baseline: ApiExperimentRun,
-  candidate: ApiExperimentRun
-): { wins: number; total: number; text: string } {
+  candidate: ApiExperimentRun,
+  t: TranslateFn
+): { wins: number; total: number; head: string; body: string } {
   const comparisons = compareRuns(baseline, candidate);
   const wins = comparisons.filter((c) => c.better && c.change !== 0).length;
   const deltaServed = candidate.served - baseline.served;
   const wait = comparisons.find((c) => c.metric.key === 'avgWait')!;
   const p95 = comparisons.find((c) => c.metric.key === 'p95Queue')!;
 
-  const text =
-    `${label(candidate.mode)} wins on ${wins} of ${comparisons.length} metrics. ` +
-    `Average wait ${wait.baseline.toFixed(2)} s → ${wait.candidate.toFixed(2)} s and ` +
-    `P95 queue ${p95.baseline} → ${p95.candidate} vehicles, serving ` +
-    `${deltaServed >= 0 ? `${deltaServed} more` : `${-deltaServed} fewer`} vehicles in ` +
-    `${experiment.duration_s / 60} min. Both modes saw identical arrivals (seed ${experiment.seed}).`;
+  const head = t('verdict.wins', {
+    mode: label(candidate.mode, t),
+    wins,
+    total: comparisons.length,
+  });
+  const body = t('verdict.body', {
+    from: wait.baseline,
+    to: wait.candidate,
+    p95From: p95.baseline,
+    p95To: p95.candidate,
+    served: t(deltaServed >= 0 ? 'verdict.servedMore' : 'verdict.servedFewer', {
+      count: Math.abs(deltaServed),
+    }),
+    minutes: experiment.duration_s / 60,
+    seed: experiment.seed,
+  });
 
-  return { wins, total: comparisons.length, text };
+  return { wins, total: comparisons.length, head, body };
 }
 
 /** The list badge: which mode won on average wait, and by how much. */
@@ -126,8 +171,8 @@ export function offlineAiRuns(runs: ApiExperimentRun[]): ApiExperimentRun[] {
 }
 
 /** The label a series point gets on the time axis. */
-export function seriesLabel(t: number): string {
-  const minutes = Math.floor(t / 60);
-  const seconds = Math.round(t % 60);
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+export function seriesLabel(seconds: number, t: TranslateFn): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.round(seconds % 60);
+  return t('seriesLabel', { minutes, seconds: rest });
 }

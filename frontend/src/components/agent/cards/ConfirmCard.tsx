@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import type { ApiAssistantAction } from '@/lib/api/types';
-import { levelOf, undoOpen } from './levels';
+import { levelLabel, levelOf, undoOpen } from './levels';
 
 /**
  * The confirmation card: what the server says will change, what it checked,
@@ -23,6 +24,7 @@ export function ConfirmCard({
   onToast: (message: string) => void;
 }) {
   const { api } = useSession();
+  const t = useTranslations('agent');
   const [typed, setTyped] = useState('');
   const [fields, setFields] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -46,12 +48,12 @@ export function ConfirmCard({
   const canApprove = pending && !blocked && !missingField && typedOk && !busy;
 
   const reason = blocked
-    ? 'Fix the problem first'
+    ? t('hint.fixFirst')
     : missingField
-      ? 'Fill in the missing field'
+      ? t('hint.fillField')
       : !typedOk
-        ? 'Waiting for confirmation'
-        : 'Runs as you · logged';
+        ? t('hint.waitingConfirm')
+        : t('hint.runsAsYou');
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -59,9 +61,9 @@ export function ConfirmCard({
     try {
       await work();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'That could not be done.';
+      const message = err instanceof Error ? err.message : t('error.generic');
       setError(message);
-      setAnnouncement(`Refused: ${message}`);
+      setAnnouncement(t('announce.refused', { message }));
     } finally {
       setBusy(false);
     }
@@ -75,16 +77,16 @@ export function ConfirmCard({
       });
       onChange(approval.action);
       if (approval.secret) setSecret(approval.secret);
-      setAnnouncement(`Done. ${preview.title}.`);
-      onToast('Done · recorded in the audit log');
+      setAnnouncement(t('announce.done', { title: preview.title }));
+      onToast(t('toast.done'));
     });
 
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      onToast('Copied');
+      onToast(t('toast.copied'));
     } catch {
-      onToast('Copy failed — select the text and copy it');
+      onToast(t('toast.copyFailed'));
     }
   };
 
@@ -95,7 +97,7 @@ export function ConfirmCard({
       aria-labelledby={`axc-title-${action.id}`}
     >
       <div className="axc-ch">
-        <span className={`risk ${level.className}`}>{level.label}</span>
+        <span className={`risk ${level.className}`}>{levelLabel(t, action.level)}</span>
         <b id={`axc-title-${action.id}`}>{preview.title}</b>
       </div>
 
@@ -153,7 +155,7 @@ export function ConfirmCard({
                 onClick={() =>
                   run(async () => {
                     onChange(await api.fixAiAction(action.id, fix.id));
-                    setAnnouncement('The card was rebuilt with the fix applied.');
+                    setAnnouncement(t('announce.rebuilt'));
                   })
                 }
               >
@@ -166,7 +168,10 @@ export function ConfirmCard({
         {pending && preview.typed && (
           <label className="axc-typed">
             <span>
-              Type <b className="num">{preview.typed}</b> to confirm
+              {t.rich('card.typeToConfirm', {
+                word: preview.typed,
+                b: (chunks) => <b className="num">{chunks}</b>,
+              })}
             </span>
             <input
               value={typed}
@@ -181,12 +186,10 @@ export function ConfirmCard({
             <div className="axc-secret">
               <span>{secret.value}</span>
               <button type="button" className="btn ghost" onClick={() => void copy(secret.value)}>
-                Copy
+                {t('card.copy')}
               </button>
             </div>
-            <div className="axc-priv">
-              Shown only on your screen. The AI never sees invite links or passwords.
-            </div>
+            <div className="axc-priv">{t('card.secretNote')}</div>
           </>
         )}
 
@@ -215,11 +218,11 @@ export function ConfirmCard({
               onClick={() =>
                 run(async () => {
                   onChange(await api.cancelAiAction(action.id));
-                  setAnnouncement('Cancelled. Nothing was changed.');
+                  setAnnouncement(t('announce.cancelled'));
                 })
               }
             >
-              Cancel
+              {t('card.cancel')}
             </button>
             <span className="sp" />
             <span className="hint">{reason}</span>
@@ -229,8 +232,8 @@ export function ConfirmCard({
         {action.status === 'executed' && (
           <>
             <div className="axc-done">
-              <b>✓ Done</b>
-              <span className="hint">{preview.doneNote ?? 'Recorded in the audit log.'}</span>
+              <b>{t('card.done')}</b>
+              <span className="hint">{preview.doneNote ?? t('card.recordedInAudit')}</span>
             </div>
             <span className="sp" />
             {undoOpen(action) && (
@@ -241,12 +244,12 @@ export function ConfirmCard({
                 onClick={() =>
                   run(async () => {
                     onChange(await api.undoAiAction(action.id));
-                    setAnnouncement('Undone. Restored and logged.');
-                    onToast('Undone · recorded in the audit log');
+                    setAnnouncement(t('announce.undone'));
+                    onToast(t('toast.undone'));
                   })
                 }
               >
-                Undo
+                {t('card.undo')}
               </button>
             )}
           </>
@@ -259,19 +262,19 @@ export function ConfirmCard({
           <div className="axc-done cancel">
             <b>
               {action.status === 'undone'
-                ? '↶ Undone'
+                ? t('status.undone')
                 : action.status === 'expired'
-                  ? 'Expired'
+                  ? t('status.expired')
                   : action.status === 'failed'
-                    ? 'Could not be applied'
-                    : 'Cancelled'}
+                    ? t('status.failed')
+                    : t('status.cancelled')}
             </b>
             <span className="hint">
               {action.status === 'undone'
-                ? 'Restored and logged.'
+                ? t('hint.restored')
                 : action.status === 'expired'
-                  ? 'This card was not approved in time. Ask again.'
-                  : 'Nothing was changed.'}
+                  ? t('hint.expired')
+                  : t('hint.nothingChanged')}
             </span>
           </div>
         )}

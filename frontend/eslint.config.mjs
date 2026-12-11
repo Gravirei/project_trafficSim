@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from 'eslint/config';
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
+import gwI18n from './eslint-rules/index.mjs';
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -23,6 +24,13 @@ const eslintConfig = defineConfig([
       'react-hooks/immutability': 'off',
       'react-hooks/set-state-in-effect': 'off',
     },
+  },
+  {
+    // Display text comes from the message files. Tests may hold literals.
+    files: ['src/components/**/*.{ts,tsx}', 'src/app/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    plugins: { 'gw-i18n': gwI18n },
+    rules: { 'gw-i18n/no-literal-string': 'error' },
   },
 ]);
 

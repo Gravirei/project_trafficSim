@@ -7,7 +7,7 @@ import '../../marketing.css';
  * The public site ships only the namespace its own components read. Console
  * navigation and authentication strings stay on the server.
  */
-const PUBLIC_NAMESPACES = ['marketing'] as const;
+const PUBLIC_NAMESPACES = ['marketing', 'invite'] as const;
 
 export default async function MarketingLayout({ children }: { children: React.ReactNode }) {
   const all = await getMessages();

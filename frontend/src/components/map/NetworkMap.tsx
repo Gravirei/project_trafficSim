@@ -3,22 +3,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useNow, useTranslations } from 'next-intl';
 import { JunctionDeskView } from '@/components/desk/JunctionDeskView';
 import { NetworkMapCanvas } from './NetworkMapCanvas';
 import { useNetworkData } from './useNetworkData';
-import {
-  ago,
-  isOffline,
-  levelOf,
-  queueColour,
-  totalQueue,
-  type LiveJunction,
-} from '@/lib/network/map';
+import { isOffline, levelOf, queueColour, totalQueue, type LiveJunction } from '@/lib/network/map';
 
 type FilterKey = 'all' | 'jam' | 'alert' | 'ai' | 'off';
 
 const FILTERS: FilterKey[] = ['all', 'jam', 'alert', 'ai', 'off'];
+
+/** How often the relative times in the alert list are refreshed. */
+const RELATIVE_REFRESH_MS = 30_000;
 
 function QueueBar({ queue, blocks = 10 }: { queue: number; blocks?: number }) {
   const filled = Math.min(blocks, Math.ceil(queue / 2));
@@ -34,6 +30,8 @@ function QueueBar({ queue, blocks = 10 }: { queue: number; blocks?: number }) {
 export function NetworkMap() {
   const t = useTranslations('map');
   const td = useTranslations('dashboard');
+  const format = useFormatter();
+  const now = useNow({ updateInterval: RELATIVE_REFRESH_MS });
   const router = useRouter();
   const params = useSearchParams();
   const { junctions, links, alerts, loading } = useNetworkData();
@@ -318,7 +316,15 @@ export function NetworkMap() {
                 <span className={`chip ${chosen.mode}`}>{chosen.mode}</span>
                 <span className="faint">
                   {chosen.shape} · {td('approaches', { count: chosen.legs })} ·{' '}
-                  {chosen.lat.toFixed(4)}, {chosen.lng.toFixed(4)}
+                  {format.number(chosen.lat, {
+                    minimumFractionDigits: 4,
+                    maximumFractionDigits: 4,
+                  })}
+                  ,{' '}
+                  {format.number(chosen.lng, {
+                    minimumFractionDigits: 4,
+                    maximumFractionDigits: 4,
+                  })}
                 </span>
               </div>
 
@@ -365,7 +371,10 @@ export function NetworkMap() {
                         `interval.${chosen.interval === 'G' ? 'green' : chosen.interval === 'Y' ? 'yellow' : 'allRed'}`
                       )}{' '}
                       <span className="mono text-[14px]">
-                        {Math.min(chosen.t, limit).toFixed(0)}/{Math.round(limit)}s
+                        {format.number(Math.min(chosen.t, limit), {
+                          maximumFractionDigits: 0,
+                        })}
+                        /{format.number(limit, { maximumFractionDigits: 0 })} {t('unitSeconds')}
                       </span>
                     </div>
                     <div className="faint text-[11.5px]">{explanation}</div>
@@ -410,7 +419,8 @@ export function NetworkMap() {
                       <div>
                         <div>{alert.title}</div>
                         <div className="faint text-[11.5px]">
-                          {alert.detail ?? ''} · {ago(alert.opened_at)} {t('ago')}
+                          {alert.detail ?? ''} ·{' '}
+                          {format.relativeTime(new Date(alert.opened_at), now)}
                         </div>
                       </div>
                     </div>

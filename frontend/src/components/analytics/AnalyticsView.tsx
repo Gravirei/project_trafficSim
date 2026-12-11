@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ChartConfiguration } from 'chart.js';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ChartCanvas } from '@/components/charts/ChartCanvas';
 import { annotationsPlugin, type AnnotationLine } from '@/components/charts/annotations';
 import { MODE_COLORS, alpha, type ChartColors } from '@/components/charts/theme';
 import { Sparkline } from '@/components/dashboard/Sparkline';
-import { fmtDay, fmtHour, num, pct } from '@/lib/format';
+import { NETWORK_TIME_ZONE, pct } from '@/lib/format';
 import type {
   AnalyticsWindow,
   ApiAnalyticsDistributions,
@@ -33,33 +34,67 @@ import { downloadCsv, trendCsv, type TrendMetric } from './csv';
 import { buildInsights } from './insights';
 import { usePanel, type Panel } from './usePanel';
 
-const RANGES: Array<{ key: AnalyticsWindow; label: string }> = [
-  { key: '1h', label: '1 h' },
-  { key: '6h', label: '6 h' },
-  { key: '24h', label: '24 h' },
-  { key: '7d', label: '7 d' },
+const RANGES: Array<{ key: AnalyticsWindow; labelKey: string }> = [
+  { key: '1h', labelKey: 'range.1h' },
+  { key: '6h', labelKey: 'range.6h' },
+  { key: '24h', labelKey: 'range.24h' },
+  { key: '7d', labelKey: 'range.7d' },
 ];
 
 const ALL_MODES: ControlMode[] = ['actuated', 'ai', 'fixed', 'manual'];
 
-const METRICS: Array<{ key: TrendMetric; label: string; unit: string; color: string }> = [
-  { key: 'avgWait', label: 'Avg wait', unit: 's', color: '#f2c14b' },
-  { key: 'avgQueue', label: 'Avg queue', unit: 'veh', color: '#3fcfb6' },
-  { key: 'throughput', label: 'Throughput', unit: 'veh/h', color: '#8fa2ff' },
-  { key: 'peakQueue', label: 'Peak queue', unit: 'veh', color: '#e2588f' },
+const MODE_KEY: Record<ControlMode, string> = {
+  actuated: 'modeNames.actuated',
+  ai: 'modeNames.ai',
+  fixed: 'modeNames.fixed',
+  manual: 'modeNames.manual',
+};
+
+const METRICS: Array<{ key: TrendMetric; labelKey: string; unitKey: string; color: string }> = [
+  { key: 'avgWait', labelKey: 'metric.avgWait', unitKey: 'units.s', color: '#f2c14b' },
+  { key: 'avgQueue', labelKey: 'metric.avgQueue', unitKey: 'units.veh', color: '#3fcfb6' },
+  {
+    key: 'throughput',
+    labelKey: 'metric.throughput',
+    unitKey: 'units.vehPerHour',
+    color: '#8fa2ff',
+  },
+  { key: 'peakQueue', labelKey: 'metric.peakQueue', unitKey: 'units.veh', color: '#e2588f' },
 ];
 
-const CHART_TYPES: Array<{ key: 'line' | 'area' | 'bar'; label: string }> = [
-  { key: 'line', label: 'Line' },
-  { key: 'area', label: 'Area' },
-  { key: 'bar', label: 'Bars' },
+const CHART_TYPES: Array<{ key: 'line' | 'area' | 'bar'; labelKey: string }> = [
+  { key: 'line', labelKey: 'chartType.line' },
+  { key: 'area', labelKey: 'chartType.area' },
+  { key: 'bar', labelKey: 'chartType.bar' },
 ];
 
-const RANKS: Array<{ key: RankKey; label: string }> = [
-  { key: 'avgWait', label: 'Wait' },
-  { key: 'p95Queue', label: 'P95 queue' },
-  { key: 'avgQueue', label: 'Avg queue' },
+const RANKS: Array<{ key: RankKey; labelKey: string }> = [
+  { key: 'avgWait', labelKey: 'rank.avgWait' },
+  { key: 'p95Queue', labelKey: 'rank.p95Queue' },
+  { key: 'avgQueue', labelKey: 'rank.avgQueue' },
 ];
+
+/** Every instant is drawn in the network's local time, so a chart and the
+ * console clock agree whichever locale the console is in. */
+const CLOCK = {
+  timeZone: NETWORK_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+} as const;
+
+const STAMP_SHORT = {
+  timeZone: NETWORK_TIME_ZONE,
+  day: '2-digit',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+} as const;
+
+const ONE_DP = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
+/** A share or a change, drawn the way the locale writes a percentage. */
+const PERCENT_NO_DP = { style: 'percent', maximumFractionDigits: 0 } as const;
 
 function isMode(value: string): value is ControlMode {
   return (ALL_MODES as string[]).includes(value);
@@ -91,18 +126,19 @@ function PanelBody<T>({
   empty: boolean;
   children: React.ReactNode;
 }) {
+  const t = useTranslations('analytics');
   if (panel.error) {
     return (
       <div className="empty">
         <p>{panel.error}</p>
         <button type="button" className="btn ghost" onClick={panel.reload}>
-          Retry
+          {t('retry')}
         </button>
       </div>
     );
   }
   if (panel.loading && !panel.data) return <div className="skeleton" />;
-  if (empty) return <div className="empty">No data in this window</div>;
+  if (empty) return <div className="empty">{t('emptyWindow')}</div>;
   return <>{children}</>;
 }
 
@@ -156,6 +192,8 @@ function KpiCard({
   sparkColor?: string;
   title?: string;
 }) {
+  const t = useTranslations('analytics');
+  const format = useFormatter();
   const showDelta = delta !== undefined && Number.isFinite(delta);
   const isGood = showDelta && delta < 0 === (goodDirection === 'down');
   return (
@@ -168,10 +206,10 @@ function KpiCard({
       <div className="s">
         {showDelta && (
           <span className={`delta ${isGood ? 'good' : 'bad'}`}>
-            {delta < 0 ? '▼' : '▲'} {Math.abs(delta).toFixed(0)}%
+            {delta < 0 ? '▼' : '▲'} {format.number(Math.abs(delta) / 100, PERCENT_NO_DP)}
           </span>
         )}
-        <span className="faint">{showDelta ? '2nd half vs 1st half' : (note ?? '')}</span>
+        <span className="faint">{showDelta ? t('kpi.halfComparison') : (note ?? '')}</span>
       </div>
       {spark && spark.length > 1 && (
         <Sparkline className="spark" data={spark} color={sparkColor ?? '#8fa2ff'} />
@@ -181,6 +219,8 @@ function KpiCard({
 }
 
 export function AnalyticsView() {
+  const t = useTranslations('analytics');
+  const format = useFormatter();
   const { api, status } = useSession();
   const router = useRouter();
   const pathname = usePathname();
@@ -334,15 +374,21 @@ export function AnalyticsView() {
   }, [eventsOnCharts, points, trendData, bucketMinutes]);
 
   const metricMeta = METRICS.find((m) => m.key === metric) ?? METRICS[0];
+  const metricLabel = t(metricMeta.labelKey);
+  const metricUnit = t(metricMeta.unitKey);
+  const modeName = useCallback(
+    (mode: string) => (MODE_KEY[mode as ControlMode] ? t(MODE_KEY[mode as ControlMode]) : mode),
+    [t]
+  );
 
   const trendBuild = useCallback(
     (c: ChartColors): ChartConfiguration => ({
       type: chartType === 'bar' ? 'bar' : 'line',
       data: {
-        labels: points.map((p) => fmtHour(p.t)),
+        labels: points.map((p) => format.dateTime(new Date(p.t), CLOCK)),
         datasets: [
           {
-            label: `${metricMeta.label} (${metricMeta.unit})`,
+            label: t('charts.datasetLabel', { metric: metricLabel, unit: metricUnit }),
             data: points.map((p) => p[metric]),
             borderColor: metricMeta.color,
             backgroundColor:
@@ -363,8 +409,16 @@ export function AnalyticsView() {
           gwAnnotations: { lines: annotations },
           tooltip: {
             callbacks: {
-              title: (items) => `${fmtDay(points[items[0].dataIndex].t)} ${items[0].label}`,
-              label: (item) => ` ${metricMeta.label}: ${item.formattedValue} ${metricMeta.unit}`,
+              // One formatter call rather than a message: the day and the hour
+              // of a bucket are a single instant in the network's own time.
+              title: (items) =>
+                format.dateTime(new Date(points[items[0].dataIndex].t), STAMP_SHORT),
+              label: (item) =>
+                t('charts.tooltipValue', {
+                  metric: metricLabel,
+                  value: item.formattedValue,
+                  unit: metricUnit,
+                }),
             },
           },
         },
@@ -376,13 +430,13 @@ export function AnalyticsView() {
           y: {
             beginAtZero: true,
             grid: { color: c.rule2 },
-            title: { display: true, text: metricMeta.unit },
+            title: { display: true, text: metricUnit },
           },
         },
       },
       plugins: [annotationsPlugin],
     }),
-    [points, metric, metricMeta, chartType, annotations]
+    [points, metric, metricMeta, metricLabel, metricUnit, chartType, annotations, format, t]
   );
 
   const insights = useMemo(
@@ -420,22 +474,22 @@ export function AnalyticsView() {
     <div className="content">
       <div className="pagehead">
         <div>
-          <div className="crumb">Operations · Rajshahi network</div>
-          <h1>Analytics</h1>
+          <div className="crumb">{t('crumb')}</div>
+          <h1>{t('heading')}</h1>
         </div>
       </div>
 
-      <section className="filterbar" aria-label="Filters">
+      <section className="filterbar" aria-label={t('filters.label')}>
         <Segmented
-          label="Time range"
-          options={RANGES}
+          label={t('filters.timeRange')}
+          options={RANGES.map((r) => ({ key: r.key, label: t(r.labelKey) }))}
           value={range}
           onChange={(key) => setParam('range', key)}
         />
         <label className="fld">
-          <span className="lbl">Junction</span>
+          <span className="lbl">{t('junction')}</span>
           <select value={junctionId} onChange={(e) => setParam('junction', e.target.value)}>
-            <option value="">All {junctions.length || 28} junctions</option>
+            <option value="">{t('filters.allJunctions', { count: junctions.length || 28 })}</option>
             {junctions.map((j) => (
               <option key={j.id} value={j.id}>
                 {j.code} · {j.name}
@@ -443,7 +497,7 @@ export function AnalyticsView() {
             ))}
           </select>
         </label>
-        <div className="chips" role="group" aria-label="Control mode">
+        <div className="chips" role="group" aria-label={t('filters.controlMode')}>
           {ALL_MODES.map((mode) => (
             <button
               key={mode}
@@ -453,7 +507,7 @@ export function AnalyticsView() {
               onClick={() => toggleMode(mode)}
             >
               <i style={{ background: MODE_COLORS[mode] }} />
-              {mode}
+              {modeName(mode)}
             </button>
           ))}
         </div>
@@ -463,7 +517,7 @@ export function AnalyticsView() {
             checked={eventsOnCharts}
             onChange={(e) => setParam('events', e.target.checked ? null : '0')}
           />
-          Events on charts
+          {t('filters.eventsOnCharts')}
         </label>
         <span className="sp" />
         <button
@@ -475,7 +529,7 @@ export function AnalyticsView() {
             setTimeout(() => setCopied(false), 1200);
           }}
         >
-          {copied ? 'Link copied' : 'Copy link'}
+          {copied ? t('actions.linkCopied') : t('actions.copyLink')}
         </button>
         <button
           type="button"
@@ -483,72 +537,75 @@ export function AnalyticsView() {
           disabled={points.length === 0}
           onClick={() => downloadCsv(`greenwave-trend-${range}.csv`, trendCsv(points))}
         >
-          Export CSV
+          {t('export')}
         </button>
       </section>
 
-      <section className="kpis" aria-label="Key figures">
+      <section className="kpis" aria-label={t('sections.keyFigures')}>
         <PanelBody panel={kpis} empty={!kpis.data || kpis.data.samples === 0}>
           {kpis.data && (
             <>
               <KpiCard
-                label="Avg wait"
+                label={t('metric.avgWait')}
                 value={
                   kpis.data.avgWait < 100
-                    ? kpis.data.avgWait.toFixed(1)
-                    : num(Math.round(kpis.data.avgWait))
+                    ? format.number(kpis.data.avgWait, ONE_DP)
+                    : format.number(Math.round(kpis.data.avgWait))
                 }
-                unit="s"
+                unit={t('units.s')}
                 delta={halves?.avgWait}
                 goodDirection="down"
                 spark={points.map((p) => p.avgWait)}
                 sparkColor={METRICS[0].color}
               />
               <KpiCard
-                label="Avg queue"
-                value={kpis.data.avgQueue.toFixed(1)}
-                unit="veh"
+                label={t('metric.avgQueue')}
+                value={format.number(kpis.data.avgQueue, ONE_DP)}
+                unit={t('units.veh')}
                 delta={halves?.avgQueue}
                 goodDirection="down"
                 spark={points.map((p) => p.avgQueue)}
                 sparkColor={METRICS[1].color}
               />
               <KpiCard
-                label="P95 queue"
-                value={kpis.data.p95Queue.toFixed(1)}
-                unit="veh"
-                note={selectedJunction ? selectedJunction.code : 'network'}
+                label={t('kpi.p95Queue')}
+                value={format.number(kpis.data.p95Queue, ONE_DP)}
+                unit={t('units.veh')}
+                note={selectedJunction ? selectedJunction.code : t('network')}
                 spark={points.map((p) => p.peakQueue)}
                 sparkColor={METRICS[3].color}
               />
               <KpiCard
-                label="Throughput"
-                value={num(Math.round(kpis.data.throughput))}
-                unit="veh/h"
+                label={t('metric.throughput')}
+                value={format.number(Math.round(kpis.data.throughput))}
+                unit={t('units.vehPerHour')}
                 delta={halves?.throughput}
                 goodDirection="up"
                 spark={points.map((p) => p.throughput)}
                 sparkColor={METRICS[2].color}
               />
               <KpiCard
-                label="Alerts opened"
-                value={num(alerts.data?.total ?? 0)}
+                label={t('kpi.alertsOpened')}
+                value={format.number(alerts.data?.total ?? 0)}
                 unit=""
-                note={selectedJunction ? selectedJunction.code : 'network'}
+                note={selectedJunction ? selectedJunction.code : t('network')}
                 spark={alertsPerBucket}
                 sparkColor="#8fa2ff"
               />
               <div className="kpi">
-                <div className="lbl">Control modes</div>
+                <div className="lbl">{t('kpi.controlModes')}</div>
                 <div className="v">
-                  {modeShares?.rows.length ?? 0}
-                  <small> in use</small>
+                  {format.number(modeShares?.rows.length ?? 0)}
+                  <small> {t('kpi.inUse')}</small>
                 </div>
                 <div className="stack">
                   {modeShares?.rows.map((row) => (
                     <i
                       key={row.mode}
-                      title={`${row.mode} ${((row.samples / modeShares.total) * 100).toFixed(1)}%`}
+                      title={t('kpi.modeShare', {
+                        mode: modeName(row.mode),
+                        share: format.number((row.samples / modeShares.total) * 100, ONE_DP),
+                      })}
                       style={{
                         width: `${Math.max(1.5, (row.samples / modeShares.total) * 100)}%`,
                         background: MODE_COLORS[row.mode] ?? '#8a93c9',
@@ -558,11 +615,13 @@ export function AnalyticsView() {
                 </div>
                 <div className="s faint">
                   {modeShares?.rows
-                    .map(
-                      (row) =>
-                        `${row.mode} ${((row.samples / modeShares.total) * 100).toFixed(
-                          row.samples / modeShares.total < 0.01 ? 2 : 0
-                        )}%`
+                    .map((row) =>
+                      t('kpi.modeShare', {
+                        mode: modeName(row.mode),
+                        share: format.number((row.samples / modeShares.total) * 100, {
+                          maximumFractionDigits: row.samples / modeShares.total < 0.01 ? 2 : 0,
+                        }),
+                      })
                     )
                     .join(' · ')}
                 </div>
@@ -573,21 +632,21 @@ export function AnalyticsView() {
       </section>
 
       <div className="gridrow r-2-1">
-        <section className="panel" aria-label="Trend">
+        <section className="panel" aria-label={t('sections.trend')}>
           <div className="panel-h">
-            <span className="t">Trend</span>
+            <span className="t">{t('trend.title')}</span>
             <Segmented
-              label="Metric"
+              label={t('filters.metric')}
               small
-              options={METRICS.map((m) => ({ key: m.key, label: m.label }))}
+              options={METRICS.map((m) => ({ key: m.key, label: t(m.labelKey) }))}
               value={metric}
               onChange={(key) => setParam('metric', key)}
             />
             <span className="r">
               <Segmented
-                label="Chart type"
+                label={t('filters.chartType')}
                 small
-                options={CHART_TYPES}
+                options={CHART_TYPES.map((c) => ({ key: c.key, label: t(c.labelKey) }))}
                 value={chartType}
                 onChange={(key) => setParam('type', key)}
               />
@@ -596,16 +655,22 @@ export function AnalyticsView() {
           <div className="panel-b">
             <PanelBody panel={trend} empty={points.length === 0}>
               <div className="chartbox h300">
-                <ChartCanvas build={trendBuild} ariaLabel={`${metricMeta.label} over time`} />
+                <ChartCanvas
+                  build={trendBuild}
+                  ariaLabel={t('trend.aria', { metric: metricLabel })}
+                />
               </div>
               <div className="note-line">
-                {selectedJunction ? `${selectedJunction.code} · ` : 'Network-wide · '}
-                {points.length} buckets of {bucketMinutes} min
+                {t('trend.note', {
+                  scope: selectedJunction ? selectedJunction.code : t('trend.scopeNetwork'),
+                  count: points.length,
+                  minutes: bucketMinutes,
+                })}
                 {eventsOnCharts && (
                   <>
                     {' · '}
-                    <span style={{ color: '#8a93c9' }}>▮</span> backend restart ·{' '}
-                    <span style={{ color: '#3fcfb6' }}>▮</span> controller change
+                    <span style={{ color: '#8a93c9' }}>▮</span> {t('trend.legendRestart')} ·{' '}
+                    <span style={{ color: '#3fcfb6' }}>▮</span> {t('trend.legendController')}
                   </>
                 )}
               </div>
@@ -613,14 +678,14 @@ export function AnalyticsView() {
           </div>
         </section>
 
-        <section className="panel" aria-label="Insights">
+        <section className="panel" aria-label={t('sections.insights')}>
           <div className="panel-h">
-            <span className="t">Insights</span>
-            <span className="r">auto-generated</span>
+            <span className="t">{t('insights.title')}</span>
+            <span className="r">{t('insights.autoGenerated')}</span>
           </div>
           <div className="panel-b insights">
             {insights.length === 0 ? (
-              <div className="empty">Nothing stands out in this window.</div>
+              <div className="empty">{t('insights.empty')}</div>
             ) : (
               insights.map((insight) => (
                 <button
@@ -632,7 +697,7 @@ export function AnalyticsView() {
                 >
                   <b>{insight.head}</b>
                   <span>{insight.body}</span>
-                  {insight.junctionId && <em>Focus junction →</em>}
+                  {insight.junctionId && <em>{t('insights.focus')}</em>}
                 </button>
               ))
             )}
@@ -640,10 +705,10 @@ export function AnalyticsView() {
         </section>
       </div>
 
-      <section className="panel" aria-label="Congestion heatmap">
+      <section className="panel" aria-label={t('sections.heatmap')}>
         <div className="panel-h">
-          <span className="t">Where &amp; when congestion happens</span>
-          <span className="r">avg queue per junction per hour · click a row to focus</span>
+          <span className="t">{t('heatmap.title')}</span>
+          <span className="r">{t('heatmap.subtitle')}</span>
         </div>
         <div className="panel-b">
           <PanelBody panel={heat} empty={!heat.data || heat.data.cells.length === 0}>
@@ -659,10 +724,10 @@ export function AnalyticsView() {
       </section>
 
       <div className="gridrow r-3">
-        <section className="panel" aria-label="Wait by control mode">
+        <section className="panel" aria-label={t('sections.modeWait')}>
           <div className="panel-h">
-            <span className="t">Wait by control mode</span>
-            <span className="r">p10 · p25 · median · p75 · p90</span>
+            <span className="t">{t('modeWait.title')}</span>
+            <span className="r">{t('modeWait.subtitle')}</span>
           </div>
           <div className="panel-b">
             <PanelBody panel={dist} empty={!dist.data || dist.data.modeWait.length === 0}>
@@ -670,10 +735,10 @@ export function AnalyticsView() {
             </PanelBody>
           </div>
         </section>
-        <section className="panel" aria-label="Queue distribution">
+        <section className="panel" aria-label={t('sections.queueDistribution')}>
           <div className="panel-h">
-            <span className="t">Queue distribution</span>
-            <span className="r">peak queue per sample</span>
+            <span className="t">{t('queueDistribution.title')}</span>
+            <span className="r">{t('queueDistribution.subtitle')}</span>
           </div>
           <div className="panel-b">
             <PanelBody panel={dist} empty={!dist.data || dist.data.queueHistogram.length === 0}>
@@ -681,10 +746,10 @@ export function AnalyticsView() {
             </PanelBody>
           </div>
         </section>
-        <section className="panel" aria-label="Queue versus wait">
+        <section className="panel" aria-label={t('sections.queueVsWait')}>
           <div className="panel-h">
-            <span className="t">Queue vs wait</span>
-            <span className="r">one bubble per junction</span>
+            <span className="t">{t('queueVsWait.title')}</span>
+            <span className="r">{t('queueVsWait.subtitle')}</span>
           </div>
           <div className="panel-b">
             <PanelBody
@@ -700,14 +765,14 @@ export function AnalyticsView() {
       </div>
 
       <div className="gridrow r-1-1">
-        <section className="panel" aria-label="Junction ranking">
+        <section className="panel" aria-label={t('sections.ranking')}>
           <div className="panel-h">
-            <span className="t">Junction ranking</span>
+            <span className="t">{t('ranking.title')}</span>
             <span className="r">
               <Segmented
-                label="Rank by"
+                label={t('filters.rankBy')}
                 small
-                options={RANKS}
+                options={RANKS.map((r) => ({ key: r.key, label: t(r.labelKey) }))}
                 value={rankBy}
                 onChange={(key) => setParam('rank', key)}
               />
@@ -729,10 +794,10 @@ export function AnalyticsView() {
             </PanelBody>
           </div>
         </section>
-        <section className="panel" aria-label="Alerts over time">
+        <section className="panel" aria-label={t('sections.alertsOverTime')}>
           <div className="panel-h">
-            <span className="t">Alerts opened</span>
-            <span className="r">by rule, per hour</span>
+            <span className="t">{t('alertsPanel.title')}</span>
+            <span className="r">{t('alertsPanel.subtitle')}</span>
           </div>
           <div className="panel-b">
             <PanelBody panel={alerts} empty={!alerts.data || alerts.data.total === 0}>
@@ -743,24 +808,13 @@ export function AnalyticsView() {
       </div>
 
       <p className="datanote">
-        Average wait is the mean of the wait each vehicle actually served in the window, weighted by
-        how many vehicles that was. Throughput counts vehicles served between snapshots; for rows
-        written before the windowed columns existed it is derived from the steps of the cumulative
-        counter, ignoring a restart and any step too large to be one snapshot of traffic.
+        {t('note.body')}
         {kpis.data && kpis.data.legacySamples > 0 && (
           <>
             {' '}
-            {kpis.data.windowed ? (
-              <>
-                {num(kpis.data.legacySamples)} samples in this window predate those columns and are
-                left out of the average wait.
-              </>
-            ) : (
-              <>
-                Every sample in this window predates those columns, so the average wait falls back
-                to the stored running average since the simulator started.
-              </>
-            )}
+            {kpis.data.windowed
+              ? t('note.legacyWindowed', { count: kpis.data.legacySamples })
+              : t('note.legacyAll')}
           </>
         )}
       </p>

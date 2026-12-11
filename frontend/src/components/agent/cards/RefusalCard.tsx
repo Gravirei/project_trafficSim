@@ -1,8 +1,9 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import type { ApiRefusalItem } from '@/lib/api/types';
-import { levelOf } from './levels';
+import { levelLabel, levelOf } from './levels';
 
 /**
  * The refusal card: the things the assistant can never do, and where a person
@@ -15,16 +16,17 @@ const ROUTES: Record<string, string> = {
 };
 
 export function RefusalCard({ items }: { items: ApiRefusalItem[] }) {
+  const t = useTranslations('agent');
   const level = levelOf(3);
   const tabs = items
     .flatMap((item) => item.tabs)
     .filter((tab, index, all) => all.findIndex((other) => other.tab === tab.tab) === index);
-  const heading = items.length === 1 ? items[0].title : "I can't do these things";
+  const heading = items.length === 1 ? items[0].title : t('refusal.cannotDo');
 
   return (
     <section className="axc-card c3 axc-refuse" role="region" aria-labelledby="axc-refusal-title">
       <div className="axc-ch">
-        <span className={`risk ${level.className}`}>{level.label}</span>
+        <span className={`risk ${level.className}`}>{levelLabel(t, 3)}</span>
         <b id="axc-refusal-title">{heading}</b>
       </div>
 

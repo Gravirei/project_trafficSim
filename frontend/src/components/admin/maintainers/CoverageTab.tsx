@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import type { ApiJunction, ApiJunctionLink, ApiMaintainer, ApiZoneCoverage } from '@/lib/api/types';
-import { STATUS_LABEL, avatarColour, initials } from './shared';
+import { avatarColour, initials, useMaintainerFormat } from './shared';
 
 /**
  * The Coverage tab: the network drawn from the real junction positions, coloured
@@ -48,6 +49,9 @@ export function CoverageTab({
   ) => Promise<void>;
   busy: boolean;
 }) {
+  const t = useTranslations('maintainers');
+  const { num, statusLabel } = useMaintainerFormat();
+
   const [highlight, setHighlight] = useState<number | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; code: string } | null>(null);
   const [assigning, setAssigning] = useState<ApiZoneCoverage | null>(null);
@@ -72,11 +76,13 @@ export function CoverageTab({
   const tipZone = tip ? zoneOf.get(tip.code) : null;
   const tipJunction = tip ? junctions.find((junction) => junction.code === tip.code) : null;
 
+  const roleLabel = (role: 'none' | 'primary' | 'backup') => t(`roles.${role}`);
+
   return (
-    <section className="pane" aria-label="Coverage">
+    <section className="pane" aria-label={t('tabs.coverage')}>
       <div className="cov">
         <div className="mapbox">
-          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="The network, coloured by zone">
+          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('coverage.mapLabel')}>
             <rect width={W} height={H} fill="var(--surface-2)" opacity="0.35" />
             {links
               .filter((link) => link.coords.length > 1)
@@ -142,7 +148,7 @@ export function CoverageTab({
             {coverage.map((zone) => (
               <span key={zone.zoneId}>
                 <i style={{ background: zone.color ?? 'var(--ink-3)' }} aria-hidden="true" />
-                {zone.name} · {zone.junctions.length}
+                {zone.name} · {num(zone.junctions.length)}
               </span>
             ))}
             <span>
@@ -155,10 +161,10 @@ export function CoverageTab({
                 }}
                 aria-hidden="true"
               />
-              Nobody on shift
+              {t('coverage.nobodyOnShift')}
             </span>
             <span className="hint" style={{ fontSize: 11 }}>
-              Click a junction to highlight its zone
+              {t('coverage.clickHint')}
             </span>
           </div>
 
@@ -167,26 +173,22 @@ export function CoverageTab({
               <b>
                 {tipJunction.code} · {tipJunction.name}
               </b>
-              <div className="hint">{tipZone.name} zone</div>
+              <div className="hint">{t('coverage.zoneName', { name: tipZone.name })}</div>
               <div style={{ marginTop: 6 }}>
-                Primary:{' '}
+                {t('roles.primary')}:{' '}
                 {tipZone.primaries.length > 0
                   ? tipZone.primaries
-                      .map(
-                        (person) => `${person.name} (${STATUS_LABEL[person.status].toLowerCase()})`
-                      )
+                      .map((person) => `${person.name} (${statusLabel(person.status)})`)
                       .join(', ')
                   : '—'}
               </div>
               <div>
-                Backup:{' '}
+                {t('roles.backup')}:{' '}
                 {tipZone.backups.length > 0
                   ? tipZone.backups
-                      .map(
-                        (person) => `${person.name} (${STATUS_LABEL[person.status].toLowerCase()})`
-                      )
+                      .map((person) => `${person.name} (${statusLabel(person.status)})`)
                       .join(', ')
-                  : 'none'}
+                  : t('coverage.none')}
               </div>
             </div>
           )}
@@ -198,7 +200,9 @@ export function CoverageTab({
               <div className="zh">
                 <i style={{ background: zone.color ?? 'var(--ink-3)' }} aria-hidden="true" />
                 <b>{zone.name}</b>
-                <span className="hint">{zone.junctions.length} junctions</span>
+                <span className="hint">
+                  {t('coverage.junctionCount', { count: zone.junctions.length })}
+                </span>
                 <span className="sp" />
                 <button
                   type="button"
@@ -213,7 +217,7 @@ export function CoverageTab({
                     setAssigning(zone);
                   }}
                 >
-                  Assign…
+                  {t('coverage.assign')}
                 </button>
               </div>
 
@@ -237,16 +241,16 @@ export function CoverageTab({
                       {initials(p.name)}
                     </span>
                     <span>
-                      {p.name} <span className="role">{role}</span>
+                      {p.name} <span className="role">{roleLabel(role)}</span>
                     </span>
                     <span className={`st ${p.status}`}>
                       <i aria-hidden="true" />
-                      {STATUS_LABEL[p.status]}
+                      {statusLabel(p.status)}
                     </span>
                   </div>
                 ))}
                 {zone.primaries.length === 0 && zone.backups.length === 0 && (
-                  <div className="hint">Nobody assigned</div>
+                  <div className="hint">{t('coverage.nobodyAssigned')}</div>
                 )}
               </div>
 
@@ -257,7 +261,7 @@ export function CoverageTab({
                   </div>
                 ))
               ) : (
-                <div className="okline">Primary on shift and a backup available.</div>
+                <div className="okline">{t('coverage.ok')}</div>
               )}
             </div>
           ))}
@@ -269,15 +273,15 @@ export function CoverageTab({
           <div
             className="modal"
             role="dialog"
-            aria-label={`Assign ${assigning.name}`}
+            aria-label={t('coverage.assignTitle', { name: assigning.name })}
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mh">
-              <h2>Assign {assigning.name}</h2>
+              <h2>{t('coverage.assignTitle', { name: assigning.name })}</h2>
               <button
                 type="button"
                 className="xbtn"
-                aria-label="Close"
+                aria-label={t('common.close')}
                 onClick={() => setAssigning(null)}
               >
                 ×
@@ -285,7 +289,10 @@ export function CoverageTab({
             </div>
             <div className="mb">
               <p className="hint">
-                {assigning.junctions.length} junctions: {assigning.junctions.join(', ')}
+                {t('coverage.junctionList', {
+                  count: assigning.junctions.length,
+                  list: assigning.junctions.join(', '),
+                })}
               </p>
               {people
                 .filter((person) => person.status !== 'suspended')
@@ -311,7 +318,7 @@ export function CoverageTab({
                             }))
                           }
                         >
-                          {role}
+                          {roleLabel(role)}
                         </button>
                       ))}
                     </div>
@@ -321,7 +328,7 @@ export function CoverageTab({
             <div className="mf">
               <span className="sp" />
               <button type="button" className="btn ghost" onClick={() => setAssigning(null)}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -336,7 +343,7 @@ export function CoverageTab({
                   setAssigning(null);
                 }}
               >
-                Save
+                {t('common.save')}
               </button>
             </div>
           </div>

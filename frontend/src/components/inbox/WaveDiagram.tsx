@@ -1,5 +1,7 @@
 'use client';
 
+import { useFormatter, useTranslations } from 'next-intl';
+
 interface WaveJunction {
   code: string;
   phaseName: string;
@@ -25,6 +27,8 @@ interface WavePlan {
  * bar.
  */
 export function WaveDiagram({ plan }: { plan: WavePlan }) {
+  const t = useTranslations('inbox');
+  const format = useFormatter();
   const width = 720;
   const height = 90 + plan.junctions.length * 74;
   const left = 74;
@@ -59,7 +63,7 @@ export function WaveDiagram({ plan }: { plan: WavePlan }) {
       viewBox={`0 0 ${width} ${height}`}
       width="100%"
       role="img"
-      aria-label={`Time-space diagram for a green wave on ${plan.road}`}
+      aria-label={t('wave.ariaLabel', { road: plan.road })}
       style={{ maxWidth: width }}
     >
       {/* the vehicle's path, as a band as wide as a green */}
@@ -96,7 +100,7 @@ export function WaveDiagram({ plan }: { plan: WavePlan }) {
               {junction.code}
             </text>
             <text x={8} y={row + 10} fontSize="10" fill="var(--ink-3)">
-              +{junction.offsetS} s
+              {t('wave.offset', { seconds: format.number(junction.offsetS) })}
             </text>
           </g>
         );
@@ -122,7 +126,7 @@ export function WaveDiagram({ plan }: { plan: WavePlan }) {
           textAnchor="middle"
           fontFamily="var(--font-mono)"
         >
-          {Math.round(plan.cycleS * multiple)} s
+          {t('unit.seconds', { value: format.number(Math.round(plan.cycleS * multiple)) })}
         </text>
       ))}
     </svg>

@@ -34,7 +34,8 @@ function placeholders(value: string): string[] {
 /**
  * What may stay identical to English: the brand, a shortcut glyph, the names
  * of the languages themselves, placeholders that show a sample value, the
- * figures on the marketing page, and acronyms that are the same everywhere.
+ * figures on the marketing page, and acronyms or proper names that are the
+ * same everywhere.
  */
 const ALLOWED_SAME = [
   /^common\.appName$/,
@@ -43,6 +44,11 @@ const ALLOWED_SAME = [
   /^auth\.emailPlaceholder$/,
   /^auth\.passwordPlaceholder$/,
   /^ai\.keyPlaceholder$/,
+  /^maintainers\.invite\.usernamePlaceholder$/,
+  /^maintainers\.invite\.emailPlaceholder$/,
+  /^aiControl\.providers\.[a-z]+\.name$/,
+  /^aiControl\.picker\.badgeJson$/,
+  /^(analytics|history|experiments)\.modeNames\.ai$/,
   /^marketing\.brand$/,
   /^marketing\.contact\.footLeft$/,
   /^marketing\.locales\./,

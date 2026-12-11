@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import type {
   ApiInboxCounts,
@@ -17,6 +18,7 @@ import {
   IncidentPane,
   SuggestionPane,
   useInboxActions,
+  useInboxLabels,
   type InboxActions,
 } from './Panes';
 
@@ -30,63 +32,64 @@ import {
 
 const POLL_MS = 10_000;
 
-const FOLDERS: Array<{ key: ApiInboxFolder; name: string; colour: string }> = [
-  { key: 'need', name: 'Needs you', colour: 'var(--pink-2)' },
-  { key: 'all', name: 'All', colour: 'var(--ink-3)' },
-  { key: 'suggestion', name: 'Suggestions', colour: 'var(--mint)' },
-  { key: 'incident', name: 'Incidents', colour: '#f2c14b' },
-  { key: 'alert', name: 'Alerts', colour: 'var(--pink)' },
-  { key: 'decision', name: 'AI decisions', colour: '#8a93c9' },
-  { key: 'briefing', name: 'Briefings', colour: 'var(--ink-3)' },
-  { key: 'done', name: 'Done', colour: 'var(--ink-3)' },
+/** The clock every row shows: the network's local time, 24-hour. */
+const CLOCK = {
+  timeZone: 'Asia/Dhaka',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+} as const;
+
+const FOLDERS: Array<{ key: ApiInboxFolder; nameKey: string; colour: string }> = [
+  { key: 'need', nameKey: 'folder.need', colour: 'var(--pink-2)' },
+  { key: 'all', nameKey: 'folder.all', colour: 'var(--ink-3)' },
+  { key: 'suggestion', nameKey: 'folder.suggestion', colour: 'var(--mint)' },
+  { key: 'incident', nameKey: 'folder.incident', colour: '#f2c14b' },
+  { key: 'alert', nameKey: 'folder.alert', colour: 'var(--pink)' },
+  { key: 'decision', nameKey: 'folder.decision', colour: '#8a93c9' },
+  { key: 'briefing', nameKey: 'folder.briefing', colour: 'var(--ink-3)' },
+  { key: 'done', nameKey: 'folder.done', colour: 'var(--ink-3)' },
 ];
 
 const FOLDER_KEYS = FOLDERS.map((folder) => folder.key);
 
 /** The demo's folder list, with its two small headings between the groups. */
-const FOLDER_LIST: Array<{ folder: (typeof FOLDERS)[number] } | { heading: string }> = [
+const FOLDER_LIST: Array<{ folder: (typeof FOLDERS)[number] } | { headingKey: string }> = [
   { folder: FOLDERS[0] },
   { folder: FOLDERS[1] },
-  { heading: 'By type' },
+  { headingKey: 'folder.byType' },
   { folder: FOLDERS[2] },
   { folder: FOLDERS[3] },
   { folder: FOLDERS[4] },
   { folder: FOLDERS[5] },
   { folder: FOLDERS[6] },
-  { heading: 'Closed' },
+  { headingKey: 'folder.closed' },
   { folder: FOLDERS[7] },
 ];
 
-function clock(iso: string): string {
-  return new Date(iso).toLocaleTimeString('en-GB', {
-    timeZone: 'Asia/Dhaka',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function stateTag(item: ApiInboxItem): { label: string; tone: 'need' | 'ok' | 'plain' } | null {
+/** The badge a row carries, and the tone that colours it. */
+function stateTag(item: ApiInboxItem): { state: string; tone: 'need' | 'ok' | 'plain' } | null {
   if (item.kind === 'suggestion') {
-    if (item.state === 'needs-approval') return { label: 'NEEDS APPROVAL', tone: 'need' };
+    if (item.state === 'needs-approval') return { state: 'needs-approval', tone: 'need' };
     if (item.state === 'applied' || item.state === 'approved')
-      return { label: 'APPROVED', tone: 'ok' };
-    if (item.state === 'rejected') return { label: 'REJECTED', tone: 'plain' };
-    if (item.state === 'undone') return { label: 'UNDONE', tone: 'plain' };
-    if (item.state === 'expired') return { label: 'EXPIRED', tone: 'plain' };
+      return { state: item.state, tone: 'ok' };
+    if (item.state === 'rejected') return { state: 'rejected', tone: 'plain' };
+    if (item.state === 'undone') return { state: 'undone', tone: 'plain' };
+    if (item.state === 'expired') return { state: 'expired', tone: 'plain' };
     return null;
   }
-  if (item.kind === 'incident' && item.state)
-    return { label: item.state.toUpperCase(), tone: 'ok' };
+  if (item.kind === 'incident' && item.state) return { state: item.state, tone: 'ok' };
   if (item.kind === 'decision' && item.state) {
-    return item.state === 'applied'
-      ? { label: 'APPLIED', tone: 'ok' }
-      : { label: 'NOT APPLIED', tone: 'need' };
+    return { state: item.state, tone: item.state === 'applied' ? 'ok' : 'need' };
   }
   return null;
 }
 
 export function InboxView() {
   const { api } = useSession();
+  const t = useTranslations('inbox');
+  const format = useFormatter();
+  const labels = useInboxLabels();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -214,12 +217,12 @@ export function InboxView() {
           setDetail(await api.getInboxItem(kind as ApiInboxItem['kind'], id).catch(() => null));
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'That did not work.');
+        setError(err instanceof Error ? err.message : t('list.error'));
       } finally {
         setBusy(false);
       }
     },
-    [api, loadList, selected]
+    [api, loadList, selected, t]
   );
 
   // j/k move through the list, Enter opens the highlighted row.
@@ -243,10 +246,10 @@ export function InboxView() {
     return () => window.removeEventListener('keydown', onKey);
   }, [list.items, select, selected]);
 
-  const folderName = useMemo(
-    () => FOLDERS.find((entry) => entry.key === folder)?.name ?? 'Inbox',
-    [folder]
-  );
+  const folderName = useMemo(() => {
+    const entry = FOLDERS.find((candidate) => candidate.key === folder);
+    return entry ? t(entry.nameKey) : t('folder.fallback');
+  }, [folder, t]);
 
   const markAllRead = useCallback(() => {
     const unread = list.items.filter((item) => item.unread).map((item) => item.id);
@@ -261,17 +264,17 @@ export function InboxView() {
     <div className="content inbox-page">
       <div className="pagehead">
         <div>
-          <div className="crumb">Operations · Rajshahi network</div>
-          <h1>Agent inbox</h1>
+          <div className="crumb">{t('crumb')}</div>
+          <h1>{t('title')}</h1>
         </div>
       </div>
 
       <div className="ibx">
-        <nav className="fold" aria-label="Folders">
+        <nav className="fold" aria-label={t('aria.folders')}>
           {FOLDER_LIST.map((row) =>
-            'heading' in row ? (
-              <div className="lbl" key={row.heading}>
-                {row.heading}
+            'headingKey' in row ? (
+              <div className="lbl" key={row.headingKey}>
+                {t(row.headingKey)}
               </div>
             ) : (
               <button
@@ -281,44 +284,44 @@ export function InboxView() {
                 onClick={() => setUrl(row.folder.key, null)}
               >
                 <i style={{ background: row.folder.colour }} aria-hidden="true" />
-                {row.folder.name}
+                {t(row.folder.nameKey)}
                 <span
                   className={`n ${
                     row.folder.key === 'need' && (counts?.total.need ?? 0) > 0 ? 'hot' : ''
                   }`}
                 >
-                  {counts?.total[row.folder.key] || ''}
+                  {counts?.total[row.folder.key] ? format.number(counts.total[row.folder.key]) : ''}
                 </span>
               </button>
             )
           )}
         </nav>
 
-        <section className="list" aria-label="Messages">
+        <section className="list" aria-label={t('aria.messages')}>
           <div className="lhead">
             <div className="row1">
               <h2>{folderName}</h2>
               <span className="sp" />
               <button type="button" className="linkbtn" onClick={markAllRead}>
-                Mark all read
+                {t('list.markAllRead')}
               </button>
             </div>
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search the inbox…  (junction, rule, words)"
-              aria-label="Search the inbox"
+              placeholder={t('list.searchPlaceholder')}
+              aria-label={t('aria.search')}
             />
           </div>
 
           <div className="items" ref={listRef}>
             {loading && list.items.length === 0 ? (
               <div className="empty" style={{ height: 200 }}>
-                Loading…
+                {t('list.loading')}
               </div>
             ) : list.items.length === 0 ? (
               <div className="empty" style={{ height: 200 }}>
-                Nothing here.
+                {t('list.empty')}
               </div>
             ) : (
               list.items.map((item) => {
@@ -341,26 +344,24 @@ export function InboxView() {
                   >
                     <span className="dot" aria-hidden="true" />
                     <span className="ttl">{item.title}</span>
-                    <span className="tm">{clock(item.time)}</span>
+                    <span className="tm">{format.dateTime(new Date(item.time), CLOCK)}</span>
                     <span className="pv">{item.preview}</span>
                     <span className="meta">
-                      <span className={`kind k-${item.kind}`}>
-                        {item.kind === 'decision' ? 'AI decision' : item.kind}
-                      </span>
+                      <span className={`kind k-${item.kind}`}>{labels.kind(item.kind)}</span>
                       {item.junctions.slice(0, 3).map((code) => (
                         <span className="code" key={code}>
                           {code}
                         </span>
                       ))}
                       {item.junctions.length > 3 && (
-                        <span className="code">+{item.junctions.length - 3}</span>
+                        <span className="code">+{format.number(item.junctions.length - 3)}</span>
                       )}
                       {tag && (
                         <span className={`state ${tag.tone === 'plain' ? '' : tag.tone}`}>
-                          {tag.label}
+                          {labels.state(tag.state)}
                         </span>
                       )}
-                      {item.muted && <span className="state">MUTED</span>}
+                      {item.muted && <span className="state">{t('state.muted')}</span>}
                     </span>
                   </div>
                 );
@@ -369,10 +370,16 @@ export function InboxView() {
 
             {list.muted && folder !== 'alert' && (
               <div className="collapsed">
-                <b>{list.muted.count.toLocaleString('en-GB')} similar alerts</b> muted by the agent
-                {list.muted.incidentTitle ? ` · part of “${list.muted.incidentTitle}”` : ''} ·{' '}
+                {t.rich('list.muted', {
+                  count: list.muted.count,
+                  b: (chunks) => <b>{chunks}</b>,
+                })}
+                {list.muted.incidentTitle
+                  ? ` · ${t('list.mutedPartOf', { title: list.muted.incidentTitle })}`
+                  : ''}{' '}
+                ·{' '}
                 <button type="button" onClick={() => setUrl('alert', null)}>
-                  show
+                  {t('list.mutedShow')}
                 </button>
               </div>
             )}
@@ -434,7 +441,7 @@ export function InboxView() {
               )}
             </div>
           ) : (
-            <div className="empty">Select an item</div>
+            <div className="empty">{t('list.selectItem')}</div>
           )}
         </article>
       </div>

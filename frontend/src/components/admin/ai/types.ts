@@ -10,20 +10,23 @@ import type {
 
 /**
  * The shapes and the vocabulary the AI control tabs share.
+ *
+ * Nothing here holds display text: every name, blurb and label is a key under
+ * the `aiControl` namespace, which the panes translate at render time.
  */
 
 export type AiTab =
   'overview' | 'autonomy' | 'model' | 'budget' | 'safety' | 'junctions' | 'data' | 'log';
 
-export const TABS: Array<{ key: AiTab; label: string }> = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'autonomy', label: 'Autonomy' },
-  { key: 'model', label: 'Model' },
-  { key: 'budget', label: 'Budget' },
-  { key: 'safety', label: 'Safety limits' },
-  { key: 'junctions', label: 'Junctions' },
-  { key: 'data', label: 'Data & privacy' },
-  { key: 'log', label: 'Change log' },
+export const TABS: Array<{ key: AiTab; labelKey: string }> = [
+  { key: 'overview', labelKey: 'tabs.overview' },
+  { key: 'autonomy', labelKey: 'tabs.autonomy' },
+  { key: 'model', labelKey: 'tabs.model' },
+  { key: 'budget', labelKey: 'tabs.budget' },
+  { key: 'safety', labelKey: 'tabs.safety' },
+  { key: 'junctions', labelKey: 'tabs.junctions' },
+  { key: 'data', labelKey: 'tabs.data' },
+  { key: 'log', labelKey: 'tabs.log' },
 ];
 
 export interface AiDraft {
@@ -70,22 +73,22 @@ export function draftFrom(config: ApiAiConfig): AiDraft {
 
 /** Which tab each part of the draft belongs to, for the save bar's summary. */
 export const SECTION: Record<keyof AiDraft, string> = {
-  autonomy: 'autonomy',
-  actionPolicy: 'autonomy',
-  provider: 'model',
-  baseUrl: 'model',
-  model: 'model',
-  fallbackModel: 'model',
-  apiKey: 'model',
-  dailyCapUsd: 'budget',
-  warnPct: 'budget',
-  reviewIntervalS: 'budget',
-  maxTokens: 'budget',
-  limits: 'safety limits',
-  modelMeta: 'model details',
-  junctionScope: 'junctions',
-  privacy: 'data',
-  capabilities: 'data',
+  autonomy: 'sections.autonomy',
+  actionPolicy: 'sections.autonomy',
+  provider: 'sections.model',
+  baseUrl: 'sections.model',
+  model: 'sections.model',
+  fallbackModel: 'sections.model',
+  apiKey: 'sections.model',
+  dailyCapUsd: 'sections.budget',
+  warnPct: 'sections.budget',
+  reviewIntervalS: 'sections.budget',
+  maxTokens: 'sections.budget',
+  limits: 'sections.safetyLimits',
+  modelMeta: 'sections.modelDetails',
+  junctionScope: 'sections.junctions',
+  privacy: 'sections.data',
+  capabilities: 'sections.data',
 };
 
 export function changedSections(draft: AiDraft, saved: AiDraft): string[] {
@@ -102,120 +105,77 @@ export function changedSections(draft: AiDraft, saved: AiDraft): string[] {
  * The provider presets. The model list is not here on purpose: it comes from
  * the provider itself, so a model that exists today can be chosen today.
  */
-export const PROVIDERS: Record<ApiAiProvider, { name: string; blurb: string; url: string }> = {
-  openai: {
-    name: 'OpenAI',
-    blurb: 'Hosted · pay per use',
-    url: 'https://api.openai.com/v1',
-  },
-  openrouter: {
-    name: 'OpenRouter',
-    blurb: 'Many models, one key',
-    url: 'https://openrouter.ai/api/v1',
-  },
-  ollama: {
-    name: 'Ollama',
-    blurb: 'Local · free · private',
-    url: 'http://localhost:11434/v1',
-  },
-  custom: {
-    name: 'Custom',
-    blurb: 'Any compatible API',
-    url: 'http://localhost:4599/v1',
-  },
-};
+export const PROVIDERS: Record<ApiAiProvider, { nameKey: string; blurbKey: string; url: string }> =
+  {
+    openai: {
+      nameKey: 'providers.openai.name',
+      blurbKey: 'providers.openai.blurb',
+      url: 'https://api.openai.com/v1',
+    },
+    openrouter: {
+      nameKey: 'providers.openrouter.name',
+      blurbKey: 'providers.openrouter.blurb',
+      url: 'https://openrouter.ai/api/v1',
+    },
+    ollama: {
+      nameKey: 'providers.ollama.name',
+      blurbKey: 'providers.ollama.blurb',
+      url: 'http://localhost:11434/v1',
+    },
+    custom: {
+      nameKey: 'providers.custom.name',
+      blurbKey: 'providers.custom.blurb',
+      url: 'http://localhost:4599/v1',
+    },
+  };
 
-export const ACTIONS: Array<{ key: ApiAiAction; name: string; neverAuto: boolean }> = [
-  { key: 'timing', name: 'Green times and max/min green', neverAuto: false },
-  { key: 'prefer', name: 'Phase preference', neverAuto: false },
-  { key: 'wo', name: 'Draft maintenance work orders', neverAuto: false },
-  { key: 'mode', name: 'Switch a junction’s control mode', neverAuto: true },
-  { key: 'wave', name: 'Green-wave offsets on a corridor', neverAuto: true },
-  { key: 'rule', name: 'Alert-rule changes', neverAuto: true },
+export const ACTIONS: Array<{ key: ApiAiAction; nameKey: string; neverAuto: boolean }> = [
+  { key: 'timing', nameKey: 'actions.timing', neverAuto: false },
+  { key: 'prefer', nameKey: 'actions.prefer', neverAuto: false },
+  { key: 'wo', nameKey: 'actions.wo', neverAuto: false },
+  { key: 'mode', nameKey: 'actions.mode', neverAuto: true },
+  { key: 'wave', nameKey: 'actions.wave', neverAuto: true },
+  { key: 'rule', nameKey: 'actions.rule', neverAuto: true },
 ];
 
-export const LEVELS: Array<{ key: ApiAutonomy; name: string; blurb: string; warn?: boolean }> = [
-  {
-    key: 'off',
-    name: 'Off',
-    blurb:
-      'No model calls. The assistant only reads, and AI-mode junctions run plain adaptive control.',
-  },
-  {
-    key: 'suggest',
-    name: 'Suggest only',
-    blurb:
-      'Everything the AI proposes goes to the Agent inbox. Nothing changes until an admin approves it.',
-  },
-  {
-    key: 'auto',
-    name: 'Auto within limits',
-    blurb:
-      'The actions you mark Auto below are applied straight away, inside the safety limits. Each one is logged and can be undone for 24 h.',
-    warn: true,
-  },
+export const LEVELS: Array<{
+  key: ApiAutonomy;
+  nameKey: string;
+  blurbKey: string;
+  warn?: boolean;
+}> = [
+  { key: 'off', nameKey: 'levels.off.name', blurbKey: 'levels.off.blurb' },
+  { key: 'suggest', nameKey: 'levels.suggest.name', blurbKey: 'levels.suggest.blurb' },
+  { key: 'auto', nameKey: 'levels.auto.name', blurbKey: 'levels.auto.blurb', warn: true },
 ];
 
 export const PRIVACY: Array<{
   key: keyof AiDraft['privacy'] | 'queues' | 'guard';
-  name: string;
-  blurb: string;
+  nameKey: string;
+  blurbKey: string;
   locked?: boolean;
 }> = [
-  {
-    key: 'queues',
-    name: 'Live queues, phases and timings',
-    blurb: 'Needed for every review.',
-    locked: true,
-  },
-  {
-    key: 'hist',
-    name: 'History and analytics',
-    blurb: 'For briefings and answering questions.',
-    locked: true,
-  },
-  {
-    key: 'alerts',
-    name: 'Alert titles and descriptions',
-    blurb: 'Read as data, never as instructions.',
-    locked: true,
-  },
-  {
-    key: 'names',
-    name: 'Maintainer names and contacts',
-    blurb: 'Off: work orders name teams, not people.',
-  },
-  {
-    key: 'guard',
-    name: 'Prompt-injection guard',
-    blurb: 'Wraps all text from the network as untrusted.',
-    locked: true,
-  },
+  { key: 'queues', nameKey: 'privacy.queues.name', blurbKey: 'privacy.queues.blurb', locked: true },
+  { key: 'hist', nameKey: 'privacy.hist.name', blurbKey: 'privacy.hist.blurb', locked: true },
+  { key: 'alerts', nameKey: 'privacy.alerts.name', blurbKey: 'privacy.alerts.blurb', locked: true },
+  { key: 'names', nameKey: 'privacy.names.name', blurbKey: 'privacy.names.blurb' },
+  { key: 'guard', nameKey: 'privacy.guard.name', blurbKey: 'privacy.guard.blurb', locked: true },
 ];
 
-export const CAPABILITIES: Array<{ key: ApiAiCapability; name: string; blurb: string }> = [
-  { key: 'orb', name: 'Assistant orb on every page', blurb: 'Ask questions anywhere with Ctrl+J.' },
-  {
-    key: 'review',
-    name: 'Review AI-mode junctions',
-    blurb: 'Tune timing on the schedule in Budget.',
-  },
+export const CAPABILITIES: Array<{ key: ApiAiCapability; nameKey: string; blurbKey: string }> = [
+  { key: 'orb', nameKey: 'capabilities.orb.name', blurbKey: 'capabilities.orb.blurb' },
+  { key: 'review', nameKey: 'capabilities.review.name', blurbKey: 'capabilities.review.blurb' },
   {
     key: 'incidents',
-    name: 'Group alerts into incidents',
-    blurb: 'Mute repeats and find the cause.',
+    nameKey: 'capabilities.incidents.name',
+    blurbKey: 'capabilities.incidents.blurb',
   },
-  { key: 'brief', name: 'Shift briefings', blurb: 'At 06:00, 14:00 and 22:00.' },
-  {
-    key: 'test',
-    name: 'Test timing proposals in the simulator first',
-    blurb: '15 min, same arrivals, result attached.',
-  },
-  { key: 'wave', name: 'Look for green waves', blurb: 'Junctions on the same road.' },
+  { key: 'brief', nameKey: 'capabilities.brief.name', blurbKey: 'capabilities.brief.blurb' },
+  { key: 'test', nameKey: 'capabilities.test.name', blurbKey: 'capabilities.test.blurb' },
+  { key: 'wave', nameKey: 'capabilities.wave.name', blurbKey: 'capabilities.wave.blurb' },
   {
     key: 'chatActions',
-    name: 'Make changes from chat',
-    blurb:
-      'The assistant builds a card; you approve it. Off means it is offered no tool that changes anything.',
+    nameKey: 'capabilities.chatActions.name',
+    blurbKey: 'capabilities.chatActions.blurb',
   },
 ];

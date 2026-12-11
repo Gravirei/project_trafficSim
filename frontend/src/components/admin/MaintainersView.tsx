@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ApiError } from '@/lib/api/client';
 import type {
@@ -21,7 +22,7 @@ import { Drawer } from './maintainers/Drawer';
 import { InviteDialog } from './maintainers/InviteDialog';
 import { ScheduleTab } from './maintainers/ScheduleTab';
 import { TeamTab } from './maintainers/TeamTab';
-import { available, mmss } from './maintainers/shared';
+import { available, useMaintainerFormat } from './maintainers/shared';
 
 /**
  * Maintainers: who looks after which junctions, who is on shift, and what they
@@ -32,13 +33,15 @@ import { available, mmss } from './maintainers/shared';
 type Tab = 'team' | 'coverage' | 'schedule' | 'activity';
 
 const TABS: Array<[Tab, string]> = [
-  ['team', 'Team'],
-  ['coverage', 'Coverage'],
-  ['schedule', 'Schedule'],
-  ['activity', 'Activity'],
+  ['team', 'tabs.team'],
+  ['coverage', 'tabs.coverage'],
+  ['schedule', 'tabs.schedule'],
+  ['activity', 'tabs.activity'],
 ];
 
 export function MaintainersView() {
+  const t = useTranslations('maintainers');
+  const { mmss, num } = useMaintainerFormat();
   const { api } = useSession();
   const params = useSearchParams();
 
@@ -63,9 +66,12 @@ export function MaintainersView() {
   const [toast, setToast] = useState<string | null>(null);
 
   const notify = useCallback((message: string) => setToast(message), []);
-  const fail = useCallback((err: unknown) => {
-    setError(err instanceof Error ? err.message : 'Something went wrong');
-  }, []);
+  const fail = useCallback(
+    (err: unknown) => {
+      setError(err instanceof Error ? err.message : t('errors.generic'));
+    },
+    [t]
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -219,9 +225,7 @@ export function MaintainersView() {
       await api.saveShifts(changes);
       setViolations([]);
       await load(week);
-      notify(
-        `Saved ${changes.length} shift${changes.length === 1 ? '' : 's'} · recorded in the audit log`
-      );
+      notify(t('toast.shiftsSaved', { count: changes.length }));
       return true;
     } catch (err) {
       const body =
@@ -250,7 +254,7 @@ export function MaintainersView() {
         await api.updateMaintainer(userId, { zones });
       }
       await load(week);
-      notify('Zones updated · recorded in the audit log');
+      notify(t('toast.zonesUpdated'));
     });
   };
 
@@ -258,21 +262,18 @@ export function MaintainersView() {
     <div className="content mnt">
       <div className="pagehead">
         <div>
-          <div className="crumb">Administration · Rajshahi network</div>
-          <h1>Maintainers</h1>
+          <div className="crumb">{t('page.crumb')}</div>
+          <h1>{t('page.title')}</h1>
         </div>
       </div>
 
       <div className="head">
         <div>
-          <p>
-            Who looks after which junctions, who is on shift, and what they&apos;ve done.
-            Maintainers can only see and act on the junctions in their zones.
-          </p>
+          <p>{t('page.lead')}</p>
         </div>
         <span className="sp" />
         <button type="button" className="btn solid" onClick={() => setInviting(true)}>
-          + Invite maintainer
+          {t('page.invite')}
         </button>
       </div>
 
@@ -284,39 +285,44 @@ export function MaintainersView() {
 
       <div className="stats">
         <div className="stat">
-          <span className="lbl">Team</span>
-          <span className="v">{people.length}</span>
+          <span className="lbl">{t('stats.team')}</span>
+          <span className="v">{num(people.length)}</span>
           <span className="s">
-            {active.length} active · {people.filter((p) => p.status === 'leave').length} on leave ·{' '}
-            {people.filter((p) => p.status === 'invited').length} invited ·{' '}
-            {people.filter((p) => p.status === 'suspended').length} suspended
+            {t('stats.breakdown', {
+              active: num(active.length),
+              leave: num(people.filter((p) => p.status === 'leave').length),
+              invited: num(people.filter((p) => p.status === 'invited').length),
+              suspended: num(people.filter((p) => p.status === 'suspended').length),
+            })}
           </span>
         </div>
         <div className="stat">
-          <span className="lbl">On shift now</span>
-          <span className="v">{onShift.length}</span>
+          <span className="lbl">{t('stats.onShiftNow')}</span>
+          <span className="v">{num(onShift.length)}</span>
           <span className="s">
             {onShift.map((person) => person.fullName.split(' ')[0]).join(', ')}
           </span>
         </div>
         <div className={`stat ${weak > 0 ? 'warn' : ''}`}>
-          <span className="lbl">Zone coverage</span>
+          <span className="lbl">{t('stats.zoneCoverage')}</span>
           <span className="v">
-            {staffed}/{coverage.length}
+            {num(staffed)}/{num(coverage.length)}
           </span>
           <span className="s">
-            zones staffed now · <b>{weak} need attention</b>
+            {t('stats.zonesStaffed')} · <b>{t('stats.needAttention', { count: weak })}</b>
           </span>
         </div>
         <div className="stat">
-          <span className="lbl">Median acknowledge time</span>
+          <span className="lbl">{t('stats.medianAck')}</span>
           <span className="v">{mmss(medianAck)}</span>
-          <span className="s">last 7 days · {acknowledged} alerts acknowledged</span>
+          <span className="s">
+            {t('stats.last7Days')} · {t('stats.alertsAcknowledged', { count: acknowledged })}
+          </span>
         </div>
       </div>
 
-      <nav className="subtabs" role="tablist" aria-label="Maintainer views">
-        {TABS.map(([key, label]) => (
+      <nav className="subtabs" role="tablist" aria-label={t('page.viewsLabel')}>
+        {TABS.map(([key, labelKey]) => (
           <button
             key={key}
             type="button"
@@ -324,15 +330,15 @@ export function MaintainersView() {
             aria-selected={tab === key}
             onClick={() => setTab(key)}
           >
-            {label}
-            {key === 'coverage' && weak > 0 && <span className="cnt">{weak}</span>}
-            {key === 'schedule' && gaps > 0 && <span className="cnt">{gaps}</span>}
+            {t(labelKey)}
+            {key === 'coverage' && weak > 0 && <span className="cnt">{num(weak)}</span>}
+            {key === 'schedule' && gaps > 0 && <span className="cnt">{num(gaps)}</span>}
           </button>
         ))}
       </nav>
 
       {loading ? (
-        <div className="hint">Loading…</div>
+        <div className="hint">{t('page.loading')}</div>
       ) : (
         <>
           {tab === 'team' && (
@@ -390,30 +396,33 @@ export function MaintainersView() {
             await run(async () => {
               setDetail(await api.updateMaintainer(detail.id, patch));
               await load(week);
-              notify('Saved · recorded in the audit log');
+              notify(t('toast.saved'));
             });
           }}
           onSuspend={async () => {
             await run(async () => {
               setDetail(await api.suspendMaintainer(detail.id));
               await load(week);
-              notify(`${detail.fullName} suspended · signed out at once`);
+              notify(t('toast.suspended', { name: detail.fullName }));
             });
           }}
           onReactivate={async () => {
             await run(async () => {
               setDetail(await api.reactivateMaintainer(detail.id));
               await load(week);
-              notify(`${detail.fullName} reactivated`);
+              notify(t('toast.reactivated', { name: detail.fullName }));
             });
           }}
           onSignOut={async () => {
             await run(async () => {
               const { socketsDropped } = await api.signOutMaintainer(detail.id);
               notify(
-                `${detail.fullName} signed out everywhere${
-                  socketsDropped > 0 ? ` · ${socketsDropped} live connection(s) dropped` : ''
-                }`
+                socketsDropped > 0
+                  ? t('toast.signedOutDropped', {
+                      name: detail.fullName,
+                      count: socketsDropped,
+                    })
+                  : t('toast.signedOut', { name: detail.fullName })
               );
             });
           }}
@@ -449,7 +458,7 @@ export function MaintainersView() {
               await api.deleteMaintainer(detail.id, confirm);
               setDetail(null);
               await load(week);
-              notify(`${name} deleted · recorded in the audit log`);
+              notify(t('toast.deleted', { name }));
             });
           }}
           onAddLeave={async (input) => {
@@ -457,7 +466,7 @@ export function MaintainersView() {
               await api.addLeave({ userId: detail.id, ...input });
               await reloadDetail(detail.id);
               await load(week);
-              notify('Leave added');
+              notify(t('toast.leaveAdded'));
             });
           }}
           onRemoveLeave={async (id) => {
@@ -465,7 +474,7 @@ export function MaintainersView() {
               await api.removeLeave(id);
               await reloadDetail(detail.id);
               await load(week);
-              notify('Leave removed');
+              notify(t('toast.leaveRemoved'));
             });
           }}
           onSeeAllActivity={() => {

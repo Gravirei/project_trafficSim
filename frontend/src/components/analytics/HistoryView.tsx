@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Chart, ChartConfiguration, Plugin } from 'chart.js';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ChartCanvas } from '@/components/charts/ChartCanvas';
 import { alpha, type ChartColors } from '@/components/charts/theme';
-import { fmtDay, fmtHour, fmtTime, fromLocalInput, num, toLocalInput } from '@/lib/format';
+import { NETWORK_TIME_ZONE, fromLocalInput, toLocalInput } from '@/lib/format';
 import type {
   ApiHistoryEvent,
   ApiHistoryRow,
@@ -22,21 +23,52 @@ const INTERVAL_COLOR: Record<string, string> = {
   R: '#e2588f',
   WALK: '#8fa2ff',
 };
-const INTERVAL_NAME: Record<string, string> = { G: 'green', Y: 'yellow', R: 'all-red' };
+const INTERVAL_KEY: Record<string, string> = {
+  G: 'interval.green',
+  Y: 'interval.yellow',
+  R: 'interval.allRed',
+};
+const MODE_KEY: Record<string, string> = {
+  actuated: 'modeNames.actuated',
+  ai: 'modeNames.ai',
+  fixed: 'modeNames.fixed',
+  manual: 'modeNames.manual',
+};
 const LEG_COLORS = ['#8fa2ff', '#3fcfb6', '#f2c14b', '#e88ac6', '#b9b5f0'];
 
 const WINDOWS = [
-  { key: 5, label: '5 min' },
-  { key: 15, label: '15 min' },
-  { key: 30, label: '30 min' },
+  { key: 5, labelKey: 'window.5' },
+  { key: 15, labelKey: 'window.15' },
+  { key: 30, labelKey: 'window.30' },
 ] as const;
 
 const SPEEDS = [1, 4, 16] as const;
 
 const SEVERITIES = [
-  { key: 'critical', label: 'Critical', color: 'var(--jam)' },
-  { key: 'warning', label: 'Warnings', color: 'var(--busy)' },
+  { key: 'critical', labelKey: 'severity.critical', color: 'var(--jam)' },
+  { key: 'warning', labelKey: 'severity.warning', color: 'var(--busy)' },
 ] as const;
+
+/** Every instant is drawn in the network's local time, so a chart and the
+ * console clock agree whichever locale the console is in. */
+const CLOCK = {
+  timeZone: NETWORK_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+} as const;
+const SECONDS = { ...CLOCK, second: '2-digit' } as const;
+const DAY = { timeZone: NETWORK_TIME_ZONE, day: '2-digit', month: 'short' } as const;
+const STAMP = {
+  timeZone: NETWORK_TIME_ZONE,
+  day: '2-digit',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+} as const;
+const ONE_DP = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
 
 /** 30 minutes at one snapshot every five seconds, plus headroom. */
 const ROW_LIMIT = 360;
@@ -140,11 +172,19 @@ function MiniJunction({
 }
 
 export function HistoryView() {
+  const t = useTranslations('history');
+  const format = useFormatter();
   const { api, status } = useSession();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const ready = status === 'ready';
+
+  const intervalName = useCallback(
+    (interval: string) => (INTERVAL_KEY[interval] ? t(INTERVAL_KEY[interval]) : interval),
+    [t]
+  );
+  const modeName = useCallback((mode: string) => (MODE_KEY[mode] ? t(MODE_KEY[mode]) : mode), [t]);
 
   const [junctions, setJunctions] = useState<ApiJunction[]>([]);
   const [pos, setPos] = useState(1);
@@ -316,9 +356,9 @@ export function HistoryView() {
     (c: ChartColors): ChartConfiguration => ({
       type: 'line',
       data: {
-        labels: rows.map((row) => fmtTime(row.recorded_at).slice(-8)),
+        labels: rows.map((row) => format.dateTime(new Date(row.recorded_at), SECONDS)),
         datasets: legs.map((leg, i) => ({
-          label: `${leg} approach`,
+          label: t('charts.legDataset', { leg }),
           data: rows.map((row) => row.queues[i] ?? 0),
           borderColor: LEG_COLORS[i % LEG_COLORS.length],
           backgroundColor: alpha(LEG_COLORS[i % LEG_COLORS.length], 0.55),
@@ -337,7 +377,7 @@ export function HistoryView() {
           y: {
             stacked: true,
             grid: { color: c.rule2 },
-            title: { display: true, text: 'queued vehicles' },
+            title: { display: true, text: t('charts.queueAxis') },
           },
         },
       },
@@ -361,7 +401,7 @@ export function HistoryView() {
         } satisfies Plugin,
       ],
     }),
-    [rows, legs]
+    [rows, legs, format, t]
   );
 
   useEffect(() => {
@@ -407,10 +447,10 @@ export function HistoryView() {
     (c: ChartColors): ChartConfiguration => ({
       type: 'line',
       data: {
-        labels: overviewPoints.map((p) => fmtHour(p.t)),
+        labels: overviewPoints.map((p) => format.dateTime(new Date(p.t), CLOCK)),
         datasets: [
           {
-            label: 'avg queue',
+            label: t('charts.avgQueue'),
             data: overviewPoints.map((p) => p.avgQueue),
             borderColor: c.mint,
             backgroundColor: alpha(c.mint, 0.15),
@@ -421,7 +461,7 @@ export function HistoryView() {
             yAxisID: 'y',
           },
           {
-            label: 'avg wait (s)',
+            label: t('charts.avgWait'),
             data: overviewPoints.map((p) => p.avgWait),
             borderColor: c.amber,
             pointRadius: 0,
@@ -440,17 +480,20 @@ export function HistoryView() {
         },
         scales: {
           x: { grid: { display: false }, ticks: { maxTicksLimit: 14, maxRotation: 0 } },
-          y: { grid: { color: c.rule2 }, title: { display: true, text: 'queue' } },
+          y: {
+            grid: { color: c.rule2 },
+            title: { display: true, text: t('charts.queueAxisShort') },
+          },
           y2: {
             position: 'right',
             grid: { display: false },
-            title: { display: true, text: 'wait s' },
+            title: { display: true, text: t('charts.waitAxisShort') },
           },
         },
       },
       plugins: [shade],
     }),
-    [overviewPoints, shade, jumpTo]
+    [overviewPoints, shade, jumpTo, format, t]
   );
 
   const filteredEvents = useMemo(() => {
@@ -467,13 +510,13 @@ export function HistoryView() {
   const groupedEvents = useMemo(() => {
     const groups: Array<{ day: string; items: ApiHistoryEvent[] }> = [];
     for (const event of filteredEvents) {
-      const day = fmtDay(event.at);
+      const day = format.dateTime(new Date(event.at), DAY);
       const last = groups[groups.length - 1];
       if (last && last.day === day) last.items.push(event);
       else groups.push({ day, items: [event] });
     }
     return groups;
-  }, [filteredEvents]);
+  }, [filteredEvents, format]);
 
   const selected = junction.data;
   const totalQueued = current ? current.queues.reduce((sum, q) => sum + q, 0) : 0;
@@ -496,14 +539,14 @@ export function HistoryView() {
     <div className="content">
       <div className="pagehead">
         <div>
-          <div className="crumb">Operations · Rajshahi network</div>
-          <h1>History</h1>
+          <div className="crumb">{t('crumb')}</div>
+          <h1>{t('heading')}</h1>
         </div>
       </div>
 
-      <section className="filterbar" aria-label="Filters">
+      <section className="filterbar" aria-label={t('filters.label')}>
         <label className="fld">
-          <span className="lbl">Junction</span>
+          <span className="lbl">{t('junction')}</span>
           <select value={junctionId} onChange={(e) => setParam('junction', e.target.value)}>
             {junctions.map((j) => (
               <option key={j.id} value={j.id}>
@@ -512,7 +555,7 @@ export function HistoryView() {
             ))}
           </select>
         </label>
-        <div className="seg" role="group" aria-label="Window">
+        <div className="seg" role="group" aria-label={t('filters.window')}>
           {WINDOWS.map((option) => (
             <button
               key={option.key}
@@ -526,12 +569,12 @@ export function HistoryView() {
                 })
               }
             >
-              {option.label}
+              {t(option.labelKey)}
             </button>
           ))}
         </div>
         <label className="fld">
-          <span className="lbl">From</span>
+          <span className="lbl">{t('filters.from')}</span>
           <input
             type="datetime-local"
             value={toLocalInput(fromIso)}
@@ -541,7 +584,7 @@ export function HistoryView() {
             }}
           />
         </label>
-        <div className="chips" role="group" aria-label="Show">
+        <div className="chips" role="group" aria-label={t('filters.show')}>
           {SEVERITIES.map((severity) => (
             <button
               key={severity.key}
@@ -557,7 +600,7 @@ export function HistoryView() {
               }}
             >
               <i style={{ background: severity.color }} />
-              {severity.label}
+              {t(severity.labelKey)}
             </button>
           ))}
         </div>
@@ -565,20 +608,20 @@ export function HistoryView() {
         <label className="fld">
           <input
             type="search"
-            placeholder="Search events…"
-            aria-label="Search events"
+            placeholder={t('filters.searchPlaceholder')}
+            aria-label={t('filters.searchLabel')}
             value={search}
             onChange={(e) => setParam('q', e.target.value)}
           />
         </label>
       </section>
 
-      <section className="panel" aria-label="Overview">
+      <section className="panel" aria-label={t('overview.title')}>
         <div className="panel-h">
-          <span className="t">Overview</span>
+          <span className="t">{t('overview.title')}</span>
           <span className="r">
-            {selected ? `${selected.code} · ` : ''}last 24 h in 5-min buckets · shaded = inspected
-            window · click to jump
+            {selected && <>{selected.code} · </>}
+            {t('overview.subtitle')}
           </span>
         </div>
         <div className="panel-b">
@@ -586,16 +629,16 @@ export function HistoryView() {
             <div className="empty">
               <p>{overview.error}</p>
               <button type="button" className="btn ghost" onClick={overview.reload}>
-                Retry
+                {t('retry')}
               </button>
             </div>
           ) : overview.loading && !overview.data ? (
             <div className="skeleton" />
           ) : overviewPoints.length === 0 ? (
-            <div className="empty">No data in this window</div>
+            <div className="empty">{t('emptyWindow')}</div>
           ) : (
             <div className="chartbox h200">
-              <ChartCanvas build={overviewBuild} ariaLabel="Queue and wait over the last day" />
+              <ChartCanvas build={overviewBuild} ariaLabel={t('overview.aria')} />
             </div>
           )}
         </div>
@@ -603,11 +646,15 @@ export function HistoryView() {
 
       <div className="gridrow r-2-1">
         <div className="stackcol">
-          <section className="panel" aria-label="Signal timeline">
+          <section className="panel" aria-label={t('timeline.title')}>
             <div className="panel-h">
-              <span className="t">Signal timeline</span>
+              <span className="t">{t('timeline.title')}</span>
               <span className="r">
-                {rows.length} snapshots · {greens} greens · {win} min
+                {t('timeline.summary', {
+                  snapshots: rows.length,
+                  greens,
+                  minutes: win,
+                })}
               </span>
             </div>
             <div className="panel-b">
@@ -615,13 +662,13 @@ export function HistoryView() {
                 <div className="empty">
                   <p>{snapshots.error}</p>
                   <button type="button" className="btn ghost" onClick={snapshots.reload}>
-                    Retry
+                    {t('retry')}
                   </button>
                 </div>
               ) : snapshots.loading && !snapshots.data ? (
                 <div className="skeleton" />
               ) : rows.length === 0 ? (
-                <div className="empty">No data in this window</div>
+                <div className="empty">{t('emptyWindow')}</div>
               ) : (
                 <>
                   <div
@@ -633,17 +680,19 @@ export function HistoryView() {
                     }}
                   >
                     <span className="lab" style={{ top: 3 }}>
-                      Phase
+                      {t('phase')}
                     </span>
                     {segments.map((segment) => (
                       <div
                         key={`${segment.key}-${segment.a}`}
                         className="rs"
-                        title={`${phases[segment.phase]?.name ?? `P${segment.phase + 1}`} · ${
-                          INTERVAL_NAME[segment.interval] ?? segment.interval
-                        } · ${fmtTime(new Date(segment.a).toISOString())} (${Math.round(
-                          (segment.b - segment.a) / 1000
-                        )} s)`}
+                        title={t('timeline.segmentTitle', {
+                          phase: phases[segment.phase]?.name ?? `P${segment.phase + 1}`,
+                          interval: intervalName(segment.interval),
+                          time: format.dateTime(new Date(segment.a), STAMP),
+                          seconds: format.number(Math.round((segment.b - segment.a) / 1000)),
+                          unit: t('units.s'),
+                        })}
                         style={{
                           left: `${((segment.a - Date.parse(rows[0].recorded_at)) / span) * 100}%`,
                           width: `${((segment.b - segment.a) / span) * 100}%`,
@@ -660,7 +709,7 @@ export function HistoryView() {
                     {current && (
                       <div
                         className="playhead"
-                        data-t={fmtTime(current.recorded_at).slice(-8)}
+                        data-t={format.dateTime(new Date(current.recorded_at), SECONDS)}
                         style={{ left: `${pos * 100}%` }}
                       />
                     )}
@@ -669,7 +718,7 @@ export function HistoryView() {
                     <ChartCanvas
                       build={queueBuild}
                       instanceRef={queueChartRef}
-                      ariaLabel="Queue per approach"
+                      ariaLabel={t('charts.queueAria')}
                     />
                   </div>
                   <div className="replay">
@@ -682,20 +731,20 @@ export function HistoryView() {
                         setPlaying(true);
                       }}
                     >
-                      {playing ? '❚❚ Pause' : '▶ Play'}
+                      {playing ? t('replay.pause') : t('replay.play')}
                     </button>
                     <input
                       type="range"
                       min={0}
                       max={100}
                       value={Math.round(pos * 100)}
-                      aria-label="Replay position"
+                      aria-label={t('replay.position')}
                       onChange={(e) => {
                         setPlaying(false);
                         setPos(Number(e.target.value) / 100);
                       }}
                     />
-                    <div className="seg sm" role="group" aria-label="Replay speed">
+                    <div className="seg sm" role="group" aria-label={t('replay.speed')}>
                       {SPEEDS.map((value) => (
                         <button
                           key={value}
@@ -703,7 +752,7 @@ export function HistoryView() {
                           aria-pressed={speed === value}
                           onClick={() => setSpeed(value)}
                         >
-                          {value}×
+                          {format.number(value)}×
                         </button>
                       ))}
                     </div>
@@ -713,22 +762,28 @@ export function HistoryView() {
             </div>
           </section>
 
-          <section className="panel" aria-label="State at the playhead">
+          <section className="panel" aria-label={t('snapshot.label')}>
             <div className="panel-h">
-              <span className="t">At {current ? fmtTime(current.recorded_at) : '—'}</span>
+              <span className="t">
+                {t('snapshot.title', {
+                  time: current ? format.dateTime(new Date(current.recorded_at), STAMP) : '—',
+                })}
+              </span>
               <span className="r">
-                {current && <span className={`chip ${current.mode}`}>{current.mode}</span>}
+                {current && (
+                  <span className={`chip ${current.mode}`}>{modeName(current.mode)}</span>
+                )}
               </span>
             </div>
             <div className="panel-b snapshot">
               <MiniJunction row={current} junction={selected ?? null} />
               <div className="snap-facts">
                 <div>
-                  <div className="lbl">Signal</div>
+                  <div className="lbl">{t('snapshot.signal')}</div>
                   <div className="v">
                     {current ? (
                       <span className={`sigpill ${current.interval}`}>
-                        P{current.phase + 1} {INTERVAL_NAME[current.interval] ?? current.interval}
+                        {`P${current.phase + 1}`} {intervalName(current.interval)}
                       </span>
                     ) : (
                       '—'
@@ -736,48 +791,51 @@ export function HistoryView() {
                   </div>
                 </div>
                 <div>
-                  <div className="lbl">Phase</div>
+                  <div className="lbl">{t('phase')}</div>
                   <div className="v" style={{ fontSize: 13 }}>
                     {current ? (phases[current.phase]?.name ?? `P${current.phase + 1}`) : '—'}
                   </div>
                 </div>
                 <div>
-                  <div className="lbl">Queued</div>
-                  <div className="v">{totalQueued}</div>
+                  <div className="lbl">{t('snapshot.queued')}</div>
+                  <div className="v">{format.number(totalQueued)}</div>
                 </div>
                 <div>
-                  <div className="lbl">Longest approach</div>
+                  <div className="lbl">{t('snapshot.longestApproach')}</div>
                   <div className="v">
                     {current && longest >= 0
-                      ? `${legs[longest] ?? '?'} · ${current.queues[longest]}`
+                      ? `${legs[longest] ?? '?'} · ${format.number(current.queues[longest])}`
                       : '—'}
                   </div>
                 </div>
                 <div>
-                  <div className="lbl">Avg wait</div>
+                  <div className="lbl">{t('snapshot.avgWait')}</div>
                   <div
                     className="v"
-                    title={
-                      wait?.windowed ? undefined : 'Running average since the simulator started'
-                    }
+                    title={wait?.windowed ? undefined : t('snapshot.runningAverage')}
                   >
-                    {wait ? `${wait.value.toFixed(1)} s` : '—'}
+                    {wait
+                      ? t('valueWithUnit', {
+                          value: format.number(wait.value, ONE_DP),
+                          unit: t('units.s'),
+                        })
+                      : '—'}
                   </div>
                 </div>
                 <div>
-                  <div className="lbl">Served (counter)</div>
-                  <div className="v">{current ? num(current.served) : '—'}</div>
+                  <div className="lbl">{t('snapshot.servedCounter')}</div>
+                  <div className="v">{current ? format.number(current.served) : '—'}</div>
                 </div>
               </div>
             </div>
           </section>
         </div>
 
-        <section className="panel" aria-label="Events">
+        <section className="panel" aria-label={t('events.title')}>
           <div className="panel-h">
-            <span className="t">Events</span>
+            <span className="t">{t('events.title')}</span>
             <span className="r">
-              {filteredEvents.length} for {selected?.code ?? '—'}
+              {t('events.countFor', { count: filteredEvents.length, code: selected?.code ?? '—' })}
             </span>
           </div>
           <div className="panel-b events">
@@ -785,13 +843,13 @@ export function HistoryView() {
               <div className="empty">
                 <p>{events.error}</p>
                 <button type="button" className="btn ghost" onClick={events.reload}>
-                  Retry
+                  {t('retry')}
                 </button>
               </div>
             ) : events.loading && !events.data ? (
               <div className="skeleton" />
             ) : groupedEvents.length === 0 ? (
-              <div className="empty">No events match.</div>
+              <div className="empty">{t('events.empty')}</div>
             ) : (
               groupedEvents.map((group) => (
                 <div key={group.day} style={{ display: 'contents' }}>
@@ -805,7 +863,7 @@ export function HistoryView() {
                       className="ev"
                       onClick={() => jumpTo(event.at)}
                     >
-                      <span className="tm">{fmtHour(event.at)}</span>
+                      <span className="tm">{format.dateTime(new Date(event.at), CLOCK)}</span>
                       <span>
                         <b>
                           <span className={`sev ${event.severity}`} />
@@ -814,7 +872,9 @@ export function HistoryView() {
                         <span className="d">
                           {event.detail ?? event.rule ?? event.tag}
                           {event.resolvedAt
-                            ? ` · resolved ${fmtHour(event.resolvedAt)}`
+                            ? ` · ${t('events.resolved', {
+                                time: format.dateTime(new Date(event.resolvedAt), CLOCK),
+                              })}`
                             : event.state
                               ? ` · ${event.state}`
                               : ''}
@@ -829,19 +889,19 @@ export function HistoryView() {
         </section>
       </div>
 
-      <section className="panel" aria-label="Snapshots">
+      <section className="panel" aria-label={t('snapshots.title')}>
         {snapshots.error ? (
           <div className="panel-b">
             <div className="empty">
               <p>{snapshots.error}</p>
               <button type="button" className="btn ghost" onClick={snapshots.reload}>
-                Retry
+                {t('retry')}
               </button>
             </div>
           </div>
         ) : rows.length === 0 ? (
           <div className="panel-b">
-            <div className="empty">No data in this window</div>
+            <div className="empty">{t('emptyWindow')}</div>
           </div>
         ) : (
           <HistoryTable
@@ -858,11 +918,7 @@ export function HistoryView() {
         )}
       </section>
 
-      <p className="datanote">
-        Snapshots are one every five seconds. Average wait is the mean of the vehicles served since
-        the previous snapshot; a row marked * predates the windowed columns and shows the running
-        average since the simulator started instead.
-      </p>
+      <p className="datanote">{t('note')}</p>
     </div>
   );
 }

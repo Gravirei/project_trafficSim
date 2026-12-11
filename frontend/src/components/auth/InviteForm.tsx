@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useFormatter, useTranslations } from 'next-intl';
 import { createApi } from '@/lib/api/client';
 import { saveToken } from '@/lib/auth/session';
 import type { ApiInvite } from '@/lib/api/types';
@@ -9,11 +10,16 @@ import type { ApiInvite } from '@/lib/api/types';
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 const api = createApi({ baseUrl: BASE_URL, getToken: () => null });
 
+/** The network runs on Bangladesh time. */
+const NETWORK_TIME_ZONE = 'Asia/Dhaka';
+
 /**
  * Accepting an invite: the page a new maintainer lands on from the link in
  * their email. It sets a password, signs them in and sends them to the console.
  */
 export function InviteForm({ token }: { token: string }) {
+  const t = useTranslations('invite');
+  const format = useFormatter();
   const [invite, setInvite] = useState<ApiInvite | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [password, setPassword] = useState('');
@@ -28,17 +34,17 @@ export function InviteForm({ token }: { token: string }) {
         if (!cancelled) setInvite(next);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'This invite is not valid');
+        if (!cancelled) setError(err instanceof Error ? err.message : t('invalid'));
       });
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, t]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (password !== confirm) {
-      setError('The two passwords do not match');
+      setError(t('passwordMismatch'));
       return;
     }
     setPending(true);
@@ -48,7 +54,7 @@ export function InviteForm({ token }: { token: string }) {
       saveToken(session.token);
       window.location.href = '/app';
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'The invite could not be accepted');
+      setError(err instanceof Error ? err.message : t('acceptFailed'));
       setPending(false);
     }
   }
@@ -57,10 +63,10 @@ export function InviteForm({ token }: { token: string }) {
     return (
       <div className="invite">
         <div className="lbl">Greenwave</div>
-        <h1>This invite cannot be used</h1>
+        <h1>{t('unusable')}</h1>
         <p className="msg">{error}</p>
         <Link className="btn" href="/app/login">
-          Go to sign in
+          {t('goToSignIn')}
         </Link>
       </div>
     );
@@ -70,22 +76,25 @@ export function InviteForm({ token }: { token: string }) {
     return (
       <div className="invite">
         <div className="lbl">Greenwave</div>
-        <p className="msg">Checking the invite…</p>
+        <p className="msg">{t('checking')}</p>
       </div>
     );
   }
 
   return (
     <div className="invite">
-      <div className="lbl">Greenwave · Rajshahi network</div>
-      <h1>You have been invited</h1>
+      <div className="lbl">{t('brandLine')}</div>
+      <h1>{t('invited')}</h1>
       <p className="msg">
-        {invite.fullName}, an administrator has invited you to maintain junctions. Choose a password
-        to finish setting up <b>{invite.username}</b>.
+        {t.rich('body', {
+          name: invite.fullName,
+          username: invite.username,
+          b: (chunks) => <b>{chunks}</b>,
+        })}
       </p>
 
       <form onSubmit={submit}>
-        <label htmlFor="invite-password">Password</label>
+        <label htmlFor="invite-password">{t('password')}</label>
         <input
           id="invite-password"
           type="password"
@@ -95,7 +104,7 @@ export function InviteForm({ token }: { token: string }) {
           minLength={8}
           required
         />
-        <label htmlFor="invite-confirm">Confirm password</label>
+        <label htmlFor="invite-confirm">{t('confirmPassword')}</label>
         <input
           id="invite-confirm"
           type="password"
@@ -107,12 +116,17 @@ export function InviteForm({ token }: { token: string }) {
         />
         {error && <p className="err">{error}</p>}
         <button className="btn solid" type="submit" disabled={pending || password.length < 8}>
-          {pending ? 'Setting up…' : 'Set password and sign in'}
+          {pending ? t('submitting') : t('submit')}
         </button>
       </form>
 
       <p className="foot">
-        The invite expires {new Date(invite.expiresAt).toLocaleDateString('en-GB')}.
+        {t('expires', {
+          date: format.dateTime(new Date(invite.expiresAt), {
+            timeZone: NETWORK_TIME_ZONE,
+            dateStyle: 'medium',
+          }),
+        })}
       </p>
     </div>
   );

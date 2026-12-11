@@ -1,23 +1,42 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { fmtTime, num } from '@/lib/format';
+import { useFormatter, useTranslations } from 'next-intl';
+import { NETWORK_TIME_ZONE } from '@/lib/format';
 import type { ApiHistoryRow } from '@/lib/api/types';
 
 const COLUMNS = {
-  t: 'Time',
-  mode: 'Mode',
-  phase: 'Phase',
-  iv: 'Signal',
-  q: 'Queue by approach',
-  qm: 'Longest',
-  w: 'Avg wait',
-  s: 'Served',
-  ped: 'Ped',
-  pre: 'Preempt',
+  t: 'table.columns.t',
+  mode: 'table.columns.mode',
+  phase: 'table.columns.phase',
+  iv: 'table.columns.iv',
+  q: 'table.columns.q',
+  qm: 'table.columns.qm',
+  w: 'table.columns.w',
+  s: 'table.columns.s',
+  ped: 'table.columns.ped',
+  pre: 'table.columns.pre',
 } as const;
 
 export type ColumnKey = keyof typeof COLUMNS;
+
+const MODE_KEY: Record<string, string> = {
+  actuated: 'modeNames.actuated',
+  ai: 'modeNames.ai',
+  fixed: 'modeNames.fixed',
+  manual: 'modeNames.manual',
+};
+
+const STAMP = {
+  timeZone: NETWORK_TIME_ZONE,
+  day: '2-digit',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+} as const;
+const ONE_DP = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
 
 const DEFAULT_COLUMNS: Record<ColumnKey, boolean> = {
   t: true,
@@ -74,6 +93,8 @@ interface Props {
 }
 
 export function HistoryTable({ rows, legs, selectedAt, onSelect, exportUrl }: Props) {
+  const t = useTranslations('history');
+  const format = useFormatter();
   const [columns, setColumns] = useState(DEFAULT_COLUMNS);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 't', dir: -1 });
   const [menuOpen, setMenuOpen] = useState(false);
@@ -93,12 +114,14 @@ export function HistoryTable({ rows, legs, selectedAt, onSelect, exportUrl }: Pr
     [rows, sort]
   );
 
+  const modeName = (mode: string) => (MODE_KEY[mode] ? t(MODE_KEY[mode]) : mode);
+
   const cell = (row: ApiHistoryRow, key: ColumnKey) => {
     switch (key) {
       case 't':
-        return <span className="mono">{fmtTime(row.recorded_at)}</span>;
+        return <span className="mono">{format.dateTime(new Date(row.recorded_at), STAMP)}</span>;
       case 'mode':
-        return <span className={`chip ${row.mode}`}>{row.mode}</span>;
+        return <span className={`chip ${row.mode}`}>{modeName(row.mode)}</span>;
       case 'phase':
         return `P${row.phase + 1}`;
       case 'iv':
@@ -109,52 +132,51 @@ export function HistoryTable({ rows, legs, selectedAt, onSelect, exportUrl }: Pr
             {row.queues.map((value, i) => (
               <span
                 key={i}
-                title={legs[i] ?? `approach ${i + 1}`}
+                title={legs[i] ?? t('table.approachFallback', { index: i + 1 })}
                 style={{
                   color: value > 12 ? '#e2588f' : value > 6 ? 'var(--warn-ink)' : 'var(--good-ink)',
                 }}
               >
-                {value}
+                {format.number(value)}
               </span>
             ))}
           </span>
         );
       case 'qm':
-        return row.queue_max;
+        return format.number(row.queue_max);
       case 'w': {
         const wait = rowWait(row);
         return (
-          <span
-            title={
-              wait.windowed
-                ? 'Mean wait of the vehicles served since the previous snapshot'
-                : 'Running average since the simulator started — this row predates the windowed columns'
-            }
-          >
-            {wait.value.toFixed(1)} s{wait.windowed ? '' : ' *'}
+          <span title={wait.windowed ? t('table.waitWindowed') : t('table.waitLegacy')}>
+            {t('valueWithUnit', {
+              value: format.number(wait.value, ONE_DP),
+              unit: t('units.s'),
+            })}
+            {wait.windowed ? '' : ' *'}
           </span>
         );
       }
       case 's':
-        return num(row.served);
+        return format.number(row.served);
       case 'ped':
-        return row.ped_active ? 'yes' : '—';
+        return row.ped_active ? t('yes') : '—';
       case 'pre':
-        return row.preempt_active ? 'yes' : '—';
+        return row.preempt_active ? t('yes') : '—';
     }
   };
 
   return (
     <>
       <div className="panel-h">
-        <span className="t">Snapshots</span>
+        <span className="t">{t('snapshots.title')}</span>
         <span className="r">
           <span>
-            {rows.length} rows
+            {t('table.rows', { count: rows.length })}
             {rows.length > 0 && (
               <>
                 {' · '}
-                {fmtTime(rows[0].recorded_at)} → {fmtTime(rows[rows.length - 1].recorded_at)}
+                {format.dateTime(new Date(rows[0].recorded_at), STAMP)} →{' '}
+                {format.dateTime(new Date(rows[rows.length - 1].recorded_at), STAMP)}
               </>
             )}
           </span>
@@ -166,7 +188,7 @@ export function HistoryTable({ rows, legs, selectedAt, onSelect, exportUrl }: Pr
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((open) => !open)}
             >
-              Columns ▾
+              {t('table.columnsButton')}
             </button>
             {menuOpen && (
               <div className="menu">
@@ -179,14 +201,14 @@ export function HistoryTable({ rows, legs, selectedAt, onSelect, exportUrl }: Pr
                         setColumns((prev) => ({ ...prev, [key]: event.target.checked }))
                       }
                     />
-                    {COLUMNS[key]}
+                    {t(COLUMNS[key])}
                   </label>
                 ))}
               </div>
             )}
           </div>
           <a className="btn" href={exportUrl} download>
-            Export CSV
+            {t('table.export')}
           </a>
         </span>
       </div>
@@ -207,7 +229,7 @@ export function HistoryTable({ rows, legs, selectedAt, onSelect, exportUrl }: Pr
                       )
                     }
                   >
-                    {COLUMNS[key]}
+                    {t(COLUMNS[key])}
                     {sort.key === key ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}
                   </th>
                 ))}

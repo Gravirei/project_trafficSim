@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { fmtDay, fmtHour } from '@/lib/format';
+import { useFormatter, useTranslations } from 'next-intl';
+import { NETWORK_TIME_ZONE } from '@/lib/format';
 import type { ApiAnalyticsHeatmap } from '@/lib/api/types';
 
 /** Mint → amber → pink, the same scale the legend draws. */
@@ -10,6 +11,26 @@ function heatColour(value: number, max: number): string {
   return t < 0.5
     ? `color-mix(in srgb, #3fcfb6 ${100 - t * 200}%, #f2c14b)`
     : `color-mix(in srgb, #f2c14b ${200 - t * 200}%, #e2588f)`;
+}
+
+const DAY = { timeZone: NETWORK_TIME_ZONE, day: '2-digit', month: 'short' } as const;
+const CLOCK = {
+  timeZone: NETWORK_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+} as const;
+const ONE_DP = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
+
+/** The hour of an instant in the network's own time, as a number: the header
+ * of a heatmap column is a figure, not a clock reading. */
+function networkHour(iso: string): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: NETWORK_TIME_ZONE,
+    hour: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date(iso));
+  return Number(parts.find((part) => part.type === 'hour')?.value ?? 0);
 }
 
 interface Props {
@@ -24,6 +45,9 @@ interface Props {
  * focused row is outlined instead of filtered away.
  */
 export function AnalyticsHeatmap({ heatmap, selectedJunctionId, onFocus }: Props) {
+  const t = useTranslations('analytics');
+  const format = useFormatter();
+
   const model = useMemo(() => {
     if (!heatmap || heatmap.cells.length === 0) return null;
 
@@ -45,7 +69,7 @@ export function AnalyticsHeatmap({ heatmap, selectedJunctionId, onFocus }: Props
     return { rows, hours: heatmap.hours, max };
   }, [heatmap]);
 
-  if (!model) return <div className="empty">No data in this window</div>;
+  if (!model) return <div className="empty">{t('emptyWindow')}</div>;
 
   return (
     <>
@@ -54,7 +78,7 @@ export function AnalyticsHeatmap({ heatmap, selectedJunctionId, onFocus }: Props
           <span className="hl" />
           {model.hours.map((hour, i) => (
             <span key={hour} className="hc">
-              {i % 3 === 0 ? fmtHour(hour).slice(0, 2) : ''}
+              {i % 3 === 0 ? format.number(networkHour(hour)) : ''}
             </span>
           ))}
         </div>
@@ -78,13 +102,24 @@ export function AnalyticsHeatmap({ heatmap, selectedJunctionId, onFocus }: Props
             </span>
             {model.hours.map((hour) => {
               const value = row.cells.get(hour);
+              const when = {
+                code: row.code,
+                day: format.dateTime(new Date(hour), DAY),
+                time: format.dateTime(new Date(hour), CLOCK),
+              };
               return (
                 <span
                   key={hour}
                   className="hc"
-                  title={`${row.code} · ${fmtDay(hour)} ${fmtHour(hour)} · ${
-                    value === undefined ? 'no data' : `${value.toFixed(1)} veh`
-                  }`}
+                  title={
+                    value === undefined
+                      ? t('heatmap.cellNoData', when)
+                      : t('heatmap.cellValue', {
+                          ...when,
+                          value: format.number(value, ONE_DP),
+                          unit: t('units.veh'),
+                        })
+                  }
                   style={{
                     background:
                       value === undefined ? 'var(--surface-2)' : heatColour(value, model.max),
@@ -96,12 +131,16 @@ export function AnalyticsHeatmap({ heatmap, selectedJunctionId, onFocus }: Props
         ))}
       </div>
       <div className="heat-legend">
-        <span className="lbl">Avg queue</span>
-        <span>0</span>
+        <span className="lbl">{t('heatmap.legendLabel')}</span>
+        <span>{format.number(0)}</span>
         <i className="grad" />
-        <span>{model.max.toFixed(0)}+</span>
+        <span>
+          {t('heatmap.legendMax', {
+            value: format.number(model.max, { maximumFractionDigits: 0 }),
+          })}
+        </span>
         <span className="sp" />
-        <span className="faint">Grey = no data (backend restart)</span>
+        <span className="faint">{t('heatmap.legendNote')}</span>
       </div>
     </>
   );

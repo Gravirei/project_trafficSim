@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import {
   ChevronLeft,
   Cpu,
@@ -62,22 +62,35 @@ const COLLAPSE_KEY = 'greenwave-sidebar-collapsed';
 /** The network runs on Bangladesh time. Labelled UTC+6 rather than BST, which
  *  also means British Summer Time. */
 const NETWORK_TIME_ZONE = 'Asia/Dhaka';
+/** The offset label itself reads the same in every language, like the brand. */
+const NETWORK_TIME_OFFSET = 'UTC+6';
 
 function NetworkClock() {
-  const [now, setNow] = useState<string>('');
+  const t = useTranslations('common');
+  const format = useFormatter();
+  const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
-    const format = () =>
-      new Date().toLocaleTimeString('en-GB', { timeZone: NETWORK_TIME_ZONE, hour12: false });
-    setNow(format());
-    const timer = setInterval(() => setNow(format()), 1000);
+    const tick = () => setNow(new Date());
+    tick();
+    const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, []);
 
   // Rendered empty on the server so the markup does not depend on the clock.
   return (
-    <span className="mono text-[11px] text-faint" title={`UTC+6 · ${NETWORK_TIME_ZONE}`}>
-      {now ? `${now} UTC+6` : ' '}
+    <span
+      className="mono text-[11px] text-faint"
+      title={`${t('networkTime')} · ${NETWORK_TIME_OFFSET} · ${NETWORK_TIME_ZONE}`}
+    >
+      {now
+        ? `${format.dateTime(now, {
+            timeZone: NETWORK_TIME_ZONE,
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          })} ${NETWORK_TIME_OFFSET}`
+        : ' '}
     </span>
   );
 }
@@ -175,7 +188,7 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
 
           <div className="flex items-center gap-2.5 border-t border-hair px-4 py-3">
             <span className="grid h-5.5 w-5.5 shrink-0 place-items-center border border-accent text-[9.5px] font-semibold text-accent">
-              {role === 'admin' ? 'AD' : 'MT'}
+              {role === 'admin' ? tAuth('roleBadgeAdmin') : tAuth('roleBadgeMaintainer')}
             </span>
             {!collapsed && (
               <div className="min-w-0 flex-1">

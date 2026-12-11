@@ -1,3 +1,4 @@
+import { createTranslator } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 import {
   METRICS,
@@ -10,8 +11,17 @@ import {
   seriesLabel,
   verdict,
   winnerBadge,
+  type TranslateFn,
 } from './experimentCompare';
 import type { ApiExperimentRun } from '@/lib/api/types';
+import en from '@/messages/en.json';
+
+/** The real English messages, so the wording is asserted as the console shows it. */
+const t = createTranslator({
+  locale: 'en',
+  messages: { experiments: en.experiments },
+  namespace: 'experiments',
+}) as unknown as TranslateFn;
 
 function run(overrides: Partial<ApiExperimentRun> = {}): ApiExperimentRun {
   return {
@@ -104,19 +114,19 @@ describe('the scorecard', () => {
 
 describe('the verdict', () => {
   it('counts the metrics the candidate wins', () => {
-    const result = verdict({ duration_s: 900, seed: '7101' }, fixed, adaptive);
+    const result = verdict({ duration_s: 900, seed: '7101' }, fixed, adaptive, t);
     expect(result.wins).toBe(4);
     expect(result.total).toBe(5);
-    expect(result.text).toContain('Adaptive wins on 4 of 5 metrics.');
-    expect(result.text).toContain('Average wait 61.01 s → 41.35 s');
-    expect(result.text).toContain('P95 queue 263 → 186 vehicles');
-    expect(result.text).toContain('serving 82 more vehicles in 15 min');
-    expect(result.text).toContain('seed 7101');
+    expect(result.head).toBe('Adaptive wins on 4 of 5 metrics.');
+    expect(result.body).toContain('Average wait 61.01 → 41.35 s');
+    expect(result.body).toContain('P95 queue 263 → 186 vehicles');
+    expect(result.body).toContain('serving 82 more vehicles in 15 min');
+    expect(result.body).toContain('seed 7101');
   });
 
   it('says fewer when the candidate served less', () => {
     const worse = run({ mode: 'actuated', served: 400 });
-    expect(verdict({ duration_s: 900, seed: '1' }, fixed, worse).text).toContain(
+    expect(verdict({ duration_s: 900, seed: '1' }, fixed, worse, t).body).toContain(
       'serving 40 fewer vehicles'
     );
   });
@@ -158,8 +168,8 @@ describe('stored runs', () => {
 
 describe('seriesLabel', () => {
   it('labels a point as minutes and seconds', () => {
-    expect(seriesLabel(0)).toBe('0:00');
-    expect(seriesLabel(15)).toBe('0:15');
-    expect(seriesLabel(900)).toBe('15:00');
+    expect(seriesLabel(0, t)).toBe('0:00');
+    expect(seriesLabel(15, t)).toBe('0:15');
+    expect(seriesLabel(900, t)).toBe('15:00');
   });
 });

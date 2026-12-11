@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useFormatter, useTranslations } from 'next-intl';
 import type { ChartConfiguration } from 'chart.js';
 import { ChartCanvas } from '@/components/charts/ChartCanvas';
 import { RULE_COLORS } from '@/components/charts/theme';
@@ -9,7 +10,6 @@ import { renderMarkdown } from '@/components/agent/markdown';
 import { useAgent } from '@/components/agent/AgentContext';
 import { useSession } from '@/components/auth/SessionProvider';
 import { WaveDiagram } from './WaveDiagram';
-import { fmtHour } from '@/lib/format';
 import type { ApiInboxItemDetail } from '@/lib/api/types';
 
 /**
@@ -40,8 +40,113 @@ interface PaneProps {
   onOpen: (id: string) => void;
 }
 
+/** The clock every pane shows: the network's local time, 24-hour. */
+const CLOCK = {
+  timeZone: 'Asia/Dhaka',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+} as const;
+
+const ONE_DECIMAL = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
+
+const PERCENT = { style: 'percent', maximumFractionDigits: 0, signDisplay: 'exceptZero' } as const;
+
+const USD = {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 4,
+  maximumFractionDigits: 4,
+} as const;
+
+/** How long the simulator comparison ran for. */
+const TEST_MINUTES = 15;
+
+/**
+ * What the backend sends as an enum, and the label it wears here. A value the
+ * catalogue does not know yet still shows, as itself.
+ */
+const KIND_KEYS: Record<string, string> = {
+  suggestion: 'kind.suggestion',
+  incident: 'kind.incident',
+  alert: 'kind.alert',
+  decision: 'kind.decision',
+  briefing: 'kind.briefing',
+};
+
+const STATE_KEYS: Record<string, string> = {
+  'needs-approval': 'state.needsApproval',
+  pending: 'state.pending',
+  approved: 'state.approved',
+  applied: 'state.applied',
+  'not-applied': 'state.notApplied',
+  rejected: 'state.rejected',
+  snoozed: 'state.snoozed',
+  undone: 'state.undone',
+  expired: 'state.expired',
+  open: 'state.open',
+  acknowledged: 'state.acknowledged',
+  resolved: 'state.resolved',
+  closed: 'state.closed',
+};
+
+const SEVERITY_KEYS: Record<string, string> = {
+  info: 'severity.info',
+  warning: 'severity.warning',
+  critical: 'severity.critical',
+};
+
+const RISK_KEYS: Record<string, string> = {
+  low: 'risk.low',
+  medium: 'risk.medium',
+  high: 'risk.high',
+};
+
+const SOURCE_KEYS: Record<string, string> = {
+  analyser: 'source.analyser',
+  assistant: 'source.assistant',
+  incident: 'source.incident',
+  review: 'source.review',
+  briefing: 'source.briefing',
+  suggestion: 'source.suggestion',
+  test: 'source.test',
+};
+
+const BUCKET_KEYS: Record<string, string> = {
+  minute: 'bucket.minute',
+  hour: 'bucket.hour',
+};
+
+/**
+ * The teams a work order can be addressed to. `value` is what the backend
+ * stores in the audit log, so it stays as it is; the label is translated.
+ */
+const TEAMS: Array<{ value: string; nameKey: string }> = [
+  { value: 'Field team A', nameKey: 'team.fieldA' },
+  { value: 'Field team B', nameKey: 'team.fieldB' },
+  { value: 'Platform team', nameKey: 'team.platform' },
+];
+
+/** The labels the panes and the list share, translated at render time. */
+export function useInboxLabels() {
+  const t = useTranslations('inbox');
+  const text = (keys: Record<string, string>, value: string) => {
+    const key = keys[value];
+    return key ? t(key) : value;
+  };
+  return {
+    kind: (value: string) => text(KIND_KEYS, value),
+    state: (value: string) => text(STATE_KEYS, value),
+    severity: (value: string) => text(SEVERITY_KEYS, value),
+    risk: (value: string) => text(RISK_KEYS, value),
+    source: (value: string) => text(SOURCE_KEYS, value),
+    bucket: (value: string) => text(BUCKET_KEYS, value),
+  };
+}
+
 function KindTag({ kind }: { kind: string }) {
-  return <span className={`kind k-${kind}`}>{kind === 'decision' ? 'AI decision' : kind}</span>;
+  const labels = useInboxLabels();
+  return <span className={`kind k-${kind}`}>{labels.kind(kind)}</span>;
 }
 
 function Header({
@@ -53,6 +158,8 @@ function Header({
   extra?: string;
   source?: string;
 }) {
+  const t = useTranslations('inbox');
+  const format = useFormatter();
   return (
     <div className="rh">
       <div className="top">
@@ -62,14 +169,12 @@ function Header({
             {code}
           </span>
         ))}
-        {detail.junctions.length > 3 && <span>+{detail.junctions.length - 3} more</span>}
+        {detail.junctions.length > 3 && (
+          <span>{t('header.more', { count: detail.junctions.length - 3 })}</span>
+        )}
         <span>
           {source ? `${source} · ` : ''}
-          {new Date(detail.time).toLocaleTimeString('en-GB', {
-            timeZone: 'Asia/Dhaka',
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
+          {format.dateTime(new Date(detail.time), CLOCK)}
         </span>
         {extra && <span>· {extra}</span>}
       </div>
@@ -80,10 +185,11 @@ function Header({
 
 function AskAi({ question, itemId }: { question: string; itemId: string }) {
   const { ask } = useAgent();
+  const t = useTranslations('inbox');
   return (
     <button type="button" className="btn ghost ask" onClick={() => ask(question, { itemId })}>
       <span className="orb-mini gw-round" aria-hidden="true" />
-      Ask AI about this
+      {t('ask.button')}
     </button>
   );
 }
@@ -121,6 +227,9 @@ interface TestResult {
 
 export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps) {
   const { session } = useSession();
+  const t = useTranslations('inbox');
+  const format = useFormatter();
+  const labels = useInboxLabels();
   const mayDecide = session?.user.role === 'ADMIN';
   const data = detail.data;
   const why = (data.why as string[]) ?? [];
@@ -139,11 +248,11 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
     <>
       <Header
         detail={detail}
-        source={sourceLabel(String(data.source))}
-        extra={`risk ${String(data.risk)}`}
+        source={labels.source(String(data.source))}
+        extra={t('suggestion.risk', { level: labels.risk(String(data.risk)) })}
       />
 
-      <Section label="Why">
+      <Section label={t('suggestion.why')}>
         <ul>
           {why.map((line, index) => (
             <li key={index}>{line}</li>
@@ -152,74 +261,87 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
       </Section>
 
       {wave && (
-        <Section label={`Time-space diagram · ${wave.speedKmh} km/h · ${wave.cycleS} s cycle`}>
+        <Section
+          label={t('suggestion.waveSection', {
+            speed: format.number(wave.speedKmh),
+            cycle: format.number(wave.cycleS),
+          })}
+        >
           <WaveDiagram plan={wave} />
-          <p className="hint">
-            Green is the corridor phase at each junction; the band is a vehicle at the progression
-            speed. It should cross every row inside its green bar.
-          </p>
+          <p className="hint">{t('suggestion.waveHint')}</p>
         </Section>
       )}
 
       {test && test.now && test.proposed ? (
-        <Section label="Tested in the simulator · 15 min · same arrivals">
+        <Section label={t('suggestion.tested', { minutes: format.number(TEST_MINUTES) })}>
           <div className="ab">
-            <span>now</span>
+            <span>{t('suggestion.now')}</span>
             <i
               style={{
                 width: `${((test.now.avgWait ?? 0) / max) * 100}%`,
                 background: 'var(--off)',
               }}
             />
-            <span>{(test.now.avgWait ?? 0).toFixed(1)} s</span>
+            <span>
+              {t('unit.seconds', {
+                value: format.number(test.now.avgWait ?? 0, ONE_DECIMAL),
+              })}
+            </span>
           </div>
           <div className="ab">
-            <span>proposed</span>
+            <span>{t('suggestion.proposed')}</span>
             <i
               style={{
                 width: `${((test.proposed.avgWait ?? 0) / max) * 100}%`,
                 background: 'var(--free)',
               }}
             />
-            <span>{(test.proposed.avgWait ?? 0).toFixed(1)} s</span>
+            <span>
+              {t('unit.seconds', {
+                value: format.number(test.proposed.avgWait ?? 0, ONE_DECIMAL),
+              })}
+            </span>
           </div>
           <div>
             <span
               className="delta"
               style={{ color: change <= 0 ? 'var(--good-ink)' : 'var(--hot-ink)' }}
             >
-              {change > 0 ? '+' : ''}
-              {change.toFixed(0)}%
+              {format.number(change / 100, PERCENT)}
             </span>{' '}
-            <span style={{ fontSize: 13, color: 'var(--ink-2)' }}>average wait</span>
+            <span style={{ fontSize: 13, color: 'var(--ink-2)' }}>
+              {t('suggestion.averageWait')}
+            </span>
             {test.experimentId ? (
               <>
                 {' · '}
                 <Link href={`/app/experiments?experiment=${test.experimentId}`}>
-                  open the experiment
+                  {t('suggestion.openExperiment')}
                 </Link>
               </>
             ) : null}
           </div>
         </Section>
       ) : (
-        <Section label="Tested in the simulator">
+        <Section label={t('suggestion.testedShort')}>
           <p style={{ color: 'var(--ink-2)' }}>
-            Not simulated: {String(data.testReason ?? 'no comparison was run')}.
+            {t('suggestion.notSimulated', {
+              reason: String(data.testReason ?? t('suggestion.noComparison')),
+            })}
           </p>
         </Section>
       )}
 
-      <Section label="Safety check">
+      <Section label={t('suggestion.safety')}>
         <div className={`check ${safety.ok === false ? 'bad' : ''}`}>
           <b>{safety.ok === false ? '✕' : '✓'}</b>
-          <span>{safety.text ?? 'No parameters to check.'}</span>
+          <span>{safety.text ?? t('suggestion.nothingToCheck')}</span>
         </div>
       </Section>
 
       {waiting && !mayDecide ? (
         <div className="acts">
-          <span className="note">Only an administrator can decide on a suggestion.</span>
+          <span className="note">{t('suggestion.adminOnly')}</span>
           <AskAi question="What needs my attention?" itemId={detail.id} />
         </div>
       ) : waiting ? (
@@ -228,22 +350,18 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
             type="button"
             className="btn solid"
             disabled={busy || wave !== null}
-            title={
-              wave
-                ? 'Applying a green wave needs coordinated control, which this build does not have'
-                : undefined
-            }
+            title={wave ? t('suggestion.waveBlocked') : undefined}
             onClick={() => void act(() => actions.approve(detail.id))}
           >
-            Approve
+            {t('action.approve')}
           </button>
           {rejecting ? (
             <>
               <input
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
-                placeholder="Reason (kept in the audit log)"
-                aria-label="Reason for rejecting"
+                placeholder={t('suggestion.reasonPlaceholder')}
+                aria-label={t('suggestion.reasonLabel')}
                 style={{ minWidth: 260 }}
               />
               <button
@@ -252,10 +370,10 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
                 disabled={busy || reason.trim().length < 3}
                 onClick={() => void act(() => actions.reject(detail.id, reason.trim()))}
               >
-                Confirm reject
+                {t('action.confirmReject')}
               </button>
               <button type="button" className="btn ghost" onClick={() => setRejecting(false)}>
-                Cancel
+                {t('action.cancel')}
               </button>
             </>
           ) : (
@@ -265,7 +383,7 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
               disabled={busy}
               onClick={() => setRejecting(true)}
             >
-              Reject…
+              {t('action.reject')}
             </button>
           )}
           <button
@@ -274,13 +392,11 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
             disabled={busy}
             onClick={() => void act(() => actions.snooze(detail.id))}
           >
-            Snooze 1 h
+            {t('action.snooze')}
           </button>
           <AskAi question="What needs my attention?" itemId={detail.id} />
           <span className="note">
-            {wave
-              ? 'Applying a green wave needs coordinated control, which this build does not have.'
-              : 'Undo from the audit log for 24 h.'}
+            {wave ? t('suggestion.waveBlocked') : t('suggestion.undoWindow')}
           </span>
           {error && <span className="err">{error}</span>}
         </div>
@@ -289,14 +405,8 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
           <span
             className={`done-stamp ${status === 'applied' || status === 'approved' ? 'ok' : 'no'}`}
           >
-            {status.toUpperCase()}
-            {data.decidedAt
-              ? ` · ${new Date(String(data.decidedAt)).toLocaleTimeString('en-GB', {
-                  timeZone: 'Asia/Dhaka',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}`
-              : ''}
+            {labels.state(status)}
+            {data.decidedAt ? ` · ${format.dateTime(new Date(String(data.decidedAt)), CLOCK)}` : ''}
           </span>
           {data.reason ? <span className="note">“{String(data.reason)}”</span> : null}
           {status === 'applied' && data.canUndo ? (
@@ -306,7 +416,7 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
               disabled={busy}
               onClick={() => void act(() => actions.undo(detail.id))}
             >
-              Undo
+              {t('action.undo')}
             </button>
           ) : null}
           <AskAi question="What needs my attention?" itemId={detail.id} />
@@ -315,14 +425,6 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
       )}
     </>
   );
-}
-
-function sourceLabel(source: string): string {
-  if (source === 'analyser') return 'Periodic analysis';
-  if (source === 'assistant') return 'Asked in conversation';
-  if (source === 'incident') return 'From an incident';
-  if (source === 'review') return 'Periodic review';
-  return source;
 }
 
 /* ----------------------------------------------------------------- incident */
@@ -335,21 +437,23 @@ interface Series {
 
 export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
   const { session } = useSession();
+  const t = useTranslations('inbox');
+  const format = useFormatter();
+  const labels = useInboxLabels();
   const mayDecide = session?.user.role === 'ADMIN';
   const data = detail.data;
   const steps = (data.steps as string[]) ?? [];
   const series = data.series as Series;
   const open = String(data.status) === 'open';
   const [draft, setDraft] = useState(String(data.draftWorkOrder ?? ''));
-  const [team, setTeam] = useState('Field team A');
+  const [team, setTeam] = useState(TEAMS[0].value);
+  const bucket = labels.bucket(series.bucket);
 
   const build = useCallback(
     (colors: Parameters<Parameters<typeof ChartCanvas>[0]['build']>[0]): ChartConfiguration => ({
       type: 'bar',
       data: {
-        labels: series.labels.map((label) =>
-          series.bucket === 'hour' ? fmtHour(label) : label.slice(11, 16)
-        ),
+        labels: series.labels.map((label) => format.dateTime(new Date(label), CLOCK)),
         datasets: series.rules.map((rule) => ({
           label: rule.rule.replace(/_/g, ' '),
           data: rule.counts,
@@ -370,14 +474,16 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
         },
       },
     }),
-    [series]
+    [format, series]
   );
 
   return (
     <>
       <Header
         detail={detail}
-        extra={`${String(data.alertCount)} alerts · ${(data.rules as string[]).join(', ')}`}
+        extra={`${t('incident.alertCount', { count: Number(data.alertCount) })} · ${(
+          data.rules as string[]
+        ).join(', ')}`}
       />
 
       {detail.junctions.length > 0 && (
@@ -389,22 +495,19 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
       )}
 
       {series.labels.length > 0 && (
-        <Section label={`Alerts per ${series.bucket}`}>
+        <Section label={t('incident.alertsPer', { bucket })}>
           <div className="chartbox h200">
-            <ChartCanvas
-              build={build}
-              ariaLabel={`Alerts per ${series.bucket} for this incident`}
-            />
+            <ChartCanvas build={build} ariaLabel={t('incident.chartLabel', { bucket })} />
           </div>
         </Section>
       )}
 
-      <Section label="What the agent thinks">
+      <Section label={t('incident.analysis')}>
         <p>{String(data.analysis)}</p>
       </Section>
 
       {steps.length > 0 && (
-        <Section label="Next steps">
+        <Section label={t('incident.nextSteps')}>
           <ol>
             {steps.map((step, index) => (
               <li key={index}>{step}</li>
@@ -415,21 +518,23 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
 
       {open ? (
         <div className="sec wo">
-          <div className="lbl">Draft work order · sent only when you click</div>
+          <div className="lbl">{t('incident.draftTitle')}</div>
           <textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            aria-label="Draft work order"
+            aria-label={t('incident.draftLabel')}
           />
           <div className="acts">
             <select
               value={team}
               onChange={(event) => setTeam(event.target.value)}
-              aria-label="Assignee team"
+              aria-label={t('incident.teamLabel')}
             >
-              <option>Field team A</option>
-              <option>Field team B</option>
-              <option>Platform team</option>
+              {TEAMS.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {t(entry.nameKey)}
+                </option>
+              ))}
             </select>
             <button
               type="button"
@@ -437,7 +542,7 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
               disabled={busy || !mayDecide || draft.trim().length < 10}
               onClick={() => void act(() => actions.workOrder(detail.id, team, draft))}
             >
-              Create work order
+              {t('incident.createWorkOrder')}
             </button>
             <AskAi question="What needs my attention?" itemId={detail.id} />
             <button
@@ -446,14 +551,14 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
               disabled={busy || !mayDecide}
               onClick={() => void act(() => actions.close(detail.id))}
             >
-              Close incident
+              {t('incident.close')}
             </button>
             {error && <span className="err">{error}</span>}
           </div>
         </div>
       ) : (
         <div className="acts">
-          <span className="done-stamp ok">{String(data.status).toUpperCase()}</span>
+          <span className="done-stamp ok">{labels.state(String(data.status))}</span>
           <AskAi question="What needs my attention?" itemId={detail.id} />
         </div>
       )}
@@ -464,21 +569,20 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
 /* -------------------------------------------------------------------- alert */
 
 export function AlertPane({ detail, actions, act, busy, error, onOpen }: PaneProps) {
+  const t = useTranslations('inbox');
+  const format = useFormatter();
+  const labels = useInboxLabels();
   const data = detail.data;
   const rule = String(data.rule).replace(/_/g, ' ');
   const junctionId = String(data.junctionId);
-  const opened = new Date(detail.time).toLocaleTimeString('en-GB', {
-    timeZone: 'Asia/Dhaka',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const opened = format.dateTime(new Date(detail.time), CLOCK);
 
   return (
     <>
-      <Header detail={detail} extra={String(data.severity)} />
+      <Header detail={detail} extra={labels.severity(String(data.severity))} />
 
       <div className="triage">
-        <b>Agent triage:</b> {String(data.triage)}
+        <b>{t('alert.triage')}</b> {String(data.triage)}
         {data.incidentId ? (
           <>
             {' '}
@@ -487,47 +591,47 @@ export function AlertPane({ detail, actions, act, busy, error, onOpen }: PanePro
               className="linkbtn"
               onClick={() => onOpen(String(data.incidentId))}
             >
-              Open the incident
+              {t('alert.openIncident')}
             </button>
           </>
         ) : null}
       </div>
 
-      <Section label="Timeline">
+      <Section label={t('alert.timeline')}>
         <div className="tl">
           <div>
             <span className="mono">{opened}</span>
             <span>
-              Opened · {rule} at {detail.junctions[0]} {String(data.junctionName ?? '')}
+              {t('alert.opened', {
+                rule,
+                junction: detail.junctions[0] ?? '',
+                name: String(data.junctionName ?? ''),
+              })}
             </span>
           </div>
           {data.acknowledgedAt ? (
             <div>
               <span className="mono">
-                {new Date(String(data.acknowledgedAt)).toLocaleTimeString('en-GB', {
-                  timeZone: 'Asia/Dhaka',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+                {format.dateTime(new Date(String(data.acknowledgedAt)), CLOCK)}
               </span>
-              <span>Acknowledged{data.ackNote ? ` · ${String(data.ackNote)}` : ''}</span>
+              <span>
+                {data.ackNote
+                  ? t('alert.acknowledgedNote', { note: String(data.ackNote) })
+                  : labels.state('acknowledged')}
+              </span>
             </div>
           ) : null}
           {data.resolvedAt ? (
             <div>
               <span className="mono">
-                {new Date(String(data.resolvedAt)).toLocaleTimeString('en-GB', {
-                  timeZone: 'Asia/Dhaka',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+                {format.dateTime(new Date(String(data.resolvedAt)), CLOCK)}
               </span>
-              <span>Resolved</span>
+              <span>{labels.state('resolved')}</span>
             </div>
           ) : (
             <div>
-              <span className="mono">now</span>
-              <span>Still {detail.state}</span>
+              <span className="mono">{t('alert.now')}</span>
+              <span>{t('alert.still', { state: labels.state(String(detail.state ?? '')) })}</span>
             </div>
           )}
         </div>
@@ -540,16 +644,16 @@ export function AlertPane({ detail, actions, act, busy, error, onOpen }: PanePro
           disabled={busy || detail.state !== 'open'}
           onClick={() => void act(() => actions.acknowledge(detail.id))}
         >
-          Acknowledge
+          {t('action.acknowledge')}
         </button>
         <Link className="btn ghost" href={`/app/map?junction=${encodeURIComponent(junctionId)}`}>
-          Open junction
+          {t('action.openJunction')}
         </Link>
         <Link
           className="btn ghost"
           href={`/app/history?junction=${encodeURIComponent(junctionId)}`}
         >
-          See history
+          {t('action.seeHistory')}
         </Link>
         <AskAi question="What needs my attention?" itemId={detail.id} />
         {error && <span className="err">{error}</span>}
@@ -561,6 +665,9 @@ export function AlertPane({ detail, actions, act, busy, error, onOpen }: PanePro
 /* ----------------------------------------------------------------- decision */
 
 export function DecisionPane({ detail, actions, act, busy, error }: PaneProps) {
+  const t = useTranslations('inbox');
+  const format = useFormatter();
+  const labels = useInboxLabels();
   const data = detail.data;
   const open =
     (data.openApplied as Array<{ param: string; before: unknown; after: unknown }>) ?? [];
@@ -570,14 +677,18 @@ export function DecisionPane({ detail, actions, act, busy, error }: PaneProps) {
     <>
       <Header
         detail={detail}
-        extra={`${String(data.source)} · ${String(data.tokens)} tokens · $${Number(data.costUsd).toFixed(4)}`}
+        extra={[
+          labels.source(String(data.source)),
+          t('decision.tokens', { count: Number(data.tokens) }),
+          format.number(Number(data.costUsd), USD),
+        ].join(' · ')}
       />
 
-      <Section label="What the model saw">
+      <Section label={t('decision.saw')}>
         <pre className="json">{JSON.stringify(data.input, null, 2)}</pre>
       </Section>
 
-      <Section label="What it proposed">
+      <Section label={t('decision.proposed')}>
         <pre className="json">
           {typeof data.proposed === 'string'
             ? data.proposed
@@ -585,7 +696,7 @@ export function DecisionPane({ detail, actions, act, busy, error }: PaneProps) {
         </pre>
       </Section>
 
-      <Section label="What was applied">
+      <Section label={t('decision.applied')}>
         {open.length > 0 ? (
           <div className="diff">
             {open.map((row, index) => (
@@ -602,12 +713,12 @@ export function DecisionPane({ detail, actions, act, busy, error }: PaneProps) {
           </div>
         ) : (
           <p style={{ color: 'var(--ink-2)' }}>
-            Nothing.{' '}
+            {t('decision.nothing')}{' '}
             {data.rejectReason
               ? String(data.rejectReason)
               : applied && Object.keys(applied).length > 0
-                ? 'It was applied and has since been undone.'
-                : 'The proposal was never applied.'}
+                ? t('decision.undoneSince')
+                : t('decision.neverApplied')}
           </p>
         )}
       </Section>
@@ -620,7 +731,7 @@ export function DecisionPane({ detail, actions, act, busy, error }: PaneProps) {
             disabled={busy}
             onClick={() => void act(() => actions.undo(detail.id))}
           >
-            Undo
+            {t('action.undo')}
           </button>
         )}
         {data.junctionId ? (
@@ -630,7 +741,7 @@ export function DecisionPane({ detail, actions, act, busy, error }: PaneProps) {
             disabled={busy}
             onClick={() => void act(() => actions.replay(String(data.junctionId)))}
           >
-            Replay with current model
+            {t('action.replay')}
           </button>
         ) : null}
         <AskAi question="Is the AI helping?" itemId={detail.id} />
@@ -643,6 +754,7 @@ export function DecisionPane({ detail, actions, act, busy, error }: PaneProps) {
 /* ----------------------------------------------------------------- briefing */
 
 export function BriefingPane({ detail, actions, act, busy, error }: PaneProps) {
+  const t = useTranslations('inbox');
   const data = detail.data;
   const body = String(data.body ?? '');
   const [copied, setCopied] = useState(false);
@@ -663,7 +775,7 @@ export function BriefingPane({ detail, actions, act, busy, error }: PaneProps) {
       <div className="sec briefing">{renderMarkdown(body)}</div>
       <div className="acts">
         <button type="button" className="btn ghost" onClick={() => void copy()}>
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? t('action.copied') : t('action.copy')}
         </button>
         <button
           type="button"
@@ -671,7 +783,7 @@ export function BriefingPane({ detail, actions, act, busy, error }: PaneProps) {
           disabled={busy}
           onClick={() => void act(() => actions.regenerate())}
         >
-          Regenerate
+          {t('action.regenerate')}
         </button>
         <AskAi question="Summarise the last hour" itemId={detail.id} />
         {error && <span className="err">{error}</span>}

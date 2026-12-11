@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useJunctionFeed } from './useJunctionFeed';
 import { DeskCanvas } from './DeskCanvas';
@@ -12,13 +12,8 @@ import type { Mode } from '@/lib/sim/types';
 const MODES: Mode[] = ['fixed', 'actuated', 'manual', 'ai'];
 /** Starting demand per approach; matches the backend's live default (DEFAULT_DEMAND[0]). */
 const DEFAULT_APPROACH_DEMAND = 20;
-const FLEET: Array<{ key: 'car' | 'cng' | 'bus' | 'truck' | 'bike'; label: string }> = [
-  { key: 'car', label: 'Cars' },
-  { key: 'cng', label: 'CNG' },
-  { key: 'bus', label: 'Bus' },
-  { key: 'truck', label: 'Truck' },
-  { key: 'bike', label: 'Bike' },
-];
+/** Vehicle classes the feed counts; the label of each comes from `desk.fleet`. */
+const FLEET = ['car', 'cng', 'bus', 'truck', 'bike'] as const;
 const INTERVAL_KEY: Record<string, string> = { G: 'green', Y: 'yellow', R: 'allRed', WALK: 'walk' };
 
 function QueueBar({ queue, blocks = 14 }: { queue: number; blocks?: number }) {
@@ -43,6 +38,7 @@ interface JunctionDeskViewProps {
 
 export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDeskViewProps) {
   const t = useTranslations('desk');
+  const format = useFormatter();
   const { session, status } = useSession();
   const feed = useJunctionFeed(junctionId);
   const [simOpen, setSimOpen] = useState(false);
@@ -178,7 +174,11 @@ export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDesk
               ))}
               <div className="faint mt-1.5 text-[11px]">
                 {t('bearings')}{' '}
-                {geometry.legs.map((l) => `${l.name} ${Math.round(l.bearing)}°`).join(' · ')}
+                {geometry.legs
+                  .map(
+                    (l) => `${l.name} ${format.number(l.bearing, { maximumFractionDigits: 0 })}°`
+                  )
+                  .join(' · ')}
               </div>
             </div>
           </section>
@@ -187,16 +187,20 @@ export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDesk
             <div className="panel-h">
               <span className="t">{t('onTheRoad')}</span>
               <span className="r">
-                {snapshot?.served ?? 0} {t('served')} · {t('avgWait')}{' '}
-                {(snapshot?.waitAvg ?? 0).toFixed(1)}s
+                {format.number(snapshot?.served ?? 0)} {t('served')} · {t('avgWait')}{' '}
+                {format.number(snapshot?.waitAvg ?? 0, {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                })}
+                {t('unitSeconds')}
               </span>
             </div>
             <div className="panel-b">
               <div className="fleet">
-                {FLEET.map((row) => (
-                  <div key={row.key}>
-                    <div className="v">{counts.get(row.key) ?? 0}</div>
-                    <div className="lbl text-[8.5px]">{t(`fleet.${row.key}`)}</div>
+                {FLEET.map((key) => (
+                  <div key={key}>
+                    <div className="v">{format.number(counts.get(key) ?? 0)}</div>
+                    <div className="lbl text-[8.5px]">{t(`fleet.${key}`)}</div>
                   </div>
                 ))}
               </div>
@@ -246,7 +250,8 @@ export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDesk
                 <div className="px text-[24px]">
                   {t(`interval.${INTERVAL_KEY[interval] ?? 'allRed'}`)}{' '}
                   <span className="mono text-[14px]">
-                    {Math.min(phaseT, limit).toFixed(0)}/{Math.round(limit)}s
+                    {format.number(Math.min(phaseT, limit), { maximumFractionDigits: 0 })}/
+                    {format.number(limit, { maximumFractionDigits: 0 })} {t('unitSeconds')}
                   </span>
                 </div>
                 <div className="faint text-[11.5px]">
@@ -263,7 +268,9 @@ export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDesk
                 <div key={k} className={`ph ${k === phase ? 'on' : ''}`}>
                   <span className="n">{k + 1}</span>
                   <span>{p.name}</span>
-                  <span className="mono faint">{Math.round(plans[k] ?? 0)}s</span>
+                  <span className="mono faint">
+                    {format.number(plans[k] ?? 0, { maximumFractionDigits: 0 })} {t('unitSeconds')}
+                  </span>
                   {k === phase && (
                     <span className="bar">
                       <i

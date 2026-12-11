@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import localFont from 'next/font/local';
 import { hasLocale } from 'next-intl';
-import { setRequestLocale } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 import {
   AppearanceProvider,
   appearanceBootstrapScript,
@@ -19,11 +19,19 @@ const jetbrainsMono = localFont({
   display: 'swap',
 });
 
-export const metadata: Metadata = {
-  title: 'GREENWAVE — Signal control for a city network',
-  description:
-    'GREENWAVE models the controllers behind every signal decision across a city network of real intersections, and gives operators the tools to run them.',
-};
+/** The page title and description are read from the `meta` namespace, server side. */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({
+    locale: hasLocale(routing.locales, locale) ? locale : routing.defaultLocale,
+    namespace: 'meta',
+  });
+  return { title: t('title'), description: t('description') };
+}
 
 export const viewport: Viewport = {
   width: 'device-width',

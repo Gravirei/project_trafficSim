@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import type { ApiInviteResult, ApiZoneCoverage } from '@/lib/api/types';
-import { dateLabel } from './shared';
+import { useMaintainerFormat } from './shared';
 
 /**
  * The invite dialog: who they are, what they cover, and how they sign in the
@@ -10,10 +11,10 @@ import { dateLabel } from './shared';
  * browser, and never again — only its hash or its bcrypt digest is stored.
  */
 
-const ROLES: Array<{ key: 'trainee' | 'technician' | 'senior'; label: string }> = [
-  { key: 'trainee', label: 'Trainee — acknowledge alerts only' },
-  { key: 'technician', label: 'Signal technician — control, mode, pre-empt' },
-  { key: 'senior', label: 'Senior technician — plus manual control' },
+const ROLES: Array<{ key: 'trainee' | 'technician' | 'senior'; labelKey: string }> = [
+  { key: 'trainee', labelKey: 'invite.roleOptions.trainee' },
+  { key: 'technician', labelKey: 'invite.roleOptions.technician' },
+  { key: 'senior', labelKey: 'invite.roleOptions.senior' },
 ];
 
 const EMAIL = /.+@.+\..+/;
@@ -39,6 +40,9 @@ export function InviteDialog({
   }) => Promise<ApiInviteResult>;
   onToast: (message: string) => void;
 }) {
+  const t = useTranslations('maintainers');
+  const { dateLabel } = useMaintainerFormat();
+
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [usernameTouched, setUsernameTouched] = useState(false);
@@ -68,11 +72,13 @@ export function InviteDialog({
     if (!secret) return;
     try {
       await navigator.clipboard.writeText(secret);
-      onToast('Copied');
+      onToast(t('toast.copied'));
     } catch {
-      onToast('Copy failed — select the text and copy it');
+      onToast(t('toast.copyFailed'));
     }
   };
+
+  const heading = result ? t('invite.titleCreated') : t('invite.title');
 
   return (
     <div className="scrim" onClick={onClose}>
@@ -80,12 +86,12 @@ export function InviteDialog({
         className="modal"
         role="dialog"
         aria-modal="true"
-        aria-label={result ? 'Invite created' : 'Invite a maintainer'}
+        aria-label={heading}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mh">
-          <h2>{result ? 'Invite created' : 'Invite a maintainer'}</h2>
-          <button type="button" className="xbtn" aria-label="Close" onClick={onClose}>
+          <h2>{heading}</h2>
+          <button type="button" className="xbtn" aria-label={t('common.close')} onClick={onClose}>
             ✕
           </button>
         </div>
@@ -94,26 +100,32 @@ export function InviteDialog({
           <>
             <div className="mb">
               <p style={{ margin: 0, fontSize: 14 }}>
-                {fullName} can sign in as <b className="num">@{username}</b>.{' '}
                 {result.inviteUrl
-                  ? `Send them this link. It works once and expires on ${dateLabel(
-                      result.maintainer.invite?.expiresAt ?? new Date().toISOString()
-                    )}.`
-                  : 'Give them this temporary password. They must change it when they first sign in. It will not be shown again.'}
+                  ? t.rich('invite.linkResult', {
+                      name: fullName,
+                      username,
+                      date: dateLabel(
+                        result.maintainer.invite?.expiresAt ?? new Date().toISOString()
+                      ),
+                      b: (chunks) => <b className="num">{chunks}</b>,
+                    })
+                  : t.rich('invite.passwordResult', {
+                      name: fullName,
+                      username,
+                      b: (chunks) => <b className="num">{chunks}</b>,
+                    })}
               </p>
               <div className="secret">
                 <span>{secret}</span>
                 <button type="button" className="btn ghost" onClick={() => void copy()}>
-                  Copy
+                  {t('common.copy')}
                 </button>
               </div>
-              <div className="hint">
-                Recorded in the audit log. You can resend the invite from their profile.
-              </div>
+              <div className="hint">{t('invite.auditHint')}</div>
             </div>
             <div className="mf">
               <button type="button" className="btn solid" onClick={onClose}>
-                Done
+                {t('common.done')}
               </button>
             </div>
           </>
@@ -127,11 +139,11 @@ export function InviteDialog({
               )}
               <div className="two">
                 <label className="fld">
-                  <span className="lbl">Full name</span>
+                  <span className="lbl">{t('invite.fullName')}</span>
                   <input
                     ref={firstField}
                     value={fullName}
-                    placeholder="e.g. Sabbir Rahman"
+                    placeholder={t('invite.fullNamePlaceholder')}
                     onChange={(event) => {
                       const next = event.target.value;
                       setFullName(next);
@@ -148,11 +160,11 @@ export function InviteDialog({
                   />
                 </label>
                 <label className="fld">
-                  <span className="lbl">Username</span>
+                  <span className="lbl">{t('invite.username')}</span>
                   <input
                     className="num"
                     value={username}
-                    placeholder="sabbir"
+                    placeholder={t('invite.usernamePlaceholder')}
                     onChange={(event) => {
                       setUsernameTouched(true);
                       setUsername(event.target.value);
@@ -162,16 +174,16 @@ export function InviteDialog({
               </div>
               <div className="two">
                 <label className="fld">
-                  <span className="lbl">Email</span>
+                  <span className="lbl">{t('invite.email')}</span>
                   <input
                     type="email"
                     value={email}
-                    placeholder="name@greenwave.rajshahi.gov.bd"
+                    placeholder={t('invite.emailPlaceholder')}
                     onChange={(event) => setEmail(event.target.value)}
                   />
                 </label>
                 <label className="fld">
-                  <span className="lbl">Phone (for shift alerts)</span>
+                  <span className="lbl">{t('invite.phone')}</span>
                   <input
                     value={phone}
                     placeholder="+880 1…"
@@ -180,7 +192,7 @@ export function InviteDialog({
                 </label>
               </div>
               <label className="fld">
-                <span className="lbl">Role</span>
+                <span className="lbl">{t('invite.role')}</span>
                 <select
                   value={template}
                   onChange={(event) =>
@@ -189,21 +201,23 @@ export function InviteDialog({
                 >
                   {ROLES.map((role) => (
                     <option key={role.key} value={role.key}>
-                      {role.label}
+                      {t(role.labelKey)}
                     </option>
                   ))}
                 </select>
               </label>
 
               <div className="fld">
-                <span className="lbl">Zones</span>
+                <span className="lbl">{t('invite.zones')}</span>
                 <div className="zpick">
                   {zones.map((zone) => (
                     <div className="zrow" key={zone.zoneId}>
                       <i style={{ background: zone.color ?? 'var(--ink-3)' }} aria-hidden="true" />
                       <div>
                         <b style={{ fontSize: 13 }}>{zone.name}</b>{' '}
-                        <span className="hint">· {zone.junctions.length} junctions</span>
+                        <span className="hint">
+                          · {t('coverage.junctionCount', { count: zone.junctions.length })}
+                        </span>
                       </div>
                       <div className="mini-seg" role="radiogroup" aria-label={zone.name}>
                         {(['none', 'primary', 'backup'] as const).map((role) => (
@@ -218,7 +232,7 @@ export function InviteDialog({
                               setPicked(next);
                             }}
                           >
-                            {role === 'none' ? '—' : role}
+                            {role === 'none' ? '—' : t(`roles.${role}`)}
                           </button>
                         ))}
                       </div>
@@ -228,7 +242,7 @@ export function InviteDialog({
               </div>
 
               <div className="fld">
-                <span className="lbl">How they sign in the first time</span>
+                <span className="lbl">{t('invite.method')}</span>
                 <div className="method">
                   <label>
                     <input
@@ -239,14 +253,14 @@ export function InviteDialog({
                       onChange={() => setMethod('link')}
                     />
                     <div>
-                      <b>Invite link</b>{' '}
+                      <b>{t('invite.linkTitle')}</b>{' '}
                       <span
                         className="lock"
                         style={{ color: 'var(--good-ink)', borderColor: 'var(--mint-2)' }}
                       >
-                        recommended
+                        {t('invite.recommended')}
                       </span>
-                      <span>They choose their own password. The link works once.</span>
+                      <span>{t('invite.linkHint')}</span>
                     </div>
                   </label>
                   <label>
@@ -258,10 +272,8 @@ export function InviteDialog({
                       onChange={() => setMethod('temp')}
                     />
                     <div>
-                      <b>Temporary password</b>
-                      <span>
-                        You give it to them in person. They must change it at first sign-in.
-                      </span>
+                      <b>{t('invite.passwordTitle')}</b>
+                      <span>{t('invite.passwordHint')}</span>
                     </div>
                   </label>
                 </div>
@@ -270,7 +282,7 @@ export function InviteDialog({
 
             <div className="mf">
               <button type="button" className="btn ghost" onClick={onClose}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -294,13 +306,11 @@ export function InviteDialog({
                       })
                     );
                   } catch (err) {
-                    setError(
-                      err instanceof Error ? err.message : 'The invite could not be created'
-                    );
+                    setError(err instanceof Error ? err.message : t('invite.createFailed'));
                   }
                 }}
               >
-                Create invite
+                {t('invite.create')}
               </button>
             </div>
           </>

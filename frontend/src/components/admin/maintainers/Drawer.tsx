@@ -1,20 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import type { ApiMaintainerDetail, ApiZoneCoverage } from '@/lib/api/types';
-import {
-  STATUS_LABEL,
-  ago,
-  avatarColour,
-  clock,
-  dateLabel,
-  dayLabel,
-  initials,
-  lastLine,
-  mmss,
-  todayDhaka,
-  weekday,
-} from './shared';
+import { avatarColour, initials, todayDhaka, useMaintainerFormat } from './shared';
 
 /**
  * The drawer: everything about one maintainer, in four tabs, with a save bar
@@ -24,64 +13,68 @@ import {
 type Tab = 'profile' | 'access' | 'activity' | 'security';
 
 const TABS: Array<[Tab, string]> = [
-  ['profile', 'Profile'],
-  ['access', 'Zones & access'],
-  ['activity', 'Activity'],
-  ['security', 'Security'],
+  ['profile', 'drawer.tab.profile'],
+  ['access', 'drawer.tab.access'],
+  ['activity', 'drawer.tab.activity'],
+  ['security', 'drawer.tab.security'],
 ];
 
 const PERMISSIONS: Array<{
   key: string;
-  name: string;
-  description: string;
+  nameKey: string;
+  descriptionKey: string;
   lock?: 'always' | 'admin';
 }> = [
   {
     key: 'ack',
-    name: 'Acknowledge alerts',
-    description: 'See and acknowledge alerts at their junctions.',
+    nameKey: 'permissions.ack.name',
+    descriptionKey: 'permissions.ack.description',
     lock: 'always',
   },
   {
     key: 'control',
-    name: 'Take control of a junction',
-    description: 'Lock the desk so nobody else can send commands.',
+    nameKey: 'permissions.control.name',
+    descriptionKey: 'permissions.control.description',
   },
   {
     key: 'mode',
-    name: 'Switch control mode',
-    description: 'Adaptive, fixed or AI. Logged in the audit log.',
+    nameKey: 'permissions.mode.name',
+    descriptionKey: 'permissions.mode.description',
   },
   {
     key: 'manual',
-    name: 'Manual control',
-    description: 'Hold phases by hand. Nothing changes until they advance.',
+    nameKey: 'permissions.manual.name',
+    descriptionKey: 'permissions.manual.description',
   },
   {
     key: 'preempt',
-    name: 'Emergency pre-empt',
-    description: 'Give green to an approach for an emergency vehicle.',
+    nameKey: 'permissions.preempt.name',
+    descriptionKey: 'permissions.preempt.description',
   },
   {
     key: 'timing',
-    name: 'Edit fixed timing plans',
-    description: 'Admins only for now.',
+    nameKey: 'permissions.timing.name',
+    descriptionKey: 'permissions.timing.description',
     lock: 'admin',
   },
   {
     key: 'approve',
-    name: 'Approve AI suggestions',
-    description: 'Admins only. Maintainers can see suggestions for their junctions.',
+    nameKey: 'permissions.approve.name',
+    descriptionKey: 'permissions.approve.description',
     lock: 'admin',
   },
 ];
 
-const TEMPLATES: Array<{ key: string; label: string; permissions: string[] }> = [
-  { key: 'trainee', label: 'Trainee', permissions: [] },
-  { key: 'technician', label: 'Signal technician', permissions: ['control', 'mode', 'preempt'] },
+const TEMPLATES: Array<{ key: string; labelKey: string; permissions: string[] }> = [
+  { key: 'trainee', labelKey: 'templates.trainee', permissions: [] },
+  {
+    key: 'technician',
+    labelKey: 'templates.technician',
+    permissions: ['control', 'mode', 'preempt'],
+  },
   {
     key: 'senior',
-    label: 'Senior technician',
+    labelKey: 'templates.senior',
     permissions: ['control', 'mode', 'manual', 'preempt'],
   },
 ];
@@ -155,9 +148,13 @@ export function Drawer({
   onSeeAllActivity: () => void;
   onToast: (message: string) => void;
 }) {
+  const t = useTranslations('maintainers');
+  const { ago, clock, dateLabel, dayLabel, lastLine, mmss, num, statusLabel, weekday } =
+    useMaintainerFormat();
+
   const [tab, setTab] = useState<Tab>('profile');
   const [draft, setDraft] = useState<Draft>(() => draftOf(person));
-  const [secret, setSecret] = useState<{ label: string; value: string } | null>(null);
+  const [secret, setSecret] = useState<{ kind: 'invite' | 'password'; value: string } | null>(null);
   const [confirming, setConfirming] = useState<'suspend' | 'delete' | null>(null);
   const [typed, setTyped] = useState('');
   const [leave, setLeave] = useState({ fromDay: '', toDay: '', note: '' });
@@ -208,20 +205,20 @@ export function Drawer({
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      onToast('Copied');
+      onToast(t('toast.copied'));
     } catch {
-      onToast('Copy failed — select the text and copy it');
+      onToast(t('toast.copyFailed'));
     }
   };
 
-  const showSecret = (label: string, value: string | null) => {
-    if (value) setSecret({ label, value });
+  const showSecret = (kind: 'invite' | 'password', value: string | null) => {
+    if (value) setSecret({ kind, value });
   };
 
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <aside className="drawer" aria-label="Maintainer details">
+      <aside className="drawer" aria-label={t('drawer.label')}>
         <div className="dh">
           <span
             className={`av lg ${person.status === 'on' || person.status === 'off' ? '' : 'muted'}`}
@@ -239,18 +236,18 @@ export function Drawer({
             <div style={{ marginTop: 6 }}>
               <span className={`st ${person.status}`}>
                 <i aria-hidden="true" />
-                {STATUS_LABEL[person.status]}
+                {statusLabel(person.status)}
               </span>
             </div>
           </div>
           <span className="sp" />
-          <button type="button" className="xbtn" aria-label="Close" onClick={onClose}>
+          <button type="button" className="xbtn" aria-label={t('common.close')} onClick={onClose}>
             ✕
           </button>
         </div>
 
         <nav className="subtabs dtabs" role="tablist">
-          {TABS.map(([key, label], index) => (
+          {TABS.map(([key, labelKey], index) => (
             <button
               key={key}
               ref={index === 0 ? firstTab : undefined}
@@ -259,7 +256,7 @@ export function Drawer({
               aria-selected={tab === key}
               onClick={() => setTab(key)}
             >
-              {label}
+              {t(labelKey)}
             </button>
           ))}
         </nav>
@@ -268,36 +265,36 @@ export function Drawer({
           {tab === 'profile' && (
             <>
               <div className="sec">
-                <div className="lbl">Contact</div>
+                <div className="lbl">{t('drawer.contact')}</div>
                 <div className="kv">
-                  <span>Full name</span>
+                  <span>{t('drawer.field.fullName')}</span>
                   <input
                     value={draft.fullName}
                     onChange={(event) => setDraft({ ...draft, fullName: event.target.value })}
-                    aria-label="Full name"
+                    aria-label={t('drawer.field.fullName')}
                   />
-                  <span>Phone</span>
+                  <span>{t('drawer.field.phone')}</span>
                   <input
                     value={draft.phone}
                     onChange={(event) => setDraft({ ...draft, phone: event.target.value })}
-                    aria-label="Phone"
+                    aria-label={t('drawer.field.phone')}
                   />
-                  <span>Title</span>
+                  <span>{t('drawer.field.title')}</span>
                   <input
                     value={draft.title}
                     onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-                    aria-label="Title"
+                    aria-label={t('drawer.field.title')}
                   />
-                  <span>Email</span>
+                  <span>{t('drawer.field.email')}</span>
                   <span style={{ color: 'var(--ink)' }}>{person.email ?? '—'}</span>
-                  <span>Member since</span>
+                  <span>{t('drawer.field.memberSince')}</span>
                   <span style={{ color: 'var(--ink)' }}>{dateLabel(person.createdAt)}</span>
                 </div>
               </div>
 
               <div className="sec">
-                <div className="lbl">Leave</div>
-                {person.leaves.length === 0 && <div className="hint">No leave booked.</div>}
+                <div className="lbl">{t('drawer.leave')}</div>
+                {person.leaves.length === 0 && <div className="hint">{t('drawer.noLeave')}</div>}
                 {person.leaves.map((entry) => (
                   <div className="kv" key={entry.id}>
                     <span>
@@ -311,7 +308,7 @@ export function Drawer({
                         className="linkbtn"
                         onClick={() => void onRemoveLeave(entry.id)}
                       >
-                        Remove
+                        {t('common.remove')}
                       </button>
                     </span>
                   </div>
@@ -321,19 +318,19 @@ export function Drawer({
                     type="date"
                     value={leave.fromDay}
                     onChange={(event) => setLeave({ ...leave, fromDay: event.target.value })}
-                    aria-label="First day of leave"
+                    aria-label={t('drawer.leaveFrom')}
                   />
                   <input
                     type="date"
                     value={leave.toDay}
                     onChange={(event) => setLeave({ ...leave, toDay: event.target.value })}
-                    aria-label="Last day of leave"
+                    aria-label={t('drawer.leaveTo')}
                   />
                   <input
                     value={leave.note}
                     onChange={(event) => setLeave({ ...leave, note: event.target.value })}
-                    placeholder="Note (optional)"
-                    aria-label="Note"
+                    placeholder={t('drawer.notePlaceholder')}
+                    aria-label={t('drawer.note')}
                   />
                   <button
                     type="button"
@@ -348,28 +345,28 @@ export function Drawer({
                       setLeave({ fromDay: '', toDay: '', note: '' });
                     }}
                   >
-                    Add leave
+                    {t('drawer.addLeave')}
                   </button>
                 </div>
               </div>
 
               <div className="sec">
-                <div className="lbl">Last 7 days</div>
+                <div className="lbl">{t('drawer.last7Days')}</div>
                 <div className="perfs">
                   <div className="perf">
-                    <b>{person.acks7d}</b>
-                    <span>alerts acknowledged</span>
+                    <b>{num(person.acks7d)}</b>
+                    <span>{t('drawer.perfAcks')}</span>
                   </div>
                   <div className="perf">
                     <b>{mmss(person.medianAckSeconds)}</b>
-                    <span>median time to acknowledge</span>
+                    <span>{t('drawer.perfMedian')}</span>
                   </div>
                   <div className="perf">
-                    <b>{person.commands7d}</b>
-                    <span>commands sent</span>
+                    <b>{num(person.commands7d)}</b>
+                    <span>{t('drawer.perfCommands')}</span>
                   </div>
                 </div>
-                <div className="bars" aria-label="Alerts acknowledged per day">
+                <div className="bars" aria-label={t('drawer.barsLabel')}>
                   {bars.map((bar) => (
                     <div key={bar.day}>
                       <i style={{ height: `${(bar.acks / tallest) * 44}px` }} />
@@ -380,20 +377,25 @@ export function Drawer({
               </div>
 
               <div className="sec">
-                <div className="lbl">Right now</div>
+                <div className="lbl">{t('drawer.rightNow')}</div>
                 <div className="kv">
-                  <span>Open items</span>
-                  <span style={{ color: 'var(--ink)' }}>{person.openItems} in their zones</span>
-                  <span>Last activity</span>
-                  <span style={{ color: 'var(--ink)' }}>{lastLine(person)}</span>
-                  <span>This week</span>
+                  <span>{t('drawer.openItems')}</span>
                   <span style={{ color: 'var(--ink)' }}>
-                    {weekDays
-                      .map((day) => {
-                        const kind = person.shifts.find((shift) => shift.day === day)?.kind;
-                        return `${weekday(day)} ${kind ?? '–'}`;
-                      })
-                      .join(' · ')}
+                    {t('drawer.inTheirZones', { count: person.openItems })}
+                  </span>
+                  <span>{t('drawer.lastActivity')}</span>
+                  <span style={{ color: 'var(--ink)' }}>{lastLine(person)}</span>
+                  <span>{t('drawer.thisWeek')}</span>
+                  <span style={{ color: 'var(--ink)' }}>
+                    {weekDays.map((day, index) => {
+                      const kind = person.shifts.find((shift) => shift.day === day)?.kind;
+                      return (
+                        <Fragment key={day}>
+                          {index > 0 && ' · '}
+                          {weekday(day)} {kind ? t(`schedule.kind.${kind}`) : '–'}
+                        </Fragment>
+                      );
+                    })}
                   </span>
                 </div>
               </div>
@@ -403,18 +405,17 @@ export function Drawer({
           {tab === 'access' && (
             <>
               <div className="sec">
-                <div className="lbl">Zones</div>
-                <div className="hint">
-                  Primary looks after the zone on their shifts; backup steps in when the primary is
-                  away.
-                </div>
+                <div className="lbl">{t('drawer.zones')}</div>
+                <div className="hint">{t('drawer.zonesHint')}</div>
                 <div className="zpick">
                   {zones.map((zone) => (
                     <div className="zrow" key={zone.zoneId}>
                       <i style={{ background: zone.color ?? 'var(--ink-3)' }} aria-hidden="true" />
                       <div>
                         <b style={{ fontSize: 13.5 }}>{zone.name}</b>{' '}
-                        <span className="hint">· {zone.junctions.length} junctions</span>
+                        <span className="hint">
+                          · {t('coverage.junctionCount', { count: zone.junctions.length })}
+                        </span>
                         <div className="zd">{zone.junctions.join(' ')}</div>
                       </div>
                       <div className="mini-seg" role="radiogroup" aria-label={zone.name}>
@@ -430,7 +431,7 @@ export function Drawer({
                               setDraft({ ...draft, zones: next });
                             }}
                           >
-                            {role === 'none' ? '—' : role}
+                            {role === 'none' ? '—' : t(`roles.${role}`)}
                           </button>
                         ))}
                       </div>
@@ -438,31 +439,31 @@ export function Drawer({
                   ))}
                 </div>
                 <div className="hint">
-                  Can act on{' '}
-                  <b style={{ color: 'var(--ink)' }}>
-                    {reachable} of {totalJunctions}
-                  </b>{' '}
-                  junctions. They can&apos;t see the others.
+                  {t.rich('drawer.reach', {
+                    reachable: num(reachable),
+                    total: num(totalJunctions),
+                    b: (chunks) => <b style={{ color: 'var(--ink)' }}>{chunks}</b>,
+                  })}
                 </div>
               </div>
 
               <div className="sec">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <div className="lbl" style={{ flex: 1 }}>
-                    What they can do
+                    {t('drawer.permissions')}
                   </div>
                   <select
                     value=""
-                    aria-label="Apply a role template"
+                    aria-label={t('drawer.applyTemplateLabel')}
                     onChange={(event) => {
                       const template = TEMPLATES.find((entry) => entry.key === event.target.value);
                       if (template) setDraft({ ...draft, permissions: [...template.permissions] });
                     }}
                   >
-                    <option value="">Apply a template…</option>
+                    <option value="">{t('drawer.applyTemplate')}</option>
                     {TEMPLATES.map((template) => (
                       <option key={template.key} value={template.key}>
-                        {template.label}
+                        {t(template.labelKey)}
                       </option>
                     ))}
                   </select>
@@ -472,17 +473,21 @@ export function Drawer({
                     <div className="tg" key={permission.key}>
                       <div>
                         <div className="n">
-                          {permission.name}
-                          {permission.lock === 'always' && <span className="lock">always on</span>}
-                          {permission.lock === 'admin' && <span className="lock">admin only</span>}
+                          {t(permission.nameKey)}
+                          {permission.lock === 'always' && (
+                            <span className="lock">{t('permissions.lock.always')}</span>
+                          )}
+                          {permission.lock === 'admin' && (
+                            <span className="lock">{t('permissions.lock.admin')}</span>
+                          )}
                         </div>
-                        <div className="d">{permission.description}</div>
+                        <div className="d">{t(permission.descriptionKey)}</div>
                       </div>
                       <button
                         type="button"
                         className="sw"
                         role="switch"
-                        aria-label={permission.name}
+                        aria-label={t(permission.nameKey)}
                         aria-checked={
                           permission.lock === 'always' || draft.permissions.includes(permission.key)
                         }
@@ -506,9 +511,9 @@ export function Drawer({
           {tab === 'activity' && (
             <>
               <div className="sec">
-                <div className="lbl">Today</div>
+                <div className="lbl">{t('drawer.today')}</div>
                 {person.todayActivity.length === 0 ? (
-                  <div className="hint">Nothing today.</div>
+                  <div className="hint">{t('drawer.nothingToday')}</div>
                 ) : (
                   <div className="tl">
                     {person.todayActivity.map((entry, index) => (
@@ -522,7 +527,7 @@ export function Drawer({
               </div>
               <div>
                 <button type="button" className="btn ghost" onClick={onSeeAllActivity}>
-                  See all activity →
+                  {t('drawer.seeAllActivity')}
                 </button>
               </div>
             </>
@@ -531,21 +536,27 @@ export function Drawer({
           {tab === 'security' && (
             <>
               <div className="sec">
-                <div className="lbl">Sign-in</div>
+                <div className="lbl">{t('drawer.signIn')}</div>
                 <div className="kv">
-                  <span>Password</span>
+                  <span>{t('drawer.password')}</span>
                   <span style={{ color: 'var(--ink)' }}>
                     {invited && person.invite
-                      ? `Not set — invite pending (expires ${dateLabel(person.invite.expiresAt)})`
+                      ? t('drawer.passwordPending', { date: dateLabel(person.invite.expiresAt) })
                       : person.mustChangePassword
-                        ? 'Set · must be changed at the next sign-in'
-                        : 'Set'}
+                        ? t('drawer.passwordMustChange')
+                        : t('drawer.passwordSet')}
                   </span>
-                  <span>Last sign-in</span>
+                  <span>{t('drawer.lastSignIn')}</span>
                   <span style={{ color: 'var(--ink)' }}>
-                    {person.lastLoginAt
-                      ? `${clock(person.lastLoginAt)} · ${ago(person.lastLoginAt)}`
-                      : 'never'}
+                    {person.lastLoginAt ? (
+                      <>
+                        {clock(person.lastLoginAt)}
+                        {' · '}
+                        {ago(person.lastLoginAt)}
+                      </>
+                    ) : (
+                      t('drawer.never')
+                    )}
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -554,20 +565,18 @@ export function Drawer({
                       type="button"
                       className="btn"
                       disabled={busy}
-                      onClick={async () => showSecret('Invite link', await onResendInvite())}
+                      onClick={async () => showSecret('invite', await onResendInvite())}
                     >
-                      Resend invite
+                      {t('drawer.resendInvite')}
                     </button>
                   ) : (
                     <button
                       type="button"
                       className="btn"
                       disabled={busy}
-                      onClick={async () =>
-                        showSecret('Temporary password', await onResetPassword())
-                      }
+                      onClick={async () => showSecret('password', await onResetPassword())}
                     >
-                      Reset password
+                      {t('drawer.resetPassword')}
                     </button>
                   )}
                   <button
@@ -576,12 +585,20 @@ export function Drawer({
                     disabled={busy}
                     onClick={() => void onSignOut()}
                   >
-                    Sign out everywhere
+                    {t('drawer.signOutEverywhere')}
                   </button>
                 </div>
                 {secret && (
                   <div className="once">
-                    <div className="lbl">{secret.label} · shown once</div>
+                    <div className="lbl">
+                      {t('drawer.shownOnce', {
+                        label: t(
+                          secret.kind === 'invite'
+                            ? 'drawer.secretInviteLink'
+                            : 'drawer.secretTempPassword'
+                        ),
+                      })}
+                    </div>
                     <div className="secret">
                       <span>{secret.value}</span>
                       <button
@@ -589,7 +606,7 @@ export function Drawer({
                         className="btn ghost"
                         onClick={() => void copy(secret.value)}
                       >
-                        Copy
+                        {t('common.copy')}
                       </button>
                     </div>
                   </div>
@@ -598,16 +615,12 @@ export function Drawer({
 
               <div className="danger-zone">
                 <div className="lbl" style={{ color: 'var(--hot-ink)' }}>
-                  Danger zone
+                  {t('drawer.dangerZone')}
                 </div>
                 <div className="row2">
                   <div>
-                    {suspended ? 'Reactivate account' : 'Suspend account'}
-                    <span>
-                      {suspended
-                        ? 'Restores sign-in and the zones they cover.'
-                        : 'Blocks sign-in immediately and releases any junction they control. Reversible.'}
-                    </span>
+                    {suspended ? t('drawer.reactivateAccount') : t('drawer.suspendAccount')}
+                    <span>{suspended ? t('drawer.reactivateHint') : t('drawer.suspendHint')}</span>
                   </div>
                   {confirming === 'suspend' ? (
                     <span style={{ display: 'flex', gap: 8 }}>
@@ -621,14 +634,14 @@ export function Drawer({
                           else await onSuspend();
                         }}
                       >
-                        Confirm
+                        {t('drawer.confirm')}
                       </button>
                       <button
                         type="button"
                         className="btn ghost"
                         onClick={() => setConfirming(null)}
                       >
-                        Cancel
+                        {t('common.cancel')}
                       </button>
                     </span>
                   ) : (
@@ -637,25 +650,22 @@ export function Drawer({
                       className="btn danger-ghost"
                       onClick={() => setConfirming('suspend')}
                     >
-                      {suspended ? 'Reactivate' : 'Suspend'}
+                      {suspended ? t('drawer.reactivate') : t('drawer.suspend')}
                     </button>
                   )}
                 </div>
                 <div className="row2">
                   <div>
-                    Delete account
-                    <span>
-                      Removes the account. Their actions stay in the audit log, shown as a deleted
-                      user.
-                    </span>
+                    {t('drawer.deleteAccount')}
+                    <span>{t('drawer.deleteHint')}</span>
                   </div>
                   {confirming === 'delete' ? (
                     <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                       <input
                         value={typed}
                         onChange={(event) => setTyped(event.target.value)}
-                        placeholder={`Type ${person.username}`}
-                        aria-label={`Type ${person.username} to confirm`}
+                        placeholder={t('drawer.typeToConfirm', { username: person.username })}
+                        aria-label={t('drawer.typeToConfirmLabel', { username: person.username })}
                       />
                       <button
                         type="button"
@@ -663,7 +673,7 @@ export function Drawer({
                         disabled={busy || typed !== person.username}
                         onClick={() => void onDelete(typed)}
                       >
-                        Delete
+                        {t('drawer.delete')}
                       </button>
                       <button
                         type="button"
@@ -673,7 +683,7 @@ export function Drawer({
                           setTyped('');
                         }}
                       >
-                        Cancel
+                        {t('common.cancel')}
                       </button>
                     </span>
                   ) : (
@@ -682,7 +692,7 @@ export function Drawer({
                       className="btn danger"
                       onClick={() => setConfirming('delete')}
                     >
-                      Delete…
+                      {t('drawer.deleteEllipsis')}
                     </button>
                   )}
                 </div>
@@ -693,10 +703,10 @@ export function Drawer({
 
         {dirty && (
           <div className="dfoot">
-            <b>Unsaved changes</b>
+            <b>{t('common.unsaved')}</b>
             <span className="sp" />
             <button type="button" className="btn ghost" onClick={() => setDraft(saved)}>
-              Discard
+              {t('common.discard')}
             </button>
             <button
               type="button"
@@ -715,7 +725,7 @@ export function Drawer({
                 })
               }
             >
-              Save
+              {t('common.save')}
             </button>
           </div>
         )}

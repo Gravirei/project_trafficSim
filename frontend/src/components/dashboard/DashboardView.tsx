@@ -3,22 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useNow, useTranslations } from 'next-intl';
 import { JunctionDeskView } from '@/components/desk/JunctionDeskView';
 import { NetworkMapCanvas } from '@/components/map/NetworkMapCanvas';
 import { useNetworkData } from '@/components/map/useNetworkData';
 import { Sparkline } from './Sparkline';
-import {
-  ago,
-  isOffline,
-  levelOf,
-  queueColour,
-  totalQueue,
-  type LiveJunction,
-} from '@/lib/network/map';
+import { isOffline, levelOf, queueColour, totalQueue, type LiveJunction } from '@/lib/network/map';
 
 const HISTORY_SAMPLE_MS = 30_000;
 const HISTORY_POINTS = 60;
+/** How often the relative times in the alert list are refreshed. */
+const RELATIVE_REFRESH_MS = 30_000;
 const INTERVAL_LABEL: Record<string, string> = { G: 'green', Y: 'yellow', R: 'allRed' };
 const MODE_ORDER = ['actuated', 'ai', 'fixed', 'manual'] as const;
 const MODE_COLOUR: Record<string, string> = {
@@ -43,6 +38,8 @@ function QueueBar({ queue, blocks = 10 }: { queue: number; blocks?: number }) {
 export function DashboardView() {
   const t = useTranslations('dashboard');
   const tm = useTranslations('map');
+  const format = useFormatter();
+  const now = useNow({ updateInterval: RELATIVE_REFRESH_MS });
   const router = useRouter();
   const params = useSearchParams();
   const { junctions, links, alerts, loading } = useNetworkData();
@@ -341,15 +338,15 @@ export function DashboardView() {
           </div>
           <div className="kpi">
             <div className="lbl">{t('kpiQueued')}</div>
-            <div className="v">{queued.toLocaleString('en-US')}</div>
+            <div className="v">{format.number(queued)}</div>
             <div className="s">{t('kpiLast30')}</div>
             <Sparkline data={queueHistory} color="#3fcfb6" />
           </div>
           <div className="kpi">
             <div className="lbl">{t('kpiAvgWait')}</div>
             <div className="v">
-              {avgWait.toFixed(1)}
-              <small>s</small>
+              {format.number(avgWait, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+              <small>{t('unitSeconds')}</small>
             </div>
             <div className="s">{t('kpiAvgWaitSub')}</div>
             <Sparkline data={waitHistory} color="#f2c14b" />
@@ -441,7 +438,9 @@ export function DashboardView() {
                     </div>
                     <div className="faint truncate text-[11.5px]">{alert.detail ?? ''}</div>
                   </div>
-                  <span className="faint mono">{ago(alert.opened_at)}</span>
+                  <span className="faint mono">
+                    {format.relativeTime(new Date(alert.opened_at), now)}
+                  </span>
                 </div>
               ))}
             </div>
@@ -563,7 +562,10 @@ export function DashboardView() {
                                       : 'var(--jam)',
                               }}
                             />
-                            P{j.phase + 1} {t(INTERVAL_LABEL[j.interval] ?? 'allRed')}
+                            {t('phaseSignal', {
+                              phase: j.phase + 1,
+                              interval: t(INTERVAL_LABEL[j.interval] ?? 'allRed'),
+                            })}
                           </>
                         )}
                       </td>

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ApiError } from '@/lib/api/client';
 import type {
@@ -34,6 +35,7 @@ import { TABS, changedSections, draftFrom, type AiDraft, type AiTab } from './ty
  * every save; its errors are shown rather than swallowed.
  */
 export function AiControlView() {
+  const t = useTranslations('aiControl');
   const { api } = useSession();
   const router = useRouter();
   const pathname = usePathname();
@@ -99,14 +101,13 @@ export function AiControlView() {
         setPerformance(perf);
         setHistory(log);
       } catch (err) {
-        if (!cancelled)
-          setLoadError(err instanceof Error ? err.message : 'Could not load the AI settings.');
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : t('errors.load'));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [api, applyState]);
+  }, [api, applyState, t]);
 
   // The provider's own model list, for whatever the draft currently points at.
   const draftProvider = draft?.provider;
@@ -190,12 +191,12 @@ export function AiControlView() {
             : [err.message]
         );
       } else {
-        setErrors([err instanceof Error ? err.message : 'The settings could not be saved.']);
+        setErrors([err instanceof Error ? err.message : t('errors.save')]);
       }
     } finally {
       setBusy(false);
     }
-  }, [api, applyState, draft, history, saved]);
+  }, [api, applyState, draft, history, saved, t]);
 
   const discard = useCallback(() => {
     if (!saved) return;
@@ -223,16 +224,16 @@ export function AiControlView() {
         json: false,
         tools: false,
         toolsReason: null,
-        error: err instanceof Error ? err.message : 'The test failed.',
+        error: err instanceof Error ? err.message : t('errors.test'),
         kind: null,
       });
     } finally {
       setBusy(false);
     }
-  }, [api, draft]);
+  }, [api, draft, t]);
 
   const stop = useCallback(async () => {
-    if (!window.confirm('Stop the AI now? AI-changed timings return to controller defaults.')) {
+    if (!window.confirm(t('stop.confirm'))) {
       return;
     }
     setBusy(true);
@@ -240,20 +241,16 @@ export function AiControlView() {
       const result = await api.stopAi();
       applyState(result.config);
       setStopped({
-        at: new Date().toLocaleTimeString('en-GB', {
-          timeZone: 'Asia/Dhaka',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
+        at: new Date().toISOString(),
         reverted: result.reverted,
       });
       setErrors([]);
     } catch (err) {
-      setErrors([err instanceof Error ? err.message : 'The emergency stop failed.']);
+      setErrors([err instanceof Error ? err.message : t('errors.stop')]);
     } finally {
       setBusy(false);
     }
-  }, [api, applyState]);
+  }, [api, applyState, t]);
 
   if (loadError) {
     return (
@@ -268,7 +265,7 @@ export function AiControlView() {
   if (!state || !draft || !saved) {
     return (
       <div className="grid h-full place-items-center">
-        <p className="text-[13px] text-faint">Loading…</p>
+        <p className="text-[13px] text-faint">{t('loading')}</p>
       </div>
     );
   }
@@ -277,7 +274,7 @@ export function AiControlView() {
 
   return (
     <div className="h-full overflow-y-auto px-8 py-6">
-      <nav className="subtabs" role="tablist" aria-label="AI control sections">
+      <nav className="subtabs" role="tablist" aria-label={t('tabsAriaLabel')}>
         {TABS.map((entry) => (
           <button
             key={entry.key}
@@ -286,7 +283,7 @@ export function AiControlView() {
             aria-selected={tab === entry.key}
             onClick={() => go(entry.key)}
           >
-            {entry.label}
+            {t(entry.labelKey)}
           </button>
         ))}
       </nav>
@@ -345,18 +342,18 @@ export function AiControlView() {
       </section>
 
       <div className="savebar" hidden={dirty.length === 0 && errors.length === 0}>
-        <b>{dirty.length > 0 ? 'Unsaved changes' : 'Not saved'}</b>
-        <span className="hint">{dirty.join(' · ')}</span>
+        <b>{dirty.length > 0 ? t('savebar.unsaved') : t('savebar.notSaved')}</b>
+        <span className="hint">{dirty.map((section) => t(section)).join(' · ')}</span>
         {errors.map((message) => (
           <span className="err" key={message} role="alert">
             {message}
           </span>
         ))}
         <button type="button" className="btn ghost" disabled={busy} onClick={discard}>
-          Discard
+          {t('savebar.discard')}
         </button>
         <button type="button" className="btn solid" disabled={busy} onClick={() => void save()}>
-          Save
+          {t('savebar.save')}
         </button>
       </div>
     </div>

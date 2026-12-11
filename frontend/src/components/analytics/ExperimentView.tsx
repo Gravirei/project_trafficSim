@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ChartConfiguration } from 'chart.js';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ChartCanvas } from '@/components/charts/ChartCanvas';
 import { MODE_COLORS, alpha, type ChartColors } from '@/components/charts/theme';
-import { fmtTimeShort, pct } from '@/lib/format';
+import { NETWORK_TIME_ZONE, pct } from '@/lib/format';
 import type {
   ApiExperiment,
   ApiExperimentMode,
@@ -15,6 +16,7 @@ import type {
 } from '@/lib/api/types';
 import {
   METRICS,
+  MODE_KEY,
   baselineRun,
   candidateRuns,
   compareRuns,
@@ -24,15 +26,16 @@ import {
   seriesLabel,
   verdict,
   winnerBadge,
+  type TranslateFn,
 } from './experimentCompare';
 import { downloadCsv, csvRow } from './csv';
 import { expectedLoad } from './load';
 
 const DURATIONS = [
-  { key: 300, label: '5 min' },
-  { key: 900, label: '15 min' },
-  { key: 1800, label: '30 min' },
-  { key: 3600, label: '60 min' },
+  { key: 300, labelKey: 'duration.5' },
+  { key: 900, labelKey: 'duration.15' },
+  { key: 1800, labelKey: 'duration.30' },
+  { key: 3600, labelKey: 'duration.60' },
 ] as const;
 
 /** The only modes an offline run can actually execute. */
@@ -40,19 +43,37 @@ const FORM_MODES: ApiExperimentMode[] = ['fixed', 'actuated', 'ai', 'manual'];
 
 const DEFAULT_DEMAND = 20;
 
-function modeLabel(mode: ApiExperimentMode): string {
-  return mode === 'actuated' ? 'adaptive' : mode;
-}
+const STAMP_SHORT = {
+  timeZone: NETWORK_TIME_ZONE,
+  day: '2-digit',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+} as const;
+const ONE_DP = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
+const NO_DP = { maximumFractionDigits: 0 } as const;
+const SIGNED_ONE_DP = {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  signDisplay: 'exceptZero',
+} as const;
+/** A change, drawn the way the locale writes a percentage. */
+const SIGNED_PERCENT = {
+  style: 'percent',
+  maximumFractionDigits: 0,
+  signDisplay: 'exceptZero',
+} as const;
 
-function runExportCsv(experiment: ApiExperiment): string {
+function runExportCsv(experiment: ApiExperiment, t: TranslateFn): string {
   const header = csvRow([
-    'mode',
-    'served',
-    'avg_wait_s',
-    'p95_queue',
-    'peak_queue',
-    'longest_wait_s',
-    'throughput_per_min',
+    t('csv.mode'),
+    t('csv.served'),
+    t('csv.avgWait'),
+    t('csv.p95Queue'),
+    t('csv.peakQueue'),
+    t('csv.longestWait'),
+    t('csv.throughput'),
   ]);
   const rows = experiment.runs.map((run) =>
     csvRow([
@@ -81,18 +102,23 @@ function downloadJson(filename: string, value: unknown): void {
 }
 
 function MiniDemand({ demand, legs }: { demand: number[]; legs: string[] }) {
+  const t = useTranslations('experiments');
+  const format = useFormatter();
   const max = Math.max(1, ...demand);
   return (
     <div>
       <div className="lbl" style={{ marginBottom: 4 }}>
-        Demand
+        {t('form.demand')}
       </div>
       <div className="demand-mini">
         {demand.map((value, i) => (
           <div
             key={i}
             style={{ height: `${(value / max) * 100}%` }}
-            title={`${legs[i] ?? `approach ${i + 1}`} approach: ${value}`}
+            title={t('form.approachTitle', {
+              leg: legs[i] ?? t('form.approachFallback', { index: i + 1 }),
+              value: format.number(value),
+            })}
           >
             {legs[i] ?? i + 1}
           </div>
@@ -103,6 +129,8 @@ function MiniDemand({ demand, legs }: { demand: number[]; legs: string[] }) {
 }
 
 export function ExperimentView() {
+  const t = useTranslations('experiments');
+  const format = useFormatter();
   const { api, status, session } = useSession();
   const router = useRouter();
   const pathname = usePathname();
@@ -163,11 +191,11 @@ export function ExperimentView() {
       setExperiments(await api.listExperiments());
       setListError(null);
     } catch (err) {
-      setListError(err instanceof Error ? err.message : 'Request failed');
+      setListError(err instanceof Error ? err.message : t('requestFailed'));
     } finally {
       setLoadingList(false);
     }
-  }, [api, ready]);
+  }, [api, ready, t]);
 
   useEffect(() => {
     void loadList();
@@ -195,12 +223,12 @@ export function ExperimentView() {
         }
       })
       .catch((err: unknown) => {
-        if (!cancelled) setDetailError(err instanceof Error ? err.message : 'Request failed');
+        if (!cancelled) setDetailError(err instanceof Error ? err.message : t('requestFailed'));
       });
     return () => {
       cancelled = true;
     };
-  }, [api, ready, selectedId]);
+  }, [api, ready, selectedId, t]);
 
   // The form starts on a real junction so the approach sliders have labels.
   useEffect(() => {
@@ -236,7 +264,7 @@ export function ExperimentView() {
       setParam('exp', String(created.id));
       setName('');
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Request failed');
+      setFormError(err instanceof Error ? err.message : t('requestFailed'));
     } finally {
       setRunning(false);
     }
@@ -250,7 +278,7 @@ export function ExperimentView() {
       await loadList();
       setDetailError(null);
     } catch (err) {
-      setDetailError(err instanceof Error ? err.message : 'Request failed');
+      setDetailError(err instanceof Error ? err.message : t('requestFailed'));
     } finally {
       setRunning(false);
     }
@@ -258,7 +286,7 @@ export function ExperimentView() {
 
   function duplicate() {
     if (!selected) return;
-    setName(`${selected.name} (copy)`);
+    setName(t('list.copySuffix', { name: selected.name }));
     setJunctionId(selected.junction_id);
     setDurationS(selected.duration_s);
     setSeed(Number(selected.seed));
@@ -293,10 +321,18 @@ export function ExperimentView() {
       data: {
         labels: summaryRows.map((row) => row.label),
         datasets: [
-          { label: 'avg wait', data: summaryRows.map((r) => r.wait), backgroundColor: c.amber },
-          { label: 'P95 queue', data: summaryRows.map((r) => r.p95), backgroundColor: c.pink },
           {
-            label: 'throughput',
+            label: t('summary.avgWait'),
+            data: summaryRows.map((r) => r.wait),
+            backgroundColor: c.amber,
+          },
+          {
+            label: t('summary.p95Queue'),
+            data: summaryRows.map((r) => r.p95),
+            backgroundColor: c.pink,
+          },
+          {
+            label: t('summary.throughput'),
             data: summaryRows.map((r) => r.throughput),
             backgroundColor: c.mint,
           },
@@ -307,10 +343,11 @@ export function ExperimentView() {
           legend: { position: 'top', align: 'end' },
           tooltip: {
             callbacks: {
-              label: (item) => {
-                const value = item.parsed.y ?? 0;
-                return ` ${item.dataset.label}: ${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
-              },
+              label: (item) =>
+                t('summary.tooltip', {
+                  label: item.dataset.label ?? '',
+                  value: format.number(item.parsed.y ?? 0, SIGNED_ONE_DP),
+                }),
             },
           },
         },
@@ -322,13 +359,19 @@ export function ExperimentView() {
           x: { grid: { display: false }, ticks: { font: { size: 10 } } },
           y: {
             grid: { color: c.rule2 },
-            ticks: { callback: (v) => `${v}%` },
-            title: { display: true, text: 'adaptive vs fixed' },
+            ticks: {
+              callback: (v) =>
+                format.number(Number(v) / 100, {
+                  style: 'percent',
+                  maximumFractionDigits: 0,
+                }),
+            },
+            title: { display: true, text: t('summary.axis') },
           },
         },
       },
     }),
-    [summaryRows, setParam]
+    [summaryRows, setParam, format, t]
   );
 
   // ---- detail ----
@@ -347,8 +390,8 @@ export function ExperimentView() {
     [baseline, compared]
   );
   const summary = useMemo(
-    () => (selected && baseline && compared ? verdict(selected, baseline, compared) : null),
-    [selected, baseline, compared]
+    () => (selected && baseline && compared ? verdict(selected, baseline, compared, t) : null),
+    [selected, baseline, compared, t]
   );
   const seriesRuns = useMemo(
     () => (selected && baseline && compared ? [baseline, compared] : []),
@@ -361,9 +404,9 @@ export function ExperimentView() {
     (c: ChartColors): ChartConfiguration => ({
       type: 'line',
       data: {
-        labels: (seriesRuns[0]?.series ?? []).map((p) => seriesLabel(p.t)),
+        labels: (seriesRuns[0]?.series ?? []).map((p) => seriesLabel(p.t, t)),
         datasets: seriesRuns.map((run) => ({
-          label: modeLabel(run.mode),
+          label: t(MODE_KEY[run.mode]),
           data: (run.series ?? []).map((p) => p.queue),
           borderColor: MODE_COLORS[run.mode] ?? c.off,
           backgroundColor: alpha(MODE_COLORS[run.mode] ?? c.off, 0.12),
@@ -380,22 +423,22 @@ export function ExperimentView() {
           x: {
             grid: { display: false },
             ticks: { maxTicksLimit: 8, maxRotation: 0 },
-            title: { display: true, text: 'min:s' },
+            title: { display: true, text: t('queueChart.timeAxis') },
           },
           y: { beginAtZero: true, grid: { color: c.rule2 } },
         },
       },
     }),
-    [seriesRuns]
+    [seriesRuns, t]
   );
 
   const radarBuild = useCallback(
     (c: ChartColors): ChartConfiguration => ({
       type: 'radar',
       data: {
-        labels: METRICS.map((m) => m.label),
+        labels: METRICS.map((m) => t(m.labelKey)),
         datasets: seriesRuns.map((run) => ({
-          label: modeLabel(run.mode),
+          label: t(MODE_KEY[run.mode]),
           data: METRICS.map((m) => score(m, baseline![m.key], run[m.key])),
           borderColor: MODE_COLORS[run.mode] ?? c.off,
           backgroundColor: alpha(MODE_COLORS[run.mode] ?? c.off, 0.2),
@@ -417,16 +460,16 @@ export function ExperimentView() {
         },
       },
     }),
-    [seriesRuns, baseline]
+    [seriesRuns, baseline, t]
   );
 
   const servedBuild = useCallback(
     (c: ChartColors): ChartConfiguration => ({
       type: 'line',
       data: {
-        labels: (seriesRuns[0]?.series ?? []).map((p) => seriesLabel(p.t)),
+        labels: (seriesRuns[0]?.series ?? []).map((p) => seriesLabel(p.t, t)),
         datasets: seriesRuns.map((run) => ({
-          label: modeLabel(run.mode),
+          label: t(MODE_KEY[run.mode]),
           data: (run.series ?? []).map((p) => p.served),
           borderColor: MODE_COLORS[run.mode] ?? c.off,
           pointRadius: 0,
@@ -442,43 +485,38 @@ export function ExperimentView() {
         },
       },
     }),
-    [seriesRuns]
+    [seriesRuns, t]
   );
 
   return (
     <div className="content">
       <div className="pagehead">
         <div>
-          <div className="crumb">Operations · Rajshahi network</div>
-          <h1>Experiments</h1>
+          <div className="crumb">{t('crumb')}</div>
+          <h1>{t('heading')}</h1>
         </div>
       </div>
 
-      <section className="panel" aria-label="Across experiments">
+      <section className="panel" aria-label={t('summary.title')}>
         <div className="panel-h">
-          <span className="t">Adaptive vs fixed across experiments</span>
-          <span className="r">
-            change in each metric, adaptive relative to fixed · same seed per experiment
-          </span>
+          <span className="t">{t('summary.title')}</span>
+          <span className="r">{t('summary.subtitle')}</span>
         </div>
         <div className="panel-b">
           {listError ? (
             <div className="empty">
               <p>{listError}</p>
               <button type="button" className="btn ghost" onClick={() => void loadList()}>
-                Retry
+                {t('retry')}
               </button>
             </div>
           ) : loadingList && experiments.length === 0 ? (
             <div className="skeleton" />
           ) : summaryRows.length === 0 ? (
-            <div className="empty">No experiment compares fixed against adaptive yet.</div>
+            <div className="empty">{t('summary.empty')}</div>
           ) : (
             <div className="chartbox h200">
-              <ChartCanvas
-                build={summaryBuild}
-                ariaLabel="Adaptive versus fixed across experiments"
-              />
+              <ChartCanvas build={summaryBuild} ariaLabel={t('summary.aria')} />
             </div>
           )}
         </div>
@@ -486,18 +524,18 @@ export function ExperimentView() {
 
       <div className="gridrow r-1-2">
         <div className="stackcol">
-          <section className="panel builder" aria-label="New experiment">
+          <section className="panel builder" aria-label={t('form.title')}>
             <div className="panel-h">
-              <span className="t">New experiment</span>
+              <span className="t">{t('form.title')}</span>
             </div>
             <div className="panel-b">
               <label className="fld">
-                <span className="lbl">Name</span>
+                <span className="lbl">{t('form.name')}</span>
                 <input value={name} onChange={(e) => setName(e.target.value)} />
               </label>
               <div className="gridrow r-1-1" style={{ gap: 10 }}>
                 <label className="fld">
-                  <span className="lbl">Junction</span>
+                  <span className="lbl">{t('form.junction')}</span>
                   <select value={junctionId} onChange={(e) => setJunctionId(e.target.value)}>
                     <option value="">—</option>
                     {junctions.map((j) => (
@@ -508,11 +546,11 @@ export function ExperimentView() {
                   </select>
                 </label>
                 <label className="fld">
-                  <span className="lbl">Duration</span>
+                  <span className="lbl">{t('form.duration')}</span>
                   <select value={durationS} onChange={(e) => setDurationS(Number(e.target.value))}>
                     {DURATIONS.map((d) => (
                       <option key={d.key} value={d.key}>
-                        {d.label}
+                        {t(d.labelKey)}
                       </option>
                     ))}
                   </select>
@@ -520,12 +558,12 @@ export function ExperimentView() {
               </div>
               <label className="fld">
                 <span className="lbl">
-                  Seed{' '}
+                  {t('form.seed')}{' '}
                   <span
                     className="faint"
                     style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}
                   >
-                    · same seed = same arrivals for every mode
+                    {t('form.seedHint')}
                   </span>
                 </span>
                 <span style={{ display: 'flex', gap: 6 }}>
@@ -537,8 +575,8 @@ export function ExperimentView() {
                   <button
                     type="button"
                     className="btn ghost"
-                    title="Random seed"
-                    aria-label="Random seed"
+                    title={t('form.randomSeed')}
+                    aria-label={t('form.randomSeed')}
                     onClick={() => setSeed(Math.floor(Math.random() * 9000) + 1000)}
                   >
                     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
@@ -562,7 +600,7 @@ export function ExperimentView() {
               </label>
               <div>
                 <div className="lbl" style={{ marginBottom: 6 }}>
-                  Demand per approach
+                  {t('form.demandPerApproach')}
                 </div>
                 <div style={{ display: 'grid', gap: 6 }}>
                   {legs.map((leg, i) => (
@@ -573,32 +611,33 @@ export function ExperimentView() {
                         min={0}
                         max={60}
                         value={demand[i] ?? DEFAULT_DEMAND}
-                        aria-label={`${leg} approach demand`}
+                        aria-label={t('form.approachDemandAria', { leg })}
                         onChange={(e) => {
                           const next = [...demand];
                           next[i] = Number(e.target.value);
                           setDemand(next);
                         }}
                       />
-                      <span>{demand[i] ?? DEFAULT_DEMAND}</span>
+                      <span>{format.number(demand[i] ?? DEFAULT_DEMAND)}</span>
                     </label>
                   ))}
                   {legs.length === 0 && (
                     <span className="faint" style={{ fontSize: 11 }}>
-                      Choose a junction to set its approaches.
+                      {t('form.chooseJunction')}
                     </span>
                   )}
                 </div>
               </div>
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span className="lbl">Expected load</span>
-                  <span className="mono">{Math.round(load.load * 100)}% of capacity</span>
+                  <span className="lbl">{t('form.expectedLoad')}</span>
+                  <span className="mono">
+                    {t('form.loadOfCapacity', {
+                      value: format.number(Math.round(load.load * 100)),
+                    })}
+                  </span>
                 </div>
-                <div
-                  className="gauge"
-                  title="Total arrival rate against what this junction can discharge (85% marker = practical limit)"
-                >
+                <div className="gauge" title={t('form.gaugeTitle')}>
                   <i
                     style={{
                       width: `${Math.min(100, Math.round(load.load * 100))}%`,
@@ -618,7 +657,7 @@ export function ExperimentView() {
               </div>
               <div>
                 <div className="lbl" style={{ marginBottom: 6 }}>
-                  Modes
+                  {t('form.modes')}
                 </div>
                 <div className="modepick">
                   {FORM_MODES.map((mode) => (
@@ -628,11 +667,7 @@ export function ExperimentView() {
                       className="chip-tog"
                       aria-pressed={modes.includes(mode)}
                       disabled={mode === 'ai'}
-                      title={
-                        mode === 'ai'
-                          ? 'Needs the live AI reviewer; offline runs would match actuated.'
-                          : undefined
-                      }
+                      title={mode === 'ai' ? t('form.aiModeTitle') : undefined}
                       onClick={() =>
                         setModes((prev) => {
                           if (prev.includes(mode)) {
@@ -643,7 +678,7 @@ export function ExperimentView() {
                       }
                     >
                       <i style={{ background: MODE_COLORS[mode] }} />
-                      {mode}
+                      {t(MODE_KEY[mode])}
                     </button>
                   ))}
                 </div>
@@ -655,12 +690,15 @@ export function ExperimentView() {
                 disabled={running || !junctionId || name.trim().length < 3 || modes.length < 2}
                 onClick={() => void run()}
               >
-                {running ? 'Running…' : 'Run experiment'}
+                {running ? t('form.running') : t('form.run')}
               </button>
               {running && (
                 <div>
                   <div className="faint" style={{ fontSize: 12 }}>
-                    Running {modes.map(modeLabel).join(' vs ')} on {formJunction?.code ?? '—'}…
+                    {t('form.runningDetail', {
+                      modes: modes.map((mode) => t(MODE_KEY[mode])).join(' vs '),
+                      junction: formJunction?.code ?? '—',
+                    })}
                   </div>
                   <div className="runbar">
                     <i />
@@ -675,14 +713,14 @@ export function ExperimentView() {
             </div>
           </section>
 
-          <section className="panel" aria-label="Experiments">
+          <section className="panel" aria-label={t('list.title')}>
             <div className="panel-h">
-              <span className="t">Experiments</span>
-              <span className="r">{experiments.length} · newest first</span>
+              <span className="t">{t('list.title')}</span>
+              <span className="r">{t('list.count', { count: experiments.length })}</span>
             </div>
             <div className="panel-b rows exlist">
               {experiments.length === 0 && !loadingList && (
-                <div className="empty">No experiments yet.</div>
+                <div className="empty">{t('list.empty')}</div>
               )}
               {experiments.map((experiment) => {
                 const badge = winnerBadge(experiment);
@@ -696,15 +734,20 @@ export function ExperimentView() {
                     <div>
                       <div className="nm">{experiment.name}</div>
                       <div className="meta">
-                        <span className="code">{experiment.code}</span> {experiment.duration_s / 60}{' '}
-                        min · seed {experiment.seed} · {fmtTimeShort(experiment.created_at)}
+                        <span className="code">{experiment.code}</span>{' '}
+                        {t('list.meta', {
+                          minutes: format.number(experiment.duration_s / 60),
+                          seed: experiment.seed,
+                          created: format.dateTime(new Date(experiment.created_at), STAMP_SHORT),
+                        })}
                       </div>
                     </div>
                     {badge && (
                       <span className={`win-badge${badge.mode === 'fixed' ? ' lose' : ''}`}>
-                        {badge.mode === 'actuated' ? 'Adaptive' : 'Fixed'}{' '}
-                        {badge.change < 0 ? '▼' : '▲'}
-                        {Math.abs(badge.change).toFixed(0)}% wait
+                        {t(MODE_KEY[badge.mode])} {badge.change < 0 ? '▼' : '▲'}
+                        {t('list.badgeWait', {
+                          value: format.number(Math.abs(badge.change), NO_DP),
+                        })}
                       </span>
                     )}
                   </button>
@@ -716,32 +759,34 @@ export function ExperimentView() {
 
         <div className="stackcol">
           {!selected ? (
-            <section className="panel" aria-label="Experiment detail">
+            <section className="panel" aria-label={t('detail.title')}>
               <div className="panel-b">
-                <div className="empty">
-                  {detailError ?? 'Choose an experiment to see how its modes compared.'}
-                </div>
+                <div className="empty">{detailError ?? t('detail.choose')}</div>
               </div>
             </section>
           ) : (
             <>
-              <section className="panel" aria-label="Experiment detail">
+              <section className="panel" aria-label={t('detail.title')}>
                 <div className="panel-b" style={{ display: 'grid', gap: 12 }}>
                   <div className="dhead">
                     <div>
                       <h2>{selected.name}</h2>
                       <div className="meta">
-                        <span className="code">{selected.code}</span> {selected.junction_name} ·{' '}
-                        {selected.phase_count} phases · {selected.duration_s / 60} min simulated ·
-                        seed <span className="mono">{selected.seed}</span>
-                        {selected.created_by ? ` · by ${selected.created_by}` : ''}
+                        <span className="code">{selected.code}</span>{' '}
+                        {t('detail.meta', {
+                          junction: selected.junction_name,
+                          phases: selected.phase_count,
+                          minutes: format.number(selected.duration_s / 60),
+                          seed: selected.seed,
+                        })}
+                        {selected.created_by ? t('detail.by', { name: selected.created_by }) : ''}
                       </div>
                     </div>
                     <MiniDemand demand={selected.demand_profile} legs={selected.leg_names} />
                     <span className="sp" />
                     <div style={{ display: 'flex', gap: 8 }}>
                       <button type="button" className="btn ghost" onClick={duplicate}>
-                        Duplicate &amp; edit
+                        {t('detail.duplicate')}
                       </button>
                       {isAdmin && (
                         <button
@@ -750,7 +795,7 @@ export function ExperimentView() {
                           disabled={running}
                           onClick={() => void rerun()}
                         >
-                          Re-run
+                          {t('detail.rerun')}
                         </button>
                       )}
                       <button
@@ -760,7 +805,7 @@ export function ExperimentView() {
                           downloadJson(`greenwave-experiment-${selected.id}.json`, selected)
                         }
                       >
-                        Export JSON
+                        {t('detail.exportJson')}
                       </button>
                       <button
                         type="button"
@@ -768,24 +813,27 @@ export function ExperimentView() {
                         onClick={() =>
                           downloadCsv(
                             `greenwave-experiment-${selected.id}.csv`,
-                            runExportCsv(selected)
+                            runExportCsv(selected, t)
                           )
                         }
                       >
-                        Export CSV
+                        {t('detail.exportCsv')}
                       </button>
                     </div>
                   </div>
 
                   {aiRuns.length > 0 && (
                     <p className="note-line">
-                      {aiRuns.length} run{aiRuns.length === 1 ? '' : 's'} stored with ai mode are
-                      the same as actuated (offline): an offline run never calls the AI reviewer.
+                      {t('detail.aiRuns', {
+                        count: aiRuns.length,
+                        ai: t(MODE_KEY.ai),
+                        actuated: t(MODE_KEY.actuated),
+                      })}
                     </p>
                   )}
 
                   {candidates.length > 1 && (
-                    <div className="chips" role="group" aria-label="Compare against fixed">
+                    <div className="chips" role="group" aria-label={t('detail.compareAgainst')}>
                       {candidates.map((run) => (
                         <button
                           key={run.mode}
@@ -795,7 +843,7 @@ export function ExperimentView() {
                           onClick={() => setComparedMode(run.mode)}
                         >
                           <i style={{ background: MODE_COLORS[run.mode] }} />
-                          {modeLabel(run.mode)}
+                          {t(MODE_KEY[run.mode])}
                         </button>
                       ))}
                     </div>
@@ -804,49 +852,43 @@ export function ExperimentView() {
                   {baseline && compared && (
                     <>
                       <div className="cmp">
-                        {comparisons.map((comparison) => (
-                          <div key={comparison.metric.key} className="kpi">
-                            <div className="lbl">{comparison.metric.label}</div>
-                            <div className={`v ${comparison.better ? 'good' : 'hot'}`}>
-                              {comparison.change > 0 ? '+' : ''}
-                              {comparison.change.toFixed(0)}%
+                        {comparisons.map((comparison) => {
+                          const decimals = comparison.metric.unit === 'veh' ? NO_DP : ONE_DP;
+                          const unit =
+                            comparison.metric.unit === 'veh' ? '' : t(comparison.metric.unitKey);
+                          return (
+                            <div key={comparison.metric.key} className="kpi">
+                              <div className="lbl">{t(comparison.metric.labelKey)}</div>
+                              <div className={`v ${comparison.better ? 'good' : 'hot'}`}>
+                                {format.number(comparison.change / 100, SIGNED_PERCENT)}
+                              </div>
+                              <div className="vs">
+                                <span>
+                                  {t(MODE_KEY[baseline.mode])}{' '}
+                                  {unit
+                                    ? t('valueWithUnit', {
+                                        value: format.number(comparison.baseline, decimals),
+                                        unit,
+                                      })
+                                    : format.number(comparison.baseline, decimals)}
+                                </span>
+                                <span>
+                                  {t(MODE_KEY[compared.mode])}{' '}
+                                  {unit
+                                    ? t('valueWithUnit', {
+                                        value: format.number(comparison.candidate, decimals),
+                                        unit,
+                                      })
+                                    : format.number(comparison.candidate, decimals)}
+                                </span>
+                              </div>
                             </div>
-                            <div className="vs">
-                              <span>
-                                {modeLabel(baseline.mode)}{' '}
-                                {comparison.baseline.toFixed(
-                                  comparison.metric.unit === 'veh' ? 0 : 1
-                                )}
-                                {comparison.metric.unit === 'veh'
-                                  ? ''
-                                  : comparison.metric.unit === 's'
-                                    ? ' s'
-                                    : comparison.metric.unit}
-                              </span>
-                              <span>
-                                {modeLabel(compared.mode)}{' '}
-                                {comparison.candidate.toFixed(
-                                  comparison.metric.unit === 'veh' ? 0 : 1
-                                )}
-                                {comparison.metric.unit === 'veh'
-                                  ? ''
-                                  : comparison.metric.unit === 's'
-                                    ? ' s'
-                                    : comparison.metric.unit}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                       {summary && (
                         <div className="verdict">
-                          <b>
-                            {modeLabel(compared.mode) === 'adaptive'
-                              ? 'Adaptive'
-                              : modeLabel(compared.mode)}{' '}
-                            wins on {summary.wins} of {summary.total} metrics.
-                          </b>{' '}
-                          {summary.text.replace(/^[^.]+\.\s*/, '')}
+                          <b>{summary.head}</b> {summary.body}
                         </div>
                       )}
                     </>
@@ -855,54 +897,50 @@ export function ExperimentView() {
               </section>
 
               <div className="gridrow r-1-1">
-                <section className="panel" aria-label="Queue over time">
+                <section className="panel" aria-label={t('queueChart.title')}>
                   <div className="panel-h">
-                    <span className="t">Queue over time</span>
-                    <span className="r">vehicles waiting, every 15 s</span>
+                    <span className="t">{t('queueChart.title')}</span>
+                    <span className="r">{t('queueChart.subtitle')}</span>
                   </div>
                   <div className="panel-b">
                     {withSeries ? (
                       <div className="chartbox h240">
-                        <ChartCanvas build={queueBuild} ariaLabel="Queue over time" />
+                        <ChartCanvas build={queueBuild} ariaLabel={t('queueChart.aria')} />
                       </div>
                     ) : (
-                      <div className="empty">
-                        No time series for this run (recorded before the series was stored).
-                      </div>
+                      <div className="empty">{t('queueChart.empty')}</div>
                     )}
                   </div>
                 </section>
-                <section className="panel" aria-label="Scorecard">
+                <section className="panel" aria-label={t('scorecard.title')}>
                   <div className="panel-h">
-                    <span className="t">Scorecard</span>
-                    <span className="r">0–100, higher is better</span>
+                    <span className="t">{t('scorecard.title')}</span>
+                    <span className="r">{t('scorecard.subtitle')}</span>
                   </div>
                   <div className="panel-b">
                     {baseline && compared ? (
                       <div className="chartbox h240">
-                        <ChartCanvas build={radarBuild} ariaLabel="Scorecard" />
+                        <ChartCanvas build={radarBuild} ariaLabel={t('scorecard.aria')} />
                       </div>
                     ) : (
-                      <div className="empty">Nothing to compare.</div>
+                      <div className="empty">{t('scorecard.empty')}</div>
                     )}
                   </div>
                 </section>
               </div>
 
-              <section className="panel" aria-label="Cumulative throughput">
+              <section className="panel" aria-label={t('servedChart.label')}>
                 <div className="panel-h">
-                  <span className="t">Vehicles served</span>
-                  <span className="r">cumulative</span>
+                  <span className="t">{t('servedChart.title')}</span>
+                  <span className="r">{t('servedChart.subtitle')}</span>
                 </div>
                 <div className="panel-b">
                   {withSeries ? (
                     <div className="chartbox h200">
-                      <ChartCanvas build={servedBuild} ariaLabel="Vehicles served" />
+                      <ChartCanvas build={servedBuild} ariaLabel={t('servedChart.aria')} />
                     </div>
                   ) : (
-                    <div className="empty">
-                      No time series for this run (recorded before the series was stored).
-                    </div>
+                    <div className="empty">{t('queueChart.empty')}</div>
                   )}
                 </div>
               </section>
@@ -911,12 +949,7 @@ export function ExperimentView() {
         </div>
       </div>
 
-      <p className="datanote">
-        Every run is the same demand through the same seed, so the arrivals are identical and the
-        controller is the only variable. AI mode is left out: an offline run never calls the AI
-        reviewer, so today it would be identical to actuated. Expected load is an estimate for
-        guidance and never blocks a run.
-      </p>
+      <p className="datanote">{t('note')}</p>
     </div>
   );
 }

@@ -10,11 +10,28 @@ import type { ApiAssistantAction } from '@/lib/api/types';
  * The markup is rendered with the app's own react-dom: the workspace hoists a
  * second copy of React to the root, which a DOM renderer from there cannot
  * share with these components.
+ *
+ * The card's own labels come from the message files, so the render reads the
+ * real English ones. next-intl's provider is not used: it comes from the
+ * workspace's second copy of React, which cannot share hooks with this render.
  */
 
 vi.mock('@/components/auth/SessionProvider', () => ({
   useSession: () => ({ api: {} }),
 }));
+
+vi.mock('next-intl', async () => {
+  const { default: messages } = await import('@/messages/en.json');
+  const lookup = (key: string): string => {
+    const value = key
+      .split('.')
+      .reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], messages);
+    return typeof value === 'string' ? value : key;
+  };
+  return {
+    useTranslations: (namespace: string) => (key: string) => lookup(`${namespace}.${key}`),
+  };
+});
 
 function action(status: ApiAssistantAction['status']): ApiAssistantAction {
   return {
