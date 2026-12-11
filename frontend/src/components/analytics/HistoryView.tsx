@@ -12,15 +12,20 @@ import { alertDetail, alertTitle, type KeyedAlert } from '@/lib/i18n/alertText';
 import { useServerText } from '@/lib/i18n/serverText';
 import type {
   ApiHistoryEvent,
+  ApiHistoryResponse,
   ApiHistoryRow,
   ApiJunction,
   ApiOverviewPoint,
 } from '@/lib/api/types';
 import { HistoryTable, rowWait } from './HistoryTable';
+import { resolveWindow, WINDOWS } from './historyWindows';
 import { usePanel } from './usePanel';
 
 /** An alert in the event stream, with the key and parameters it now carries. */
 type KeyedEvent = ApiHistoryEvent & KeyedAlert;
+
+/** The rows the table shows, and the meta that says whether they are buckets. */
+type SnapshotPanel = { data: ApiHistoryRow[]; meta: ApiHistoryResponse['meta'] | null };
 
 const INTERVAL_COLOR: Record<string, string> = {
   G: '#3fcfb6',
@@ -40,12 +45,6 @@ const MODE_KEY: Record<string, string> = {
   manual: 'modeNames.manual',
 };
 const LEG_COLORS = ['#8fa2ff', '#3fcfb6', '#f2c14b', '#e88ac6', '#b9b5f0'];
-
-const WINDOWS = [
-  { key: 5, labelKey: 'window.5' },
-  { key: 15, labelKey: 'window.15' },
-  { key: 30, labelKey: 'window.30' },
-] as const;
 
 const SPEEDS = [1, 4, 16] as const;
 
@@ -75,12 +74,9 @@ const STAMP = {
 } as const;
 const ONE_DP = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
 
-/** 30 minutes at one snapshot every five seconds, plus headroom. */
+/** 30 minutes at one snapshot every five seconds, plus headroom — which is
+ * also the point budget a downsampled window is bucketed down to. */
 const ROW_LIMIT = 360;
-
-function isWindow(value: string | null): value is '5' | '15' | '30' {
-  return value === '5' || value === '15' || value === '30';
-}
 
 /** One ribbon segment per run of consecutive snapshots in the same state. */
 function ribbonSegments(rows: ApiHistoryRow[]) {
@@ -225,7 +221,7 @@ export function HistoryView() {
   );
 
   const winParam = params.get('win');
-  const win = isWindow(winParam) ? Number(winParam) : 15;
+  const win = resolveWindow(winParam);
   const junctionId = params.get('junction') || junctions[0]?.id || '';
   const fromParam = params.get('from');
   const sevParam = params.get('sev');
@@ -233,8 +229,10 @@ export function HistoryView() {
 
   // The window is [from, from + win]. Reading the clock during render would
   // change the filter on every render and refetch forever, so the fallback is
-  // taken once and the first render writes it into the URL.
-  const [initialFrom] = useState(() => new Date(Date.now() - 15 * 60_000).toISOString());
+  // taken once and the first render writes it into the URL. A link that names
+  // a window and no start means "the last <win>": starting a longer window
+  // fifteen minutes ago would ask the API for a span that ends in the future.
+  const [initialFrom] = useState(() => new Date(Date.now() - win * 60_000).toISOString());
   const fromIso = fromParam ?? initialFrom;
 
   useEffect(() => {
@@ -278,11 +276,7 @@ export function HistoryView() {
     ready && Boolean(junctionId),
     tAnalytics
   );
-  const snapshots = usePanel<{ data: ApiHistoryRow[] }>(
-    loadRows,
-    ready && Boolean(junctionId),
-    tAnalytics
-  );
+  const snapshots = usePanel<SnapshotPanel>(loadRows, ready && Boolean(junctionId), tAnalytics);
   const overview = usePanel<ApiOverviewPoint[]>(
     loadOverview,
     ready && Boolean(junctionId),
@@ -937,6 +931,7 @@ export function HistoryView() {
               const at = rows.findIndex((row) => row.recorded_at === recordedAt);
               if (at >= 0 && rows.length > 1) setPos(at / (rows.length - 1));
             }}
+            meta={snapshots.data?.meta ?? null}
             exportUrl={exportUrl}
           />
         )}

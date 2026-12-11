@@ -50,6 +50,7 @@ export const KEYS = {
     audit: 'server.assistant.nav.audit',
     junctionDesk: 'server.assistant.nav.junctionDesk',
     historyJunction: 'server.assistant.nav.historyJunction',
+    rounded: 'server.assistant.nav.rounded',
   },
 } as const;
 

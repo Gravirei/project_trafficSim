@@ -1443,7 +1443,12 @@
     "window": {
       "5": "5분",
       "15": "15분",
-      "30": "30분"
+      "30": "30분",
+      "60": "1시간",
+      "120": "2시간",
+      "360": "6시간",
+      "720": "12시간",
+      "1440": "24시간"
     },
     "severity": {
       "critical": "심각",
@@ -1519,7 +1524,8 @@
       "export": "CSV 내보내기",
       "approachFallback": "유입 {index}",
       "waitWindowed": "이전 스냅숏 이후 통과한 차량의 평균 대기 시간",
-      "waitLegacy": "시뮬레이터 시작 이후의 누적 평균 — 이 행은 구간 열보다 앞서 기록됨"
+      "waitLegacy": "시뮬레이터 시작 이후의 누적 평균 — 이 행은 구간 열보다 앞서 기록됨",
+      "downsampled": "다운샘플링됨: 각 행은 하나의 스냅숏이 아니라 해당 버킷에 담긴 스냅숏의 평균입니다."
     }
   },
   "experiments": {
@@ -2233,7 +2239,8 @@
         "aiControl": "AI 제어",
         "audit": "감사 로그",
         "junctionDesk": "교차로 데스크 · {code} {name}",
-        "historyJunction": "이력 · {code}"
+        "historyJunction": "이력 · {code}",
+        "rounded": "이력에는 {asked, plural, other {#분}} 창이 없어 가장 가까운 {window, plural, other {#분}} 창을 표시합니다."
       }
     },
     "cards": {

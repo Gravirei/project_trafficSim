@@ -52,7 +52,7 @@ export interface UiProposal {
 export type UiCard =
   | { kind: 'action'; action: ApiAssistantAction }
   | { kind: 'summary'; summary: ApiSummary }
-  | { kind: 'navigate'; href: string; title: ApiText; path: string }
+  | { kind: 'navigate'; href: string; title: ApiText; path: string; note?: ApiText }
   | { kind: 'refusal'; items: ApiRefusalItem[] };
 
 export interface UiMessage {
@@ -430,7 +430,13 @@ export function AgentProvider({ children }: { children: ReactNode }) {
             ...message,
             cards: [
               ...message.cards,
-              { kind: 'navigate', href: event.href, title: event.title, path: event.path },
+              {
+                kind: 'navigate',
+                href: event.href,
+                title: event.title,
+                path: event.path,
+                note: event.note,
+              },
             ],
           }));
         } else if (event.type === 'refusal') {

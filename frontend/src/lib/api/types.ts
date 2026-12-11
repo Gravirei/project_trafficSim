@@ -287,6 +287,12 @@ export interface ApiHistoryRow {
   wait_interval: number | null;
   ped_active: boolean;
   preempt_active: boolean;
+  /**
+   * How many snapshots a downsampled row's bucket holds. Only a window longer
+   * than the raw maximum comes back bucketed, and only then does a row carry
+   * this; its queues are then the average per approach over the bucket.
+   */
+  samples?: number | null;
 }
 
 export interface ApiOverviewPoint {
@@ -321,6 +327,10 @@ export interface ApiHistoryResponse {
     junctionId: string | null;
     from: string;
     to: string;
+    /** True when a long window came back as buckets rather than snapshots. */
+    bucketed?: boolean;
+    /** The width of one bucket in seconds; absent or null on a raw window. */
+    bucketSeconds?: number | null;
   };
 }
 
@@ -730,7 +740,7 @@ export type ApiChatEvent =
   | { type: 'meta'; conversationId: string }
   | { type: 'action'; actionId: string }
   | { type: 'card'; cardType: string; payload: ApiSummary }
-  | { type: 'navigate'; href: string; title: ApiText; path: string }
+  | { type: 'navigate'; href: string; title: ApiText; path: string; note?: ApiText }
   | { type: 'refusal'; items: ApiRefusalItem[] }
   | { type: 'tool'; phase: 'start'; name: string; args: string }
   | { type: 'tool'; phase: 'end'; name: string; ok: boolean }

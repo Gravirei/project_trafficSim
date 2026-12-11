@@ -12,7 +12,9 @@ import { levelLabel, levelOf } from './levels';
  * to follow it. It opens by itself after a moment unless they stay.
  *
  * The page's title arrives as a message key with its parameters, so the card
- * names the page in the reader's language.
+ * names the page in the reader's language. So does the optional note, which
+ * says when the server had to round what was asked for — a window the page
+ * does not offer, for instance — to the nearest one it does.
  */
 
 const OPEN_AFTER_MS = 2400;
@@ -21,11 +23,13 @@ export function NavCard({
   title,
   path,
   href,
+  note,
   onToast,
 }: {
   title: ApiText;
   path: string;
   href: string;
+  note?: ApiText;
   onToast: (message: string) => void;
 }) {
   const router = useRouter();
@@ -72,6 +76,8 @@ export function NavCard({
           <div className="axc-path">{path}</div>
         </div>
       </div>
+
+      {note && <div className="axc-note">{serverText(note)}</div>}
 
       <div className={`axc-bar ${stayed ? '' : 'go'}`} aria-hidden="true">
         <i />

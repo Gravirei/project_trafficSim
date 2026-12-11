@@ -114,6 +114,28 @@ jest.mock('../src/models/metrics.model', () => ({
         preempt_active: false,
       }))
     ),
+    listBucketed: jest.fn().mockResolvedValue([
+      {
+        id: 1,
+        junction_id: 'cross',
+        mode: 'actuated',
+        recorded_at: new Date('2026-11-24T10:00:00.000Z'),
+        sim_t: 0,
+        phase: 0,
+        interval: 'G',
+        queues: [1, 2],
+        queue_max: 2,
+        queue_avg: 1.5,
+        wait_avg: 2,
+        wait_max: 5,
+        served: 3,
+        served_delta: 3,
+        wait_interval: 2,
+        ped_active: false,
+        preempt_active: false,
+        samples: 4,
+      },
+    ]),
     purgeOlderThan: jest.fn().mockResolvedValue(0),
   },
 }));
@@ -267,12 +289,34 @@ describe('GET /api/history validation', () => {
   });
 
   it('paginates raw rows without account fields', async () => {
+    // A window of the raw maximum or shorter is still served one row per
+    // snapshot; anything longer is downsampled (the next test).
+    const now = Date.now();
     const res = await request(app)
-      .get('/api/history?junction_id=cross&limit=2&page=1')
+      .get(
+        `/api/history?junction_id=cross&limit=2&page=1&from=${iso(now - 30 * 60_000)}&to=${iso(now)}`
+      )
       .set('Authorization', viewer);
     expect(res.status).toBe(200);
     expect(res.body.data.length).toBe(2);
     expect(res.body.meta.hasMore).toBe(true);
+    expect(res.body.meta.bucketed).toBe(false);
     expect(JSON.stringify(res.body)).not.toMatch(/password|token|email|jwt/i);
+  });
+
+  it('buckets a window longer than the raw maximum', async () => {
+    const now = Date.now();
+    const res = await request(app)
+      .get(`/api/history?junction_id=cross&from=${iso(now - 2 * 3_600_000)}&to=${iso(now)}`)
+      .set('Authorization', viewer);
+    expect(res.status).toBe(200);
+    expect(res.body.meta.bucketed).toBe(true);
+    expect(res.body.meta.bucketSeconds).toBe(20);
+    expect(res.body.meta.hasMore).toBe(false);
+    expect(res.body.data[0]).toMatchObject({ interval: 'G', phase: 0, samples: 4 });
+    expect(res.body.data[0].queues).toEqual([1, 2]);
+    expect(MetricsModel.listBucketed).toHaveBeenCalledWith(
+      expect.objectContaining({ junctionId: 'cross', bucketSeconds: 20 })
+    );
   });
 });

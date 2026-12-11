@@ -1443,7 +1443,12 @@
     "window": {
       "5": "5 分",
       "15": "15 分",
-      "30": "30 分"
+      "30": "30 分",
+      "60": "1 時間",
+      "120": "2 時間",
+      "360": "6 時間",
+      "720": "12 時間",
+      "1440": "24 時間"
     },
     "severity": {
       "critical": "重大",
@@ -1519,7 +1524,8 @@
       "export": "CSV 出力",
       "approachFallback": "流入 {index}",
       "waitWindowed": "直前のスナップショット以降に処理された車両の待ち時間の平均",
-      "waitLegacy": "シミュレータ起動時からの累積平均 — この行は期間列より前のものです"
+      "waitLegacy": "シミュレータ起動時からの累積平均 — この行は期間列より前のものです",
+      "downsampled": "ダウンサンプリング済み: 各行は 1 件のスナップショットではなく、そのバケット内のスナップショットの平均です。"
     }
   },
   "experiments": {
@@ -2233,7 +2239,8 @@
         "aiControl": "AI 制御",
         "audit": "監査ログ",
         "junctionDesk": "交差点デスク · {code} {name}",
-        "historyJunction": "履歴 · {code}"
+        "historyJunction": "履歴 · {code}",
+        "rounded": "履歴には{asked, plural, other {#分}}の時間枠がないため、最も近い{window, plural, other {#分}}の時間枠を表示します。"
       }
     },
     "cards": {

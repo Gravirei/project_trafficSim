@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { NETWORK_TIME_ZONE } from '@/lib/format';
-import type { ApiHistoryRow } from '@/lib/api/types';
+import type { ApiHistoryResponse, ApiHistoryRow } from '@/lib/api/types';
 
 const COLUMNS = {
   t: 'table.columns.t',
@@ -17,6 +17,9 @@ const COLUMNS = {
   ped: 'table.columns.ped',
   pre: 'table.columns.pre',
 } as const;
+
+/** The note shown when a long window came back as buckets rather than snapshots. */
+const DOWNSAMPLED_KEY = 'table.downsampled';
 
 export type ColumnKey = keyof typeof COLUMNS;
 
@@ -53,6 +56,11 @@ const DEFAULT_COLUMNS: Record<ColumnKey, boolean> = {
 
 type SortKey = 't' | 'mode' | 'phase' | 'iv' | 'q' | 'qm' | 'w' | 's' | 'ped' | 'pre';
 
+/** A number the row really carries; a bucket may not fill every column. */
+function numeric(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
 function sortValue(row: ApiHistoryRow, key: SortKey): number | string {
   switch (key) {
     case 't':
@@ -65,11 +73,11 @@ function sortValue(row: ApiHistoryRow, key: SortKey): number | string {
       return row.interval;
     case 'q':
     case 'qm':
-      return row.queue_max;
+      return numeric(row.queue_max) ?? 0;
     case 'w':
-      return row.wait_interval ?? row.wait_avg;
+      return row.wait_interval ?? row.wait_avg ?? 0;
     case 's':
-      return row.served;
+      return numeric(row.served) ?? 0;
     case 'ped':
       return row.ped_active ? 1 : 0;
     case 'pre':
@@ -79,9 +87,10 @@ function sortValue(row: ApiHistoryRow, key: SortKey): number | string {
 
 /** The wait a row can honestly report: the windowed one when it has one. */
 export function rowWait(row: ApiHistoryRow): { value: number; windowed: boolean } {
-  return row.wait_interval === null
-    ? { value: row.wait_avg, windowed: false }
-    : { value: row.wait_interval, windowed: true };
+  const windowed = typeof row.wait_interval === 'number';
+  return windowed
+    ? { value: row.wait_interval as number, windowed: true }
+    : { value: row.wait_avg, windowed: false };
 }
 
 interface Props {
@@ -89,10 +98,12 @@ interface Props {
   legs: string[];
   selectedAt: string | null;
   onSelect: (recordedAt: string) => void;
+  /** The response's meta; `bucketed` says these rows are buckets. */
+  meta?: ApiHistoryResponse['meta'] | null;
   exportUrl: string;
 }
 
-export function HistoryTable({ rows, legs, selectedAt, onSelect, exportUrl }: Props) {
+export function HistoryTable({ rows, legs, selectedAt, onSelect, meta, exportUrl }: Props) {
   const t = useTranslations('history');
   const format = useFormatter();
   const [columns, setColumns] = useState(DEFAULT_COLUMNS);
@@ -129,7 +140,7 @@ export function HistoryTable({ rows, legs, selectedAt, onSelect, exportUrl }: Pr
       case 'q':
         return (
           <span className="qcells">
-            {row.queues.map((value, i) => (
+            {(row.queues ?? []).map((value, i) => (
               <span
                 key={i}
                 title={legs[i] ?? t('table.approachFallback', { index: i + 1 })}
@@ -142,22 +153,29 @@ export function HistoryTable({ rows, legs, selectedAt, onSelect, exportUrl }: Pr
             ))}
           </span>
         );
-      case 'qm':
-        return format.number(row.queue_max);
+      case 'qm': {
+        const longest = numeric(row.queue_max);
+        return longest === null ? '—' : format.number(longest);
+      }
       case 'w': {
         const wait = rowWait(row);
+        const value = numeric(wait.value);
         return (
           <span title={wait.windowed ? t('table.waitWindowed') : t('table.waitLegacy')}>
-            {t('valueWithUnit', {
-              value: format.number(wait.value, ONE_DP),
-              unit: t('units.s'),
-            })}
+            {value === null
+              ? '—'
+              : t('valueWithUnit', {
+                  value: format.number(value, ONE_DP),
+                  unit: t('units.s'),
+                })}
             {wait.windowed ? '' : ' *'}
           </span>
         );
       }
-      case 's':
-        return format.number(row.served);
+      case 's': {
+        const served = numeric(row.served);
+        return served === null ? '—' : format.number(served);
+      }
       case 'ped':
         return row.ped_active ? t('yes') : '—';
       case 'pre':
@@ -213,6 +231,7 @@ export function HistoryTable({ rows, legs, selectedAt, onSelect, exportUrl }: Pr
         </span>
       </div>
       <div className="panel-b">
+        {meta?.bucketed && <p className="datanote">{t(DOWNSAMPLED_KEY)}</p>}
         <div className="tablewrap">
           <table className="grid">
             <thead>
@@ -238,7 +257,7 @@ export function HistoryTable({ rows, legs, selectedAt, onSelect, exportUrl }: Pr
             <tbody>
               {sorted.map((row) => (
                 <tr
-                  key={row.id}
+                  key={`${row.id}-${row.recorded_at}`}
                   className={row.recorded_at === selectedAt ? 'sel' : undefined}
                   onClick={() => onSelect(row.recorded_at)}
                 >

@@ -1443,7 +1443,12 @@
     "window": {
       "5": "5 min",
       "15": "15 min",
-      "30": "30 min"
+      "30": "30 min",
+      "60": "1 h",
+      "120": "2 h",
+      "360": "6 h",
+      "720": "12 h",
+      "1440": "24 h"
     },
     "severity": {
       "critical": "Critical",
@@ -1519,7 +1524,8 @@
       "export": "Export CSV",
       "approachFallback": "approach {index}",
       "waitWindowed": "Mean wait of the vehicles served since the previous snapshot",
-      "waitLegacy": "Running average since the simulator started — this row predates the windowed columns"
+      "waitLegacy": "Running average since the simulator started — this row predates the windowed columns",
+      "downsampled": "Downsampled: each row is the average of the snapshots in its bucket, not one snapshot."
     }
   },
   "experiments": {
@@ -2233,7 +2239,8 @@
         "aiControl": "AI control",
         "audit": "Audit log",
         "junctionDesk": "Junction desk · {code} {name}",
-        "historyJunction": "History · {code}"
+        "historyJunction": "History · {code}",
+        "rounded": "History has no {asked, plural, one {# minute} other {# minutes}} window, so it shows the nearest one it has, {window, plural, one {# minute} other {# minutes}}."
       }
     },
     "cards": {

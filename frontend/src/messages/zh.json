@@ -1443,7 +1443,12 @@
     "window": {
       "5": "5 分钟",
       "15": "15 分钟",
-      "30": "30 分钟"
+      "30": "30 分钟",
+      "60": "1 小时",
+      "120": "2 小时",
+      "360": "6 小时",
+      "720": "12 小时",
+      "1440": "24 小时"
     },
     "severity": {
       "critical": "严重",
@@ -1519,7 +1524,8 @@
       "export": "导出 CSV",
       "approachFallback": "进口 {index}",
       "waitWindowed": "自上一条快照以来放行车辆的平均等待时间",
-      "waitLegacy": "仿真器启动以来的累计平均 — 此行早于分时段字段"
+      "waitLegacy": "仿真器启动以来的累计平均 — 此行早于分时段字段",
+      "downsampled": "已降采样：每行是该时间桶内各条快照的平均值，而不是单条快照。"
     }
   },
   "experiments": {
@@ -2233,7 +2239,8 @@
         "aiControl": "AI 控制",
         "audit": "审计日志",
         "junctionDesk": "路口工作台 · {code} {name}",
-        "historyJunction": "历史 · {code}"
+        "historyJunction": "历史 · {code}",
+        "rounded": "历史页面没有{asked, plural, other {#分钟}}的窗口，因此显示最接近的{window, plural, other {#分钟}}窗口。"
       }
     },
     "cards": {

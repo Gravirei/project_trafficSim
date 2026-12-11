@@ -6,6 +6,7 @@
  * or tokens. `recorded_at` is set by the DB (NOW()), never by a client.
  */
 import pool from '../config/db';
+import { DOWNSAMPLED_POINTS } from '../lib/history/windows';
 
 export interface MetricsRow {
   id: number;
@@ -43,6 +44,16 @@ export interface MetricsPoint {
   avgWait: number;
   p95Queue: number;
   peakQueue: number;
+  samples: number;
+}
+
+/**
+ * One downsampled point: what a bucket of snapshots adds up to. It carries the
+ * same fields a raw row does, so the History page draws it without knowing
+ * which of the two it was given, plus the number of snapshots behind it.
+ */
+export interface MetricsBucketRow extends MetricsRow {
+  /** How many snapshots the bucket holds. */
   samples: number;
 }
 
@@ -88,6 +99,11 @@ function toPublicRow(row: Record<string, unknown>): MetricsRow {
     ped_active: row.ped_active === true,
     preempt_active: row.preempt_active === true,
   };
+}
+
+/** The same, for a bucket: the row the bucket stands for, plus its sample count. */
+function toBucketRow(row: Record<string, unknown>): MetricsBucketRow {
+  return { ...toPublicRow(row), samples: num(row.samples) };
 }
 
 /** What the simulation server records for one junction at one instant. */
@@ -265,6 +281,78 @@ export const MetricsModel = {
       [opts.junctionId, opts.from, opts.to, opts.limit + 1, opts.offset]
     );
     return result.rows.map(toPublicRow);
+  },
+
+  /**
+   * The same span, downsampled: one point per bucket rather than one per
+   * snapshot. Two hours of five-second snapshots is 1,440 rows and a page
+   * holds 500, so a long window cannot be served raw. Each bucket carries the
+   * average queue per approach, the phase, interval and mode the junction was
+   * in when the bucket closed, the averaged wait, the peak queue, the vehicles
+   * served in it and how many snapshots it holds.
+   *
+   * `bucketSeconds` comes from the route, which derives it from the span, and
+   * the newest `DOWNSAMPLED_POINTS` buckets are returned: the width already
+   * keeps a window at that budget, so the limit only trims the sliver that a
+   * bucket boundary can add at the start of the window.
+   */
+  async listBucketed(opts: {
+    junctionId: string | null;
+    from: Date;
+    to: Date;
+    bucketSeconds: number;
+  }): Promise<MetricsBucketRow[]> {
+    const result = await pool.query<Record<string, unknown>>(
+      `WITH rows AS (
+         SELECT id, junction_id, mode, recorded_at, sim_t, phase, "interval", queues,
+                queue_max, queue_avg, wait_avg, wait_max, served, served_delta, wait_interval,
+                ped_active, preempt_active,
+                FLOOR(EXTRACT(EPOCH FROM recorded_at) / $4) AS bucket
+           FROM metrics_snapshots
+          WHERE ($1::text IS NULL OR junction_id = $1)
+            AND recorded_at >= $2
+            AND recorded_at <= $3
+       ),
+       legs AS (
+         SELECT rows.junction_id, rows.bucket, leg.ord::int AS ord, AVG(leg.q::numeric) AS queue
+           FROM rows,
+                LATERAL jsonb_array_elements_text(rows.queues) WITH ORDINALITY AS leg(q, ord)
+          GROUP BY rows.junction_id, rows.bucket, leg.ord
+       ),
+       buckets AS (
+         SELECT MAX(r.id) AS id,
+                r.junction_id,
+                r.bucket,
+                MAX(r.recorded_at) AS recorded_at,
+                (ARRAY_AGG(r.mode ORDER BY r.recorded_at DESC))[1] AS mode,
+                (ARRAY_AGG(r.sim_t ORDER BY r.recorded_at DESC))[1] AS sim_t,
+                (ARRAY_AGG(r.phase ORDER BY r.recorded_at DESC))[1] AS phase,
+                (ARRAY_AGG(r."interval" ORDER BY r.recorded_at DESC))[1] AS interval,
+                (ARRAY_AGG(r.served ORDER BY r.recorded_at DESC))[1] AS served,
+                (ARRAY_AGG(r.ped_active ORDER BY r.recorded_at DESC))[1] AS ped_active,
+                (ARRAY_AGG(r.preempt_active ORDER BY r.recorded_at DESC))[1] AS preempt_active,
+                AVG(r.queue_avg) AS queue_avg,
+                MAX(r.queue_max) AS queue_max,
+                AVG(r.wait_avg) AS wait_avg,
+                MAX(r.wait_max) AS wait_max,
+                SUM(r.served_delta) AS served_delta,
+                CASE WHEN COUNT(*) FILTER (WHERE r.served_delta IS NOT NULL) > 0
+                     THEN SUM(r.wait_interval * r.served_delta) / NULLIF(SUM(r.served_delta), 0)
+                END AS wait_interval,
+                COUNT(*)::int AS samples
+           FROM rows r
+          GROUP BY r.junction_id, r.bucket
+       )
+       SELECT b.*,
+              (SELECT array_agg(l.queue ORDER BY l.ord)
+                 FROM legs l
+                WHERE l.junction_id = b.junction_id AND l.bucket = b.bucket) AS queues
+         FROM buckets b
+        ORDER BY b.recorded_at DESC
+        LIMIT $5`,
+      [opts.junctionId, opts.from, opts.to, opts.bucketSeconds, DOWNSAMPLED_POINTS]
+    );
+    return result.rows.map(toBucketRow);
   },
 
   /** Retention cleanup; called by the server's hourly janitor. */

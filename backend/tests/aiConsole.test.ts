@@ -21,6 +21,7 @@ let adminId = 0;
 let maintainerId = 0;
 let t01 = '';
 let t02 = '';
+let t14 = '';
 let adminCtx: ToolContext;
 let maintainerCtx: ToolContext;
 let originalAutonomy = 'off';
@@ -48,6 +49,8 @@ beforeAll(async () => {
   );
   t01 = rows.rows.find((row) => row.code === 'T01')!.id;
   t02 = rows.rows.find((row) => row.code === 'T02')!.id;
+  t14 = rows.rows.find((row) => row.code === 'T14')?.id ?? '';
+  if (!t14) throw new Error('junction seed missing; run db:test:prepare');
 
   await simServer.initialize();
   originalAutonomy = (await AiModel.getPublicConfig())?.autonomy ?? 'off';
@@ -161,6 +164,71 @@ describe('opening a page', () => {
       key: 'server.assistant.nav.historyJunction',
       text: 'History · T01',
     });
+  });
+
+  it('opens the junction desk by id, because that is what the page reads', async () => {
+    const desk = await tool('navigate', { page: 'junction', params: { junction: 'T14' } });
+    expect(desk.ok).toBe(true);
+    const { navigate } = JSON.parse(desk.content);
+    expect(navigate.href).toBe(`/app/map?junction=${t14}`);
+    // A code here is what left the page saying "unknown junction".
+    expect(navigate.href).not.toContain('T14');
+    expect(navigate.title).toMatchObject({
+      key: 'server.assistant.nav.junctionDesk',
+      params: { code: 'T14' },
+    });
+  });
+
+  it('opens the last N hours from a window with no from', async () => {
+    const cases: Array<[string, number]> = [
+      ['2h', 120],
+      ['120m', 120],
+      ['120', 120],
+      ['2 hours', 120],
+      ['half an hour', 30],
+    ];
+    for (const [window, minutes] of cases) {
+      const before = Date.now();
+      const result = await tool('navigate', { page: 'history', params: { window } });
+      expect(result.ok).toBe(true);
+      const { navigate } = JSON.parse(result.content);
+      const query = new URL(navigate.href, 'http://localhost').searchParams;
+      expect(query.get('win')).toBe(String(minutes));
+      expect(query.get('from')).not.toBeNull();
+      const asked = before - minutes * 60_000;
+      expect(Math.abs(Date.parse(query.get('from') as string) - asked)).toBeLessThan(5_000);
+      // An exact window needs no explanation on the card.
+      expect(navigate.note).toBeUndefined();
+    }
+  });
+
+  it('rounds a window the page does not have, and the card says so', async () => {
+    const before = Date.now();
+    const result = await tool('navigate', { page: 'history', params: { last: '90 minutes' } });
+    expect(result.ok).toBe(true);
+    const { navigate } = JSON.parse(result.content);
+    const query = new URL(navigate.href, 'http://localhost').searchParams;
+    expect(query.get('win')).toBe('120');
+    expect(
+      Math.abs(Date.parse(query.get('from') as string) - (before - 120 * 60_000))
+    ).toBeLessThan(5_000);
+    expect(navigate.note).toMatchObject({
+      key: 'server.assistant.nav.rounded',
+      params: { asked: 90, window: 120 },
+    });
+    expect(navigate.note.text).toContain('90 minutes');
+    expect(navigate.note.text).toContain('120 minutes');
+  });
+
+  it('says which windows are allowed when it refuses one', async () => {
+    const result = await tool('navigate', {
+      page: 'history',
+      params: { window: 'next tuesday' },
+    });
+    expect(result.ok).toBe(false);
+    for (const allowed of ['5m', '15m', '30m', '1h', '2h', '6h', '12h', '24h']) {
+      expect(result.error).toContain(allowed);
+    }
   });
 
   it('refuses a page or a filter that does not exist', async () => {

@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useFormatter, useNow, useTranslations } from 'next-intl';
 import { JunctionDeskView } from '@/components/desk/JunctionDeskView';
 import { NetworkMapCanvas } from './NetworkMapCanvas';
 import { useNetworkData } from './useNetworkData';
 import { alertDetail, alertTitle } from '@/lib/i18n/alertText';
 import { useServerText } from '@/lib/i18n/serverText';
+import { resolveJunctionParam, withJunctionParam } from '@/lib/network/junctionParam';
 import { isOffline, levelOf, queueColour, totalQueue, type LiveJunction } from '@/lib/network/map';
 
 type FilterKey = 'all' | 'jam' | 'alert' | 'ai' | 'off';
@@ -36,9 +37,16 @@ export function NetworkMap() {
   const now = useNow({ updateInterval: RELATIVE_REFRESH_MS });
   const serverText = useServerText();
   const router = useRouter();
+  const pathname = usePathname();
   const params = useSearchParams();
   const { junctions, links, alerts, loading } = useNetworkData();
-  const deskId = params.get('junction');
+  const search = params.toString();
+  const junctionParam = params.get('junction');
+  const desk = useMemo(
+    () => resolveJunctionParam(junctionParam, junctions),
+    [junctionParam, junctions]
+  );
+  const deskId = desk.id;
   const pushed = useRef(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterKey>('all');
@@ -111,6 +119,13 @@ export function NetworkMap() {
     }
     router.push('/app/map');
   }, [router]);
+
+  // A link that carried a code is rewritten to the id, so the address bar,
+  // Back and a copied link all name the same junction.
+  useEffect(() => {
+    if (!desk.byCode || !desk.id) return;
+    router.replace(`${pathname}?${withJunctionParam(search, desk.id)}`, { scroll: false });
+  }, [desk.byCode, desk.id, pathname, router, search]);
 
   // `/` focuses the filter. Esc closes the drawer, or leaves the desk when the
   // desk is open — unless the operator is typing in a field.

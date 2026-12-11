@@ -4,6 +4,7 @@ import { MetricsModel } from '../models/metrics.model';
 import { HistoryModel } from '../models/history.model';
 import { JunctionModel } from '../models/junction.model';
 import { AppError, asyncHandler } from '../lib/errors';
+import { bucketSecondsFor } from '../lib/history/windows';
 import { validate } from '../middleware/validate';
 
 const router = Router();
@@ -74,6 +75,11 @@ async function requireKnownJunction(id: string | undefined): Promise<void> {
 
 // Read-only raw measurements for drill-down. No user/account columns exist
 // in this table, and every value used by the query is bound or validated.
+//
+// A span up to RAW_WINDOW_MAX_MINUTES is served raw, one row per snapshot.
+// Anything longer is downsampled to at most DOWNSAMPLED_POINTS points, because
+// two hours of five-second snapshots is 1,440 rows and a page holds 500 — the
+// whole span is then returned in one response and `meta` says what happened.
 router.get(
   '/',
   asyncHandler(async (req: Request, res: Response) => {
@@ -81,6 +87,31 @@ router.get(
     await requireKnownJunction(q.junction_id);
 
     const { from, to } = resolveRange(q.from, q.to, 60 * 60 * 1000);
+    const bucketSeconds = bucketSecondsFor((to.getTime() - from.getTime()) / 60_000);
+
+    if (bucketSeconds > 0) {
+      const points = await MetricsModel.listBucketed({
+        junctionId: q.junction_id ?? null,
+        from,
+        to,
+        bucketSeconds,
+      });
+      res.json({
+        data: points,
+        meta: {
+          limit: q.limit,
+          page: q.page,
+          count: points.length,
+          hasMore: false,
+          junctionId: q.junction_id ?? null,
+          from: from.toISOString(),
+          to: to.toISOString(),
+          bucketed: true,
+          bucketSeconds,
+        },
+      });
+      return;
+    }
 
     const rows = await MetricsModel.list({
       junctionId: q.junction_id ?? null,
@@ -102,6 +133,8 @@ router.get(
         junctionId: q.junction_id ?? null,
         from: from.toISOString(),
         to: to.toISOString(),
+        bucketed: false,
+        bucketSeconds: 0,
       },
     });
   })

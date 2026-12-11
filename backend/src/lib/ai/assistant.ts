@@ -41,7 +41,7 @@ export type AssistantEvent =
   /** A card the server built, such as a period summary. */
   | { type: 'card'; cardType: string; payload: unknown }
   /** A page the assistant offered to open, with the filters already in the link. */
-  | { type: 'navigate'; href: string; title: I18nText; path: string }
+  | { type: 'navigate'; href: string; title: I18nText; path: string; note?: I18nText }
   /** Something the assistant can never do; the panel shows one refusal card. */
   | { type: 'refusal'; items: RefusalItem[] }
   | { type: 'error'; message: string; kind: string | null };
@@ -324,6 +324,7 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
         href: outcome.navigate.href,
         title: outcome.navigate.title,
         path: outcome.navigate.path,
+        ...(outcome.navigate.note ? { note: outcome.navigate.note } : {}),
       });
     }
     if (outcome.refusal && !refusals.some((entry) => entry.topic === outcome.refusal?.topic)) {

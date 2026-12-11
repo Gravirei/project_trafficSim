@@ -10,6 +10,7 @@ import { summarize } from '../summary';
 import { findJunctionByCode } from './lookup';
 import { text, type I18nText } from '../../i18n/text';
 import { KEYS } from '../../i18n/keys/assistant';
+import { HISTORY_WINDOW_MINUTES, nearestHistoryWindow, parseDuration } from '../../history/windows';
 import {
   ToolError,
   objectSchema,
@@ -525,21 +526,25 @@ const ANALYTICS_RANGES = ['1h', '6h', '24h', '7d'];
 const ANALYTICS_METRICS = ['avgWait', 'avgQueue', 'throughput', 'peakQueue'];
 const MAINTAINER_TABS = ['team', 'coverage', 'schedule', 'activity'];
 const AI_TABS = ['overview', 'autonomy', 'safety', 'junctions', 'model', 'budget', 'data', 'log'];
-const HISTORY_WINDOWS: Record<string, number> = {
-  '5m': 5,
-  '15m': 15,
-  '30m': 30,
-  '1h': 60,
-  '6h': 360,
-  '24h': 1440,
-};
 
-/** Minutes for "30m", "1h" or a plain number. */
-function windowMinutes(value: string): number | null {
-  const known = HISTORY_WINDOWS[value];
-  if (known) return known;
-  const minutes = Number(value);
-  return Number.isFinite(minutes) && minutes >= 1 && minutes <= 10080 ? Math.round(minutes) : null;
+/** "5m", "1h", "24h" — the windows the History page offers, as a person says them. */
+function windowLabel(minutes: number): string {
+  return minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`;
+}
+
+const WINDOW_LABELS = HISTORY_WINDOW_MINUTES.map(windowLabel);
+
+/** The refusal the model reads when it invents a window: what it may ask for. */
+function windowRejection(raw: string): string {
+  return (
+    `History has no window called "${raw}". Use one of ${WINDOW_LABELS.join(', ')}, ` +
+    'or a duration such as "120", "90 minutes" or "half an hour", which is rounded to the nearest of those.'
+  );
+}
+
+/** "1 minute" / "30 minutes", for the English sentence that travels with the key. */
+function minutesLabel(minutes: number): string {
+  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
 }
 
 async function junctionIdFor(ctx: ToolContext, code: string): Promise<string> {
@@ -562,11 +567,13 @@ async function buildHref(
   ctx: ToolContext,
   page: Page,
   params: Record<string, string>
-): Promise<{ href: string; path: string; title: I18nText }> {
+): Promise<{ href: string; path: string; title: I18nText; note?: I18nText }> {
   const query = new URLSearchParams();
   const put = (key: string, value: string) => query.set(key, value);
   let path = '/app';
   let title: I18nText = text(KEYS.nav.dashboard, 'Dashboard');
+  /** What the card says when the link is not quite what was asked for. */
+  let note: I18nText | undefined;
 
   switch (page) {
     case 'dashboard':
@@ -587,7 +594,9 @@ async function buildHref(
         code: junction.code,
         name: junction.name,
       });
-      put('junction', junction.code);
+      // The map and the dashboard read `junction` as the id; a code here is
+      // what made the page say "unknown junction" over a blank map.
+      put('junction', junction.id);
       break;
     }
     case 'analytics': {
@@ -617,17 +626,31 @@ async function buildHref(
         const code = params.junction.toUpperCase();
         title = text(KEYS.nav.historyJunction, `History · ${code}`, { code });
       }
+      // "the last N hours" is a window and no from: the page then opens from
+      // now minus the window to now, which is what a person means by it.
+      const asked = params.window ?? params.last;
+      let fromAt: Date | null = null;
       if (params.from) {
-        const at = new Date(params.from);
-        if (Number.isNaN(at.getTime())) throw new ToolError(`"${params.from}" is not a time.`);
-        put('from', at.toISOString());
+        fromAt = new Date(params.from);
+        if (Number.isNaN(fromAt.getTime())) throw new ToolError(`"${params.from}" is not a time.`);
       }
-      if (params.window) {
-        const minutes = windowMinutes(params.window);
-        if (minutes === null)
-          throw new ToolError(`History has no window called "${params.window}".`);
-        put('win', String(minutes));
+      let chosen: number | null = null;
+      if (asked !== undefined) {
+        const minutes = parseDuration(asked);
+        if (minutes === null) throw new ToolError(windowRejection(asked));
+        const nearest = nearestHistoryWindow(minutes);
+        chosen = nearest.minutes;
+        if (nearest.rounded) {
+          note = text(
+            KEYS.nav.rounded,
+            `History has no ${minutesLabel(minutes)} window, so it shows the nearest one it has, ${minutesLabel(chosen)}.`,
+            { asked: minutes, window: chosen }
+          );
+        }
       }
+      if (!fromAt && chosen !== null) fromAt = new Date(Date.now() - chosen * 60_000);
+      if (fromAt) put('from', fromAt.toISOString());
+      if (chosen !== null) put('win', String(chosen));
       break;
     }
     case 'experiments':
@@ -686,13 +709,31 @@ async function buildHref(
 
   const search = query.toString();
   const href = search ? `${path}?${search}` : path;
-  return { href, path: href, title };
+  return { href, path: href, title, ...(note ? { note } : {}) };
 }
+
+/** The filters a page reads, as the model is shown them. */
+const NAV_PARAMS: Record<string, string> = {
+  junction: 'A junction code, for example T14.',
+  from: 'History only: the ISO time the window starts at. Leave it out for "the last N minutes" — the page then starts at now minus the window.',
+  window: `History only: how long the window is. One of ${WINDOW_LABELS.join(', ')}; any other duration, such as "120", "90 minutes" or "half an hour", opens the nearest of those.`,
+  last: 'History only: the same as window, for "the last N" — {"last": "2h"} with no from.',
+  range: `Analytics only: one of ${ANALYTICS_RANGES.join(', ')}.`,
+  metric: `Analytics only: one of ${ANALYTICS_METRICS.join(', ')}.`,
+  id: 'Experiments only: the experiment id.',
+  folder: `Inbox only: one of ${FOLDERS.join(', ')}.`,
+  item: 'Inbox only: the item id.',
+  tab: `Maintainers or AI control only: one of ${MAINTAINER_TABS.join(', ')} or ${AI_TABS.join(', ')}.`,
+  person: 'Maintainers only: the username.',
+};
 
 const navigateTool: ToolDefinition = {
   name: 'navigate',
   description:
-    'Opens a console page with the right filters. Pages: dashboard, map, junction (junction), analytics (range, metric, junction), history (junction, from, window), experiments (id), inbox (folder, item), maintainers (tab, person), zones, ai-control (tab), audit. The person still chooses whether to follow it.',
+    'Opens a console page with the right filters. Pages: dashboard, map, junction (junction), analytics (range, metric, junction), history (junction, from, window), experiments (id), inbox (folder, item), maintainers (tab, person), zones, ai-control (tab), audit. ' +
+    `For History, "the last N hours" is window — or last — with no from: the page then opens from now minus the window to now. ` +
+    `History windows are ${WINDOW_LABELS.join(', ')}; any other duration, such as "120", "90 minutes" or "half an hour", opens the nearest of those and the card says so. ` +
+    'The person still chooses whether to follow it.',
   schema: z
     .object({
       page: z.enum(PAGES),
@@ -704,8 +745,13 @@ const navigateTool: ToolDefinition = {
       page: { type: 'string', enum: [...PAGES], description: 'The page to open.' },
       params: {
         type: 'object',
-        description:
-          'The filters the page reads, for example {"junction": "T14", "from": "2026-12-09T15:00", "window": "30m"}.',
+        description: 'The filters the page reads, for example {"junction": "T14", "window": "2h"}.',
+        properties: Object.fromEntries(
+          Object.entries(NAV_PARAMS).map(([name, description]) => [
+            name,
+            { type: 'string', description },
+          ])
+        ),
         additionalProperties: { type: 'string' },
       },
     },

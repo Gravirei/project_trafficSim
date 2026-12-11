@@ -111,6 +111,7 @@ function Answer({ message, onNavigate }: { message: UiMessage; onNavigate: () =>
                   title={card.title}
                   path={card.path}
                   href={card.href}
+                  note={card.note}
                   onToast={notify}
                 />
               );

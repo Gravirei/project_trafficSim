@@ -578,7 +578,12 @@ router.post(
           // own kind travels as cardType.
           write('card', { cardType: event.cardType, payload: event.payload });
         } else if (event.type === 'navigate') {
-          write('navigate', { href: event.href, title: event.title, path: event.path });
+          write('navigate', {
+            href: event.href,
+            title: event.title,
+            path: event.path,
+            ...(event.note ? { note: event.note } : {}),
+          });
         } else if (event.type === 'refusal') {
           write('refusal', { items: event.items });
         } else {
