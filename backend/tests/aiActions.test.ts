@@ -131,7 +131,15 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await pool.query('DELETE FROM users WHERE username = ANY($1::text[])', [
-    ['ai-action-invitee', 'ai-action-resend', 'ai-action-expiry', 'ai-action-doomed'],
+    [
+      'ai-action-invitee',
+      'ai-action-resend',
+      'ai-action-expiry',
+      'ai-action-doomed',
+      'rahim',
+      'rahim2',
+      'rahim.uddin',
+    ],
   ]);
   await pool.query('DELETE FROM shift WHERE user_id IN ($1, $2)', [
     aliceId,
@@ -680,6 +688,63 @@ describe('every action kind', () => {
          FROM invite WHERE user_id = (SELECT id FROM users WHERE username = 'ai-action-expiry')`
     );
     expect(Number(invite.rows[0].hours)).toBeCloseTo(48, 1);
+  });
+
+  it('builds a card from a name and an email alone', async () => {
+    const ctx = await ctxFor(adminId, 'ADMIN', conversationId);
+    const { id } = await propose(ctx, 'invite_maintainer', {
+      fullName: 'Rahim Uddin',
+      email: 'rahim.uddin@example.com',
+      zones: [{ zone: 'West' }],
+    });
+
+    const card = await read(id);
+    const fields = card.body.data.preview.fields as Array<{ name: string; value?: string }>;
+    expect(fields.map((field) => field.name)).toEqual(['username', 'role:West']);
+    expect(fields[0].value).toBe('rahim');
+    expect(fields[1].value).toBe('primary');
+    // The uniqueness check is on the card, for the username it suggests.
+    expect(
+      card.body.data.preview.checks.some((check: { text: string }) =>
+        check.text.includes('“rahim” is free')
+      )
+    ).toBe(true);
+
+    // The person can change both before approving.
+    const ok = await approve(id, { fields: { username: 'rahim.uddin', 'role:West': 'backup' } });
+    expect(ok.status).toBe(200);
+
+    const created = await pool.query<{ id: number; username: string }>(
+      'SELECT id, username FROM users WHERE email = $1',
+      ['rahim.uddin@example.com']
+    );
+    expect(created.rows[0].username).toBe('rahim.uddin');
+    const zone = await pool.query<{ role: string }>(
+      'SELECT role FROM maintainer_subsystem WHERE user_id = $1',
+      [created.rows[0].id]
+    );
+    expect(zone.rows[0].role).toBe('backup');
+  });
+
+  it('suggests the next free username when the first name is taken', async () => {
+    await pool.query(
+      `INSERT INTO users (username, email, password_hash, role, must_change_password)
+       VALUES ('rahim', 'taken@example.com', 'x', 'MAINTAINER', FALSE)`
+    );
+
+    const ctx = await ctxFor(adminId, 'ADMIN', conversationId);
+    const { id } = await propose(ctx, 'invite_maintainer', {
+      fullName: 'Rahim Uddin',
+      email: 'rahim.uddin@example.com',
+    });
+
+    const card = await read(id);
+    expect(card.body.data.preview.fields[0]).toMatchObject({ name: 'username', value: 'rahim2' });
+    expect(
+      card.body.data.preview.checks.some((check: { text: string }) =>
+        check.text.includes('“rahim2” is free')
+      )
+    ).toBe(true);
   });
 });
 

@@ -23,6 +23,7 @@ import {
   type ActionPreview,
   type Check,
   type DiffRow,
+  type Field,
 } from '../types';
 
 /**
@@ -98,30 +99,55 @@ const zoneRef = z.object({
 
 /* ------------------------------------------------------------------ invite */
 
+const inviteZoneRef = z.object({
+  zone: z.string().min(1).max(60),
+  role: z.enum(['primary', 'backup']).optional(),
+});
+
 const inviteSchema = z
   .object({
     fullName: z.string().trim().min(2).max(120),
-    username: z.string().trim().min(3).max(50),
+    username: z.string().trim().min(3).max(50).optional(),
     email: z.string().email().optional(),
     phone: z.string().trim().max(40).nullable().default(null),
     template: z.enum(['trainee', 'technician', 'senior']).default('technician'),
-    zones: z.array(zoneRef).max(16).default([]),
+    zones: z.array(inviteZoneRef).max(16).default([]),
     method: z.enum(['link', 'temp']).default('link'),
   })
   .strict();
+
+/** The first name, lowercased, exactly as the invite dialog builds a username. */
+function usernameFrom(fullName: string): string {
+  return fullName
+    .trim()
+    .split(' ')[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/** The first free username from that base: rahim, then rahim2, rahim3 and on. */
+async function suggestUsername(fullName: string): Promise<string> {
+  const base = usernameFrom(fullName);
+  if (base === '') return '';
+  for (let n = 1; n < 100; n += 1) {
+    const candidate = n === 1 ? base : `${base}${n}`;
+    if (!(await UserModel.findByUsername(candidate))) return candidate;
+  }
+  return '';
+}
 
 const inviteAction: ActionDefinition<typeof inviteSchema> = {
   kind: 'invite_maintainer',
   level: 1,
   description:
-    'Invites a new maintainer. Give their full name, a username, the role template and the zones they cover. Leave the email out if you do not know it: the card asks the person approving for it. Nothing is created until they approve.',
+    'Invites a new maintainer. Call it as soon as you have their full name and, if you have it, their email address. Leave the username out unless the person gave you one: the card suggests a username from the first name and the person approving can change it. The same goes for the role in each zone, which defaults to primary. Leave the email out if you do not know it: the card asks the person approving for it. Nothing is created until they approve.',
   schema: inviteSchema,
   parameters: objectSchema(
     {
       fullName: { type: 'string', description: 'Their full name.' },
       username: {
         type: 'string',
-        description: 'A username, lowercase, at least three characters.',
+        description: 'Their username, only if the person gave you one.',
       },
       email: { type: 'string', description: 'Their email address, if you know it.' },
       phone: { type: 'string', description: 'Their phone number.' },
@@ -137,9 +163,13 @@ const inviteAction: ActionDefinition<typeof inviteSchema> = {
           type: 'object',
           properties: {
             zone: { type: 'string', description: 'The zone name, for example Highway.' },
-            role: { type: 'string', enum: ['primary', 'backup'] },
+            role: {
+              type: 'string',
+              enum: ['primary', 'backup'],
+              description: 'Only if the person said so; the card defaults to primary.',
+            },
           },
-          required: ['zone', 'role'],
+          required: ['zone'],
           additionalProperties: false,
         },
       },
@@ -150,18 +180,35 @@ const inviteAction: ActionDefinition<typeof inviteSchema> = {
         description: 'link sends an invite link, temp hands over a temporary password.',
       },
     },
-    ['fullName', 'username']
+    ['fullName']
   ),
   keywords: ['invite', 'add', 'new', 'technician', 'maintainer', 'account', 'recruit'],
   allowed: adminOnly,
 
   async preview(_ctx, params): Promise<ActionPreview> {
     const checks: Check[] = [];
-    const rows: DiffRow[] = [
-      { label: 'Name', before: '—', after: params.fullName },
-      { label: 'Username', before: '—', after: params.username },
-      { label: 'Role', before: '—', after: TEMPLATE_NAME[params.template] ?? params.template },
-    ];
+    const fields: Field[] = [];
+    const rows: DiffRow[] = [{ label: 'Name', before: '—', after: params.fullName }];
+
+    // A username the model gave, or one the card suggests and the person may
+    // change before approving.
+    const username = params.username ?? (await suggestUsername(params.fullName));
+    if (params.username === undefined) {
+      fields.push({
+        name: 'username',
+        label: 'Username',
+        placeholder: username || 'first name, lowercase',
+        value: username,
+        type: 'text',
+      });
+    } else {
+      rows.push({ label: 'Username', before: '—', after: params.username });
+    }
+    rows.push({
+      label: 'Role',
+      before: '—',
+      after: TEMPLATE_NAME[params.template] ?? params.template,
+    });
 
     const zones = await coverage();
     const chosen: Array<{ zoneId: number; role: 'primary' | 'backup' }> = [];
@@ -175,13 +222,21 @@ const inviteAction: ActionDefinition<typeof inviteSchema> = {
         checks.push({ level: 'bad', text: `No zone called ${entry.zone}.` });
         continue;
       }
-      chosen.push({ zoneId: zone.zoneId, role: entry.role });
-      rows.push({
-        label: `Zone`,
-        before: '—',
-        after: `${zone.name} · ${entry.role}`,
-      });
-      if (entry.role === 'primary' && zone.primaries.length > 0) {
+      const role = entry.role ?? 'primary';
+      chosen.push({ zoneId: zone.zoneId, role });
+      if (entry.role === undefined) {
+        fields.push({
+          name: `role:${entry.zone}`,
+          label: `Role in ${zone.name} (primary or backup)`,
+          placeholder: 'primary',
+          value: 'primary',
+          type: 'text',
+        });
+        rows.push({ label: 'Zone', before: '—', after: zone.name });
+      } else {
+        rows.push({ label: 'Zone', before: '—', after: `${zone.name} · ${entry.role}` });
+      }
+      if (role === 'primary' && zone.primaries.length > 0) {
         checks.push({
           level: 'warn',
           text: `${zone.name} will have two primaries (${zone.primaries
@@ -191,45 +246,84 @@ const inviteAction: ActionDefinition<typeof inviteSchema> = {
       }
     }
 
-    if (await UserModel.findByUsername(params.username)) {
-      checks.push({ level: 'bad', text: `The username “${params.username}” is taken.` });
+    const taken = username !== '' && Boolean(await UserModel.findByUsername(username));
+    if (username === '') {
+      checks.push({
+        level: 'warn',
+        text: 'A username is needed: the name has no letters to build one from.',
+      });
+    } else if (taken) {
+      checks.push({ level: 'bad', text: `The username “${username}” is taken.` });
     } else {
-      checks.push({ level: 'ok', text: `Username “${params.username}” is free.` });
+      checks.push({ level: 'ok', text: `Username “${username}” is free.` });
     }
     if (params.email && (await UserModel.findByEmail(params.email))) {
       checks.push({ level: 'bad', text: `That email address is already registered.` });
     }
     checks.push({ level: 'ok', text: permissionLine(params.template) });
 
+    if (!params.email) {
+      fields.push({
+        name: 'email',
+        label: 'Email for the invite',
+        placeholder: `${username || 'first name'}@greenwave.rajshahi.gov.bd`,
+        type: 'email',
+      });
+    }
+
     return {
       title: 'Invite a maintainer',
       verb: 'Create invite',
       rows,
       checks,
-      fields: params.email
-        ? undefined
-        : [
-            {
-              name: 'email',
-              label: 'Email for the invite',
-              placeholder: `${params.username}@greenwave.rajshahi.gov.bd`,
-              type: 'email',
-            },
-          ],
+      fields: fields.length > 0 ? fields : undefined,
       undoable: false,
       doneNote: `Invite expires in ${INVITE_TTL_HOURS} h. Recorded in the audit log.`,
-      // Only what the card was built from: a field the person types in later
+      // Only what the card was built from: a value the person edits in a field
       // is not part of the state the card describes.
-      fingerprint: fingerprint({ username: params.username }),
+      fingerprint: fingerprint({
+        fullName: params.fullName,
+        template: params.template,
+        zones: chosen.map((zone) => zone.zoneId),
+        taken,
+      }),
     };
   },
 
   mergeFields(params, fields) {
-    const email = fields.email?.trim() ?? '';
-    if (!/^.+@.+\..+$/.test(email)) {
-      return { ok: false, reason: 'An email address is needed for the invite.' };
+    const next: Record<string, unknown> = { ...params };
+
+    if (next.username === undefined) {
+      const username = (fields.username ?? '').trim().toLowerCase();
+      if (username.length < 3 || username.length > 50) {
+        return { ok: false, reason: 'A username of 3 to 50 characters is needed for the invite.' };
+      }
+      next.username = username;
     }
-    return { ok: true, params: { ...params, email } };
+
+    if (Array.isArray(next.zones)) {
+      const zones = [...(next.zones as Array<{ zone: string; role?: string }>)];
+      for (let i = 0; i < zones.length; i += 1) {
+        const entry = zones[i];
+        if (entry.role) continue;
+        const role = (fields[`role:${entry.zone}`] ?? '').trim().toLowerCase();
+        if (role !== 'primary' && role !== 'backup') {
+          return { ok: false, reason: `The role in ${entry.zone} must be primary or backup.` };
+        }
+        zones[i] = { ...entry, role };
+      }
+      next.zones = zones;
+    }
+
+    if (next.email === undefined) {
+      const email = (fields.email ?? '').trim();
+      if (!/^.+@.+\..+$/.test(email)) {
+        return { ok: false, reason: 'An email address is needed for the invite.' };
+      }
+      next.email = email;
+    }
+
+    return { ok: true, params: next };
   },
 
   async execute(ctx, params) {
@@ -241,14 +335,14 @@ const inviteAction: ActionDefinition<typeof inviteSchema> = {
           candidate.slug.toLowerCase() === entry.zone.toLowerCase()
       );
       if (!zone) throw new MaintainerError(404, `No zone called ${entry.zone}`);
-      return { zoneId: zone.zoneId, role: entry.role };
+      return { zoneId: zone.zoneId, role: entry.role ?? 'primary' };
     });
 
     const result = await inviteMaintainer(
       ctx.actor,
       {
         fullName: params.fullName,
-        username: params.username,
+        username: params.username as string,
         email: params.email as string,
         phone: params.phone,
         template: params.template,

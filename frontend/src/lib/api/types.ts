@@ -603,6 +603,8 @@ export interface ApiActionField {
   name: string;
   label: string;
   placeholder: string;
+  /** What the server suggests, already in the box for the person to change. */
+  value?: string;
   type: 'text' | 'email';
 }
 

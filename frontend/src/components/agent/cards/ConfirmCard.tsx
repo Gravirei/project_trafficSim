@@ -24,7 +24,11 @@ export function ConfirmCard({
 }) {
   const { api } = useSession();
   const [typed, setTyped] = useState('');
-  const [fields, setFields] = useState<Record<string, string>>({});
+  const [fields, setFields] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      (action.preview.fields ?? []).map((field) => [field.name, field.value ?? ''])
+    )
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [secret, setSecret] = useState<{ kind: string; value: string } | null>(null);
