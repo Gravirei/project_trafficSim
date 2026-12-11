@@ -221,6 +221,49 @@ describe('the assistant', () => {
     expect(decision.rows[0].cost_source).toBe('provider');
   });
 
+  it('tells the model which language to answer in', async () => {
+    const seen: ChatRequest[] = [];
+    const send = async (request: ChatRequest): Promise<ChatResponse> => {
+      seen.push(request);
+      return reply();
+    };
+
+    await runAssistant({
+      ctx: adminCtx,
+      message: 'How is the network?',
+      history: [],
+      route: '/app',
+      locale: 'ko',
+      toolSupport: true,
+      connection: { baseUrl: 'http://localhost:4599/v1', apiKey: null, model: 'mock', free: true },
+      emit: () => {},
+      send,
+      chunkDelayMs: 0,
+    });
+
+    const system = String(seen[0].messages![0].content);
+    expect(system).toContain('Reply in Korean (한국어)');
+    expect(system).toContain("Keep junction codes, road names, people's names and numbers");
+
+    // Nothing said about it means English, as the console defaults to.
+    const plain: ChatRequest[] = [];
+    await runAssistant({
+      ctx: adminCtx,
+      message: 'How is the network?',
+      history: [],
+      route: '/app',
+      toolSupport: true,
+      connection: { baseUrl: 'http://localhost:4599/v1', apiKey: null, model: 'mock', free: true },
+      emit: () => {},
+      send: async (request) => {
+        plain.push(request);
+        return reply();
+      },
+      chunkDelayMs: 0,
+    });
+    expect(String(plain[0].messages![0].content)).toContain('Reply in English');
+  });
+
   it('answers through a tool round trip and records the model call', async () => {
     const { result, events } = await ask(adminCtx, 'Why is T14 slow?');
 

@@ -449,6 +449,8 @@ const chatSchema = z
       .object({
         route: z.string().min(1).max(120),
         junctionCode: z.string().min(1).max(16).optional(),
+        // The language the console is in, so the answer is written in it.
+        locale: z.enum(['en', 'zh', 'ja', 'ko']).default('en'),
       })
       .strict(),
   })
@@ -547,6 +549,7 @@ router.post(
       history,
       route: body.context.route,
       junctionCode: body.context.junctionCode ?? null,
+      locale: body.context.locale,
       toolSupport: config.toolsSupported,
       notes,
       used,

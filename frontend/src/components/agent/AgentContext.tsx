@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { useLocale } from 'next-intl';
 import { useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import type {
@@ -181,6 +182,7 @@ function JunctionWatcher({ onChange }: { onChange: (junction: string | null) => 
 export function AgentProvider({ children }: { children: ReactNode }) {
   const { api, session } = useSession();
   const pathname = usePathname();
+  const locale = useLocale();
   const t = useTranslations('agent');
 
   const [open, setOpenState] = useState(false);
@@ -446,7 +448,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
           {
             conversationId: conversationId ?? undefined,
             message: text,
-            context: { route, ...(junctionCode ? { junctionCode } : {}) },
+            context: { route, ...(junctionCode ? { junctionCode } : {}), locale },
           },
           onEvent,
           controller.signal
@@ -461,7 +463,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
           setAnnouncement(t('announce.answered'));
         });
     },
-    [api, busy, conversationId, junctionCode, pathname, setOpen, t]
+    [api, busy, conversationId, junctionCode, locale, pathname, setOpen, t]
   );
 
   const newConversation = useCallback(() => {

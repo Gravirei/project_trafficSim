@@ -714,7 +714,7 @@ export interface ApiSummaryQuery {
 export interface ApiChatRequest {
   conversationId?: string;
   message: string;
-  context: { route: string; junctionCode?: string };
+  context: { route: string; junctionCode?: string; locale: string };
 }
 
 /** One thing the assistant can never do. A turn's refusals travel together. */

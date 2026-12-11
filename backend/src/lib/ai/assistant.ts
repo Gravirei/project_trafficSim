@@ -63,6 +63,8 @@ export interface AssistantOptions {
   history: ChatMessage[];
   route: string;
   junctionCode?: string | null;
+  /** The language the reader is using, so the answer is written in it. */
+  locale?: string;
   /** Whether the configured model can call tools at all. */
   toolSupport: boolean;
   /** One line per action decided since the last turn, so the model does not repeat itself. */
@@ -344,6 +346,7 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
       junctionCode: junction?.code ?? null,
       autonomy: config.autonomy,
       tools: opts.toolSupport,
+      locale: opts.locale,
     }) +
     (opts.notes && opts.notes.length > 0
       ? `\n\nSince your last answer, the person decided these cards. Do not propose them again:\n${opts.notes
