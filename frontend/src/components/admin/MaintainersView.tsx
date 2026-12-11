@@ -344,6 +344,7 @@ export function MaintainersView() {
                 await load(nextWeek);
               }}
               onSave={saveShifts}
+              onDiscard={() => setViolations([])}
               violations={violations}
               busy={busy}
             />

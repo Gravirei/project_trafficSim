@@ -79,11 +79,15 @@ export function zoneCoverage(
   } else if (!primaries.some((person) => person.status === 'on')) {
     warnings.push({
       level: 'warn',
-      text: `Covered by the backup only: ${primaries
-        .map(
-          (person) => `${firstName(person.name)} is ${STATUS_LABEL[person.status].toLowerCase()}`
-        )
-        .join(', ')}.`,
+      text:
+        primaries.length === 0
+          ? 'Covered by the backup only: no primary assigned.'
+          : `Covered by the backup only: ${primaries
+              .map(
+                (person) =>
+                  `${firstName(person.name)} is ${STATUS_LABEL[person.status].toLowerCase()}`
+              )
+              .join(', ')}.`,
     });
   }
 

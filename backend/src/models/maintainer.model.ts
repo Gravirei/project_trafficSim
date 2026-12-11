@@ -56,8 +56,17 @@ export interface InviteRow {
 const COLUMNS = `id, username, email, full_name, phone, title, status, created_at,
                  last_login_at, token_version, must_change_password, suspended_at`;
 
+/**
+ * A DATE column comes back from the driver as a Date at local midnight, so it
+ * is read with local getters. Reading it in UTC would move it a day back on a
+ * server that runs ahead of UTC, which Rajshahi does.
+ */
 function toDay(value: unknown): string {
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (value instanceof Date) {
+    const month = String(value.getMonth() + 1).padStart(2, '0');
+    const day = String(value.getDate()).padStart(2, '0');
+    return `${value.getFullYear()}-${month}-${day}`;
+  }
   return String(value).slice(0, 10);
 }
 

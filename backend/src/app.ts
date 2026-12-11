@@ -2,6 +2,7 @@ import express, { Request } from 'express';
 import helmet from 'helmet';
 import compression from 'compression';
 import pinoHttp from 'pino-http';
+import { stdSerializers } from 'pino';
 
 import { corsMiddleware } from './middleware/cors';
 import { requestId } from './middleware/requestId';
@@ -28,6 +29,11 @@ import pool from './config/db';
 
 const app = express();
 
+/** An invite token travels in the URL, and it must never reach the log. */
+function redactInviteToken(url: string): string {
+  return url.replace(/(\/api\/invite\/)[^/?#]+/i, '$1[redacted]');
+}
+
 // Security & observability
 app.use(helmet());
 app.use(requestId);
@@ -37,6 +43,12 @@ app.use(
     logger,
     customProps: (req) => ({ requestId: (req as Request).requestId }),
     autoLogging: true,
+    serializers: {
+      req: (req) => ({
+        ...stdSerializers.req(req),
+        url: redactInviteToken(String(req.url ?? '')),
+      }),
+    },
   })
 );
 app.use(corsMiddleware);

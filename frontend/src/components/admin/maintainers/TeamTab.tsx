@@ -47,9 +47,10 @@ export function ZoneChip({
   role: 'primary' | 'backup';
 }) {
   return (
-    <span className={`zc ${role === 'backup' ? 'backup' : ''}`}>
+    <span className={`zc ${role === 'backup' ? 'backup' : ''}`} title={role}>
       <i style={{ background: color ?? 'var(--ink-3)' }} aria-hidden="true" />
       {name}
+      {role === 'backup' ? ' · backup' : ''}
     </span>
   );
 }

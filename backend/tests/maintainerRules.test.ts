@@ -248,6 +248,15 @@ describe('the coverage model', () => {
     expect(coverage.warnings[0].text).toBe('Covered by the backup only: Rafiqul is on leave.');
   });
 
+  it('says when only the backup is covering and no primary is assigned', () => {
+    const [coverage] = buildCoverage(
+      [zone],
+      [{ zoneId: 1, userId: 2, role: 'backup' }],
+      [person(2, 'Nusrat Jahan', 'on')]
+    );
+    expect(coverage.warnings[0].text).toBe('Covered by the backup only: no primary assigned.');
+  });
+
   it('says when no backup is assigned', () => {
     const [coverage] = buildCoverage(
       [zone],

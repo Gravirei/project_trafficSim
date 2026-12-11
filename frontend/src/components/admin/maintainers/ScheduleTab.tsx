@@ -43,6 +43,7 @@ export function ScheduleTab({
   roster,
   onLoad,
   onSave,
+  onDiscard,
   violations,
   busy,
 }: {
@@ -52,6 +53,7 @@ export function ScheduleTab({
   onSave: (
     changes: Array<{ userId: number; day: string; kind: 'M' | 'E' | 'N' | null }>
   ) => Promise<boolean>;
+  onDiscard: () => void;
   violations: ApiShiftViolation[];
   busy: boolean;
 }) {
@@ -254,7 +256,14 @@ export function ScheduleTab({
           <b>Unsaved changes</b>
           <span className="hint">{Object.keys(changes).length} cells</span>
           <span className="sp" />
-          <button type="button" className="btn ghost" onClick={() => setChanges({})}>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => {
+              setChanges({});
+              onDiscard();
+            }}
+          >
             Discard
           </button>
           <button

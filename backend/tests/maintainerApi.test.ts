@@ -311,6 +311,26 @@ describe('coverage, the schedule and leave', () => {
     expect(res.body.violations[0].message).toContain('rest');
   });
 
+  it('refuses a shift that leaves no rest against a day outside the batch', async () => {
+    const created = await invite('temp');
+    await pool.query('UPDATE invite SET used_at = NOW() WHERE user_id = $1', [created.id]);
+
+    const first = await request(app)
+      .put('/api/admin/shifts')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ changes: [{ userId: created.id, day: '2026-12-08', kind: 'M' }] });
+    expect(first.status).toBe(200);
+
+    // The night shift the day before ends at 06:00, exactly when the saved
+    // morning shift starts, and this batch does not contain that day.
+    const second = await request(app)
+      .put('/api/admin/shifts')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ changes: [{ userId: created.id, day: '2026-12-07', kind: 'N' }] });
+    expect(second.status).toBe(400);
+    expect(second.body.violations[0].message).toContain('rest');
+  });
+
   it('saves a week that is allowed', async () => {
     const created = await invite('temp');
     await pool.query('UPDATE invite SET used_at = NOW() WHERE user_id = $1', [created.id]);
@@ -331,6 +351,14 @@ describe('coverage, the schedule and leave', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect(week.status).toBe(200);
     expect(week.body.data.shifts.length).toBeGreaterThanOrEqual(2);
+    // The days come back exactly as they were saved, whatever the server's
+    // time zone is.
+    expect(week.body.data.shifts).toEqual(
+      expect.arrayContaining([
+        { userId: created.id, day: '2026-12-07', kind: 'M' },
+        { userId: created.id, day: '2026-12-08', kind: 'M' },
+      ])
+    );
     expect(week.body.data.onDuty).toHaveLength(7);
   });
 

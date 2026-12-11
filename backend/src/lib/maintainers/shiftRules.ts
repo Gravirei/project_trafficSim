@@ -15,6 +15,13 @@ export interface ShiftRow {
   kind: ShiftKind;
 }
 
+export interface ProposedShift {
+  userId: number;
+  day: string;
+  /** null clears the day, which is how a saved shift is taken back. */
+  kind: ShiftKind | null;
+}
+
 export interface LeaveRow {
   userId: number;
   fromDay: string;
@@ -46,7 +53,7 @@ function firstName(name: string): string {
  * rules are checked against the week as it would be after the save.
  */
 export function validateShifts(opts: {
-  proposed: ShiftRow[];
+  proposed: ProposedShift[];
   existing: ShiftRow[];
   leaves: LeaveRow[];
   users: ShiftUser[];
@@ -54,7 +61,8 @@ export function validateShifts(opts: {
   const violations: ShiftViolation[] = [];
   const users = new Map(opts.users.map((user) => [user.id, user]));
 
-  // The week as it would stand after the save: the batch wins on a day.
+  // The week as it would stand after the save: the batch wins on a day, and a
+  // cleared day is no longer there.
   const byUser = new Map<number, Map<string, ShiftRow>>();
   for (const row of opts.existing) {
     const days = byUser.get(row.userId) ?? new Map<string, ShiftRow>();
@@ -63,11 +71,13 @@ export function validateShifts(opts: {
   }
   for (const row of opts.proposed) {
     const days = byUser.get(row.userId) ?? new Map<string, ShiftRow>();
-    days.set(row.day, row);
+    if (row.kind === null) days.delete(row.day);
+    else days.set(row.day, { userId: row.userId, day: row.day, kind: row.kind });
     byUser.set(row.userId, days);
   }
 
   for (const row of opts.proposed) {
+    if (row.kind === null) continue;
     const user = users.get(row.userId);
     if (!user) {
       violations.push({ userId: row.userId, day: row.day, message: 'Unknown maintainer.' });

@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import pool from '../config/db';
+import { env } from '../config/env';
 import { MaintainerModel } from '../models/maintainer.model';
 import { UserModel } from '../models/user.model';
 import { SubsystemModel } from '../models/subsystem.model';
@@ -13,11 +14,11 @@ import { validateShifts } from '../lib/maintainers/shiftRules';
 import { TEMPLATES, PERMISSIONS } from '../lib/maintainers/permissions';
 import {
   SHIFT_KINDS,
+  addDays,
   dhakaParts,
   shiftCovering,
   weekDays,
   weekStart,
-  type ShiftKind,
 } from '../lib/maintainers/time';
 import { derivedStatus } from '../lib/maintainers/status';
 import { disconnectUser } from '../websocket/liveSocket';
@@ -110,9 +111,10 @@ async function unusablePassword(): Promise<string> {
   return bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
 }
 
-function inviteUrl(req: Request, token: string): string {
-  const origin = `${req.protocol}://${req.get('host')}`;
-  return `${origin}/invite/${token}`;
+function inviteUrl(token: string): string {
+  // The invite page belongs to the console, not to the API, so the link is
+  // built from the console's origin rather than the request's host.
+  return `${env.CORS_ORIGIN.replace(/\/+$/, '')}/invite/${token}`;
 }
 
 /* --------------------------------------------------------------- the roster */
@@ -243,7 +245,7 @@ router.post(
          VALUES ($1, $2, NOW() + INTERVAL '7 days', $3)`,
         [created.id, hash, actor.id]
       );
-      url = inviteUrl(req, token);
+      url = inviteUrl(token);
     }
 
     await AuditModel.append({
@@ -303,7 +305,7 @@ router.post(
       after: { userId: id, username: target.username },
     });
 
-    res.json({ data: { inviteUrl: inviteUrl(req, token) } });
+    res.json({ data: { inviteUrl: inviteUrl(token) } });
   })
 );
 
@@ -545,16 +547,20 @@ router.put(
 
     const days = [...new Set(changes.map((change) => change.day))].sort();
     const userIds = [...new Set(changes.map((change) => change.userId))];
+    // The rest rule compares a shift with the one before and the one after it,
+    // so the week is read a day wider than the batch.
     const [existing, leave, roster] = await Promise.all([
-      MaintainerModel.shiftsBetween(days[0], days[days.length - 1]),
+      MaintainerModel.shiftsBetween(addDays(days[0], -1), addDays(days[days.length - 1], 1)),
       MaintainerModel.allLeave(),
       listMaintainers(),
     ]);
 
     const violations = validateShifts({
-      proposed: changes
-        .filter((change): change is typeof change & { kind: ShiftKind } => change.kind !== null)
-        .map((change) => ({ userId: change.userId, day: change.day, kind: change.kind })),
+      proposed: changes.map((change) => ({
+        userId: change.userId,
+        day: change.day,
+        kind: change.kind,
+      })),
       existing: existing.filter((shift) => userIds.includes(shift.userId)),
       leaves: leave.map((entry) => ({
         userId: entry.user_id,
