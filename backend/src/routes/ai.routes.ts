@@ -571,7 +571,9 @@ router.post(
         } else if (event.type === 'action') {
           write('action', { actionId: event.actionId });
         } else if (event.type === 'card') {
-          write('card', { type: event.cardType, payload: event.payload });
+          // The event's name is what the client dispatches on, so the card's
+          // own kind travels as cardType.
+          write('card', { cardType: event.cardType, payload: event.payload });
         } else if (event.type === 'navigate') {
           write('navigate', { href: event.href, title: event.title, path: event.path });
         } else if (event.type === 'refusal') {

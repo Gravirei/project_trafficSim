@@ -299,7 +299,7 @@
   right: 26px;
   bottom: 102px;
   z-index: 61;
-  width: 430px;
+  width: 540px;
   height: min(660px, calc(100vh - 140px));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -330,7 +330,7 @@
 .orb-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 12px 14px;
   border-bottom: 2px solid var(--rule);
 }

@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import app from '../src/app';
 import pool from '../src/config/db';
 import { env } from '../src/config/env';
-import { computeDay, fillDay, summarize, backfill } from '../src/lib/ai/summary';
+import { computeDayFor, fillDay, summarize, backfill } from '../src/lib/ai/summary';
 import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
 
 /**
@@ -83,7 +83,7 @@ beforeEach(async () => {
 describe('a stored day', () => {
   it('matches what the raw tables say', async () => {
     await seed(DAY, junctionId, 20, 12, 24.5);
-    const direct = await computeDay(junctionId, DAY);
+    const direct = await computeDayFor(junctionId, DAY);
     expect(direct.served).toBe(240);
     expect(direct.waitWeighted).toBeCloseTo(24.5, 1);
     expect(direct.deltaSamples).toBe(20);
@@ -113,7 +113,7 @@ describe('a stored day', () => {
        VALUES ($1, $2, 0, 0, 'G', '[1]'::jsonb, 3, 1, 10, 20, 100, 'actuated')`,
       [junctionId, new Date(`${DAY}T10:00:00+06:00`)]
     );
-    const row = await computeDay(junctionId, DAY);
+    const row = await computeDayFor(junctionId, DAY);
     expect(row.served).toBeNull();
     expect(row.deltaSamples).toBe(0);
     expect(row.waitWeighted).toBeNull();

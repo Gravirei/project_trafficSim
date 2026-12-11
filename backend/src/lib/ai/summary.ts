@@ -36,6 +36,15 @@ export interface DailyRow {
   lastAt: string | null;
 }
 
+/**
+ * "This Dhaka day" as a range, so the time indexes are used. Comparing
+ * `(recorded_at AT TIME ZONE ...)::date` cannot use them.
+ */
+function dayFilter(column: string): string {
+  return `${column} >= ($1::date::timestamp AT TIME ZONE '${DHAKA}')
+          AND ${column} < (($1::date + 1)::timestamp AT TIME ZONE '${DHAKA}')`;
+}
+
 /** A DATE column arrives as a Date at local midnight; read it with local getters. */
 function dayString(value: Date | string): string {
   if (typeof value === 'string') return value.slice(0, 10);
@@ -73,110 +82,173 @@ export async function firstDataAt(): Promise<string | null> {
 }
 
 /**
- * One junction on one Dhaka day, computed from the raw tables. This is what
- * the nightly job stores and what "today" is answered from.
+ * One Dhaka day for every junction in scope, computed from the raw tables in a
+ * handful of grouped queries. This is what the nightly job stores and what
+ * "today" is answered from.
  */
-export async function computeDay(junctionId: string, day: string): Promise<DailyRow> {
-  const [metrics, modes, alerts, incidents, restarts, decisions, actions] = await Promise.all([
-    pool.query<{
-      served: string;
-      delta_samples: string;
-      wait_weighted: string | null;
-      p95_queue: string | null;
-      peak_queue: string | null;
-      samples: string;
-      first_at: Date | null;
-      last_at: Date | null;
-    }>(
-      `SELECT COALESCE(SUM(served_delta), 0)::text AS served,
-              COUNT(served_delta)::text AS delta_samples,
-              (SUM(wait_interval * served_delta) / NULLIF(SUM(served_delta), 0))::text AS wait_weighted,
-              percentile_cont(0.95) WITHIN GROUP (ORDER BY queue_max)::text AS p95_queue,
-              MAX(queue_max)::text AS peak_queue,
-              COUNT(*)::text AS samples,
-              MIN(recorded_at) AS first_at,
-              MAX(recorded_at) AS last_at
-         FROM metrics_snapshots
-        WHERE junction_id = $1
-          AND (recorded_at AT TIME ZONE '${DHAKA}')::date = $2::date`,
-      [junctionId, day]
-    ),
-    pool.query<{ mode: string; minutes: string }>(
-      `WITH ordered AS (
-         SELECT mode, recorded_at, LEAD(recorded_at) OVER (ORDER BY recorded_at) AS next_at
+export async function computeDay(
+  day: string,
+  junctionIds: string[] | null = null
+): Promise<DailyRow[]> {
+  const [junctions, metrics, modes, alerts, incidents, restarts, decisions, actions] =
+    await Promise.all([
+      pool.query<{ id: string }>(
+        'SELECT id FROM junction_def WHERE ($1::text[] IS NULL OR id = ANY($1::text[])) ORDER BY id',
+        [junctionIds]
+      ),
+      pool.query<{
+        junction_id: string;
+        served: string;
+        delta_samples: string;
+        wait_weighted: string | null;
+        p95_queue: string | null;
+        peak_queue: string | null;
+        samples: string;
+        first_at: Date | null;
+        last_at: Date | null;
+      }>(
+        `SELECT junction_id,
+                COALESCE(SUM(served_delta), 0)::text AS served,
+                COUNT(served_delta)::text AS delta_samples,
+                (SUM(wait_interval * served_delta) / NULLIF(SUM(served_delta), 0))::text AS wait_weighted,
+                percentile_cont(0.95) WITHIN GROUP (ORDER BY queue_max)::text AS p95_queue,
+                MAX(queue_max)::text AS peak_queue,
+                COUNT(*)::text AS samples,
+                MIN(recorded_at) AS first_at,
+                MAX(recorded_at) AS last_at
            FROM metrics_snapshots
-          WHERE junction_id = $1
-            AND (recorded_at AT TIME ZONE '${DHAKA}')::date = $2::date
-       )
-       SELECT mode,
-              SUM(LEAST(EXTRACT(EPOCH FROM (COALESCE(next_at, recorded_at) - recorded_at)), 1800) / 60)::text AS minutes
-         FROM ordered GROUP BY mode`,
-      [junctionId, day]
-    ),
-    pool.query<{ rule: string; muted: boolean; n: string }>(
-      `SELECT rule, muted, COUNT(*)::text AS n
-         FROM alerts
-        WHERE junction_id = $1
-          AND (opened_at AT TIME ZONE '${DHAKA}')::date = $2::date
-        GROUP BY rule, muted`,
-      [junctionId, day]
-    ),
-    pool.query<{ n: string }>(
-      `SELECT COUNT(*)::text AS n FROM incident
-        WHERE $1 = ANY(junction_ids)
-          AND (opened_at AT TIME ZONE '${DHAKA}')::date = $2::date`,
-      [junctionId, day]
-    ),
-    pool.query<{ n: string }>(
-      `SELECT COUNT(*)::text AS n FROM event_log
-        WHERE junction_id = $1 AND tag = 'sys' AND msg LIKE 'Simulator started%'
-          AND (recorded_at AT TIME ZONE '${DHAKA}')::date = $2::date`,
-      [junctionId, day]
-    ),
-    pool.query<{ n: string }>(
-      `SELECT COUNT(*)::text AS n FROM ai_decision
-        WHERE junction_id = $1
-          AND (decided_at AT TIME ZONE '${DHAKA}')::date = $2::date`,
-      [junctionId, day]
-    ),
-    pool.query<{ n: string }>(
-      `SELECT COUNT(*)::text AS n FROM audit_log
-        WHERE junction_id = $1 AND after->>'via' = 'ai'
-          AND (created_at AT TIME ZONE '${DHAKA}')::date = $2::date`,
-      [junctionId, day]
-    ),
-  ]);
+          WHERE ${dayFilter('recorded_at')}
+            AND ($2::text[] IS NULL OR junction_id = ANY($2::text[]))
+          GROUP BY junction_id`,
+        [day, junctionIds]
+      ),
+      pool.query<{ junction_id: string; mode: string; minutes: string }>(
+        `WITH ordered AS (
+           SELECT junction_id, mode, recorded_at,
+                  LEAD(recorded_at) OVER (PARTITION BY junction_id ORDER BY recorded_at) AS next_at
+             FROM metrics_snapshots
+            WHERE ${dayFilter('recorded_at')}
+              AND ($2::text[] IS NULL OR junction_id = ANY($2::text[]))
+         )
+         SELECT junction_id, mode,
+                SUM(LEAST(EXTRACT(EPOCH FROM (COALESCE(next_at, recorded_at) - recorded_at)), 1800) / 60)::text AS minutes
+           FROM ordered GROUP BY junction_id, mode`,
+        [day, junctionIds]
+      ),
+      pool.query<{ junction_id: string; rule: string; muted: boolean; n: string }>(
+        `SELECT junction_id, rule, muted, COUNT(*)::text AS n
+           FROM alerts
+          WHERE ${dayFilter('opened_at')}
+            AND ($2::text[] IS NULL OR junction_id = ANY($2::text[]))
+          GROUP BY junction_id, rule, muted`,
+        [day, junctionIds]
+      ),
+      pool.query<{ junction_id: string; n: string }>(
+        `SELECT unnest(junction_ids) AS junction_id, COUNT(*)::text AS n
+           FROM incident
+          WHERE ${dayFilter('opened_at')}
+          GROUP BY 1`,
+        [day]
+      ),
+      pool.query<{ junction_id: string; n: string }>(
+        `SELECT junction_id, COUNT(*)::text AS n
+           FROM event_log
+          WHERE tag = 'sys' AND msg LIKE 'Simulator started%'
+            AND ${dayFilter('recorded_at')}
+            AND ($2::text[] IS NULL OR junction_id = ANY($2::text[]))
+          GROUP BY junction_id`,
+        [day, junctionIds]
+      ),
+      pool.query<{ junction_id: string; n: string }>(
+        `SELECT junction_id, COUNT(*)::text AS n
+           FROM ai_decision
+          WHERE ${dayFilter('decided_at')}
+            AND ($2::text[] IS NULL OR junction_id = ANY($2::text[]))
+          GROUP BY junction_id`,
+        [day, junctionIds]
+      ),
+      pool.query<{ junction_id: string; n: string }>(
+        `SELECT junction_id, COUNT(*)::text AS n
+           FROM audit_log
+          WHERE after->>'via' = 'ai'
+            AND ${dayFilter('created_at')}
+            AND ($2::text[] IS NULL OR junction_id = ANY($2::text[]))
+          GROUP BY junction_id`,
+        [day, junctionIds]
+      ),
+    ]);
 
-  const row = metrics.rows[0];
-  const deltaSamples = Number(row?.delta_samples ?? 0);
-  const alertCounts: Record<string, number> = {};
-  let muted = 0;
-  for (const alert of alerts.rows) {
-    if (alert.muted) muted += Number(alert.n);
-    else alertCounts[alert.rule] = (alertCounts[alert.rule] ?? 0) + Number(alert.n);
+  const metricOf = new Map(metrics.rows.map((row) => [row.junction_id, row]));
+  const modesOf = new Map<string, Record<string, number>>();
+  for (const row of modes.rows) {
+    const current = modesOf.get(row.junction_id) ?? {};
+    current[row.mode] = round(row.minutes, 1) ?? 0;
+    modesOf.set(row.junction_id, current);
   }
-  const modeMinutes: Record<string, number> = {};
-  for (const mode of modes.rows) modeMinutes[mode.mode] = round(mode.minutes, 1) ?? 0;
+  const alertsOf = new Map<string, { rules: Record<string, number>; muted: number }>();
+  for (const row of alerts.rows) {
+    const current = alertsOf.get(row.junction_id) ?? { rules: {}, muted: 0 };
+    if (row.muted) current.muted += Number(row.n);
+    else current.rules[row.rule] = (current.rules[row.rule] ?? 0) + Number(row.n);
+    alertsOf.set(row.junction_id, current);
+  }
+  const countOf = (rows: Array<{ junction_id: string; n: string }>) =>
+    new Map(rows.map((row) => [row.junction_id, Number(row.n)]));
+  const incidentCount = countOf(incidents.rows);
+  const restartCount = countOf(restarts.rows);
+  const decisionCount = countOf(decisions.rows);
+  const actionCount = countOf(actions.rows);
 
-  return {
-    junctionId,
-    day,
-    served: deltaSamples > 0 ? Number(row?.served ?? 0) : null,
-    deltaSamples,
-    waitWeighted: round(row?.wait_weighted, 2),
-    p95Queue: round(row?.p95_queue, 1),
-    peakQueue: round(row?.peak_queue, 1),
-    alerts: alertCounts,
-    mutedAlerts: muted,
-    incidents: Number(incidents.rows[0]?.n ?? 0),
-    restarts: Number(restarts.rows[0]?.n ?? 0),
-    modeMinutes,
-    aiDecisions: Number(decisions.rows[0]?.n ?? 0),
-    aiActions: Number(actions.rows[0]?.n ?? 0),
-    samples: Number(row?.samples ?? 0),
-    firstAt: row?.first_at ? row.first_at.toISOString() : null,
-    lastAt: row?.last_at ? row.last_at.toISOString() : null,
-  };
+  return junctions.rows.map((junction) => {
+    const row = metricOf.get(junction.id);
+    const deltaSamples = Number(row?.delta_samples ?? 0);
+    const alert = alertsOf.get(junction.id) ?? { rules: {}, muted: 0 };
+    return {
+      junctionId: junction.id,
+      day,
+      served: deltaSamples > 0 ? Number(row?.served ?? 0) : null,
+      deltaSamples,
+      waitWeighted: round(row?.wait_weighted, 2),
+      p95Queue: round(row?.p95_queue, 1),
+      peakQueue: round(row?.peak_queue, 1),
+      alerts: alert.rules,
+      mutedAlerts: alert.muted,
+      incidents: incidentCount.get(junction.id) ?? 0,
+      restarts: restartCount.get(junction.id) ?? 0,
+      modeMinutes: modesOf.get(junction.id) ?? {},
+      aiDecisions: decisionCount.get(junction.id) ?? 0,
+      aiActions: actionCount.get(junction.id) ?? 0,
+      samples: Number(row?.samples ?? 0),
+      firstAt: row?.first_at ? row.first_at.toISOString() : null,
+      lastAt: row?.last_at ? row.last_at.toISOString() : null,
+    };
+  });
+}
+
+/** One junction on one day. */
+export async function computeDayFor(junctionId: string, day: string): Promise<DailyRow> {
+  const rows = await computeDay(day, [junctionId]);
+  return (
+    rows[0] ?? {
+      junctionId,
+      day,
+      served: null,
+      deltaSamples: 0,
+      waitWeighted: null,
+      p95Queue: null,
+      peakQueue: null,
+      alerts: {},
+      mutedAlerts: 0,
+      incidents: 0,
+      restarts: 0,
+      modeMinutes: {},
+      aiDecisions: 0,
+      aiActions: 0,
+      samples: 0,
+      firstAt: null,
+      lastAt: null,
+    }
+  );
 }
 
 /** Stores one finished day. */
@@ -219,11 +291,9 @@ export async function writeDay(row: DailyRow): Promise<void> {
 
 /** Fills one day for every junction. */
 export async function fillDay(day: string): Promise<number> {
-  const junctions = await pool.query<{ id: string }>('SELECT id FROM junction_def ORDER BY id');
-  for (const junction of junctions.rows) {
-    await writeDay(await computeDay(junction.id, day));
-  }
-  return junctions.rows.length;
+  const rows = await computeDay(day);
+  for (const row of rows) await writeDay(row);
+  return rows.length;
 }
 
 /** Fills every finished day the data covers. */
@@ -383,15 +453,7 @@ async function rowsFor(
     lastAt: row.last_at ? row.last_at.toISOString() : null,
   }));
 
-  if (to >= today) {
-    const junctions = await pool.query<{ id: string }>(
-      'SELECT id FROM junction_def WHERE ($1::text[] IS NULL OR id = ANY($1::text[]))',
-      [junctionIds]
-    );
-    for (const junction of junctions.rows) {
-      rows.push(await computeDay(junction.id, today));
-    }
-  }
+  if (to >= today) rows.push(...(await computeDay(today, junctionIds)));
   return rows;
 }
 
@@ -433,6 +495,20 @@ function rangeOf(query: SummaryQuery): { from: string; to: string; label: string
   }
 }
 
+/** A period is expensive to compute live, and a person flips between them. */
+const CACHE_TTL_MS = 60_000;
+const cache = new Map<string, { at: number; payload: SummaryPayload }>();
+
+function cacheKey(query: SummaryQuery): string {
+  return [
+    query.preset,
+    query.date ?? '',
+    query.from ?? '',
+    query.to ?? '',
+    query.junctionIds ? query.junctionIds.join(',') : 'all',
+  ].join('|');
+}
+
 /**
  * The summary the card shows and the model is given.
  *
@@ -440,6 +516,16 @@ function rangeOf(query: SummaryQuery): { from: string; to: string; label: string
  * the `facts`; it never supplies a figure of its own.
  */
 export async function summarize(query: SummaryQuery): Promise<SummaryPayload> {
+  const key = cacheKey(query);
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.payload;
+
+  const payload = await computeSummary(query);
+  cache.set(key, { at: Date.now(), payload });
+  return payload;
+}
+
+async function computeSummary(query: SummaryQuery): Promise<SummaryPayload> {
   const range = rangeOf(query);
   const oneDay = range.from === range.to;
   const [rows, first] = await Promise.all([
@@ -482,7 +568,7 @@ export async function summarize(query: SummaryQuery): Promise<SummaryPayload> {
       `SELECT to_char(date_trunc('hour', recorded_at AT TIME ZONE '${DHAKA}'), 'HH24:00') AS hour,
               (SUM(wait_interval * served_delta) / NULLIF(SUM(served_delta), 0))::text AS wait
          FROM metrics_snapshots
-        WHERE (recorded_at AT TIME ZONE '${DHAKA}')::date = $1::date
+        WHERE ${dayFilter('recorded_at')}
           AND ($2::text[] IS NULL OR junction_id = ANY($2::text[]))
         GROUP BY 1 ORDER BY 1`,
       [range.from, query.junctionIds]
@@ -568,7 +654,9 @@ export async function summarize(query: SummaryQuery): Promise<SummaryPayload> {
             timeZone: DHAKA,
           }
         )}, so this covers less than the period asked for.`
-      : null;
+      : inRange.some((row) => row.samples > 0) && servedRows.length === 0
+        ? 'The snapshots from this period carry no per-sample deltas, so there is no served or wait figure for it.'
+        : null;
 
   return {
     preset: query.preset,
