@@ -35,6 +35,7 @@
     "desk": "제어 데스크",
     "experiments": "실험",
     "agentInbox": "에이전트 받은편지함",
+    "needsYou": "{count, plural, other {처리 대기 #건}}",
     "zones": "구역"
   },
   "theme": {

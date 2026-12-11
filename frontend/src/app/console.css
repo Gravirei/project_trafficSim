@@ -234,6 +234,51 @@
     background: var(--surface);
     border-left-color: var(--mint-2);
   }
+
+  /* Collapsed: the icon alone, centred exactly. The right border matches the
+     left one so the content box is symmetric, and the active marker stays on
+     the left because this rule never touches its colour. */
+  .gw-console aside[data-collapsed='true'] .navitem {
+    justify-content: center;
+    gap: 0;
+    width: 100%;
+    padding: 8px 0;
+    border-right: 3px solid transparent;
+  }
+  .gw-console .navicon {
+    position: relative;
+    display: inline-flex;
+  }
+  .gw-console .navdot {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--fault);
+  }
+  /* One line always: a label squeezed to no width would otherwise wrap at
+     every space and make its row as tall as it has words. The cap collapses
+     over the same 150 ms as the rail's width, so the label fades as it goes. */
+  .gw-console .navlabel {
+    max-width: 12rem;
+    overflow: hidden;
+    white-space: nowrap;
+    transition:
+      opacity 150ms ease,
+      max-width 150ms ease;
+  }
+  .gw-console aside[data-collapsed='true'] .navlabel {
+    flex: 0 0 auto;
+    max-width: 0;
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gw-console .navlabel {
+      transition: none;
+    }
+  }
 }
 
 /* ---------- buttons ---------- */

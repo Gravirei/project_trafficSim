@@ -137,32 +137,49 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
 
   const visible = (entry: NavEntry) => !entry.maintainerOnly || role === 'maintainer';
 
-  const renderEntry = (entry: NavEntry) => (
-    <Link
-      key={entry.href}
-      href={entry.href}
-      data-active={pathname === entry.href}
-      title={collapsed ? t(entry.labelKey) : undefined}
-      className="navitem"
-    >
-      {entry.icon}
-      {!collapsed && <span>{t(entry.labelKey)}</span>}
-      {!collapsed && entry.href === '/app/inbox' && needsYou > 0 && (
-        <span className="mono ml-auto text-[11px] text-fault">{needsYou}</span>
-      )}
-    </Link>
-  );
+  const renderEntry = (entry: NavEntry) => {
+    const label = t(entry.labelKey);
+    const waiting = entry.href === '/app/inbox' ? needsYou : 0;
+    // Collapsed, the link is an icon: it says what it is to a screen reader,
+    // and the count it would have shown becomes a dot on the icon.
+    const described = waiting > 0 ? `${label} · ${t('needsYou', { count: waiting })}` : label;
+    return (
+      <Link
+        key={entry.href}
+        href={entry.href}
+        data-active={pathname === entry.href}
+        aria-label={collapsed ? described : undefined}
+        title={collapsed ? described : undefined}
+        className="navitem"
+      >
+        <span className="navicon">
+          {entry.icon}
+          {collapsed && waiting > 0 && <i className="navdot" aria-hidden="true" />}
+        </span>
+        <span className="navlabel">{label}</span>
+        {!collapsed && waiting > 0 && (
+          <span className="mono ml-auto text-[11px] text-fault">{waiting}</span>
+        )}
+      </Link>
+    );
+  };
 
   return (
     <AgentProvider>
       <div className="flex h-screen">
         <aside
+          data-collapsed={collapsed ? 'true' : 'false'}
           className={cn(
             'flex shrink-0 flex-col border-r border-hair bg-side transition-[width] duration-150',
             collapsed ? 'w-14' : 'w-58'
           )}
         >
-          <div className="flex h-13 items-center gap-2.25 border-b border-hair px-4">
+          <div
+            className={cn(
+              'flex h-13 items-center gap-2.25 border-b border-hair',
+              collapsed ? 'justify-center px-0' : 'px-4'
+            )}
+          >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="text-accent">
               <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.2" />
               <circle cx="12" cy="12" r="3.2" fill="currentColor" />
@@ -172,7 +189,12 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
             )}
           </div>
 
-          <nav className="flex-1 space-y-6 overflow-y-auto px-4 py-5">
+          <nav
+            className={cn(
+              'flex-1 space-y-6 overflow-y-auto overflow-x-hidden py-5',
+              collapsed ? 'px-2' : 'px-4'
+            )}
+          >
             <div>
               {!collapsed && <div className="lbl mb-2">{t('operations')}</div>}
               <div className="space-y-0.5">{OPERATIONS.filter(visible).map(renderEntry)}</div>
@@ -186,7 +208,12 @@ export function ConsoleShell({ role, children }: { role: ConsoleRole; children: 
             )}
           </nav>
 
-          <div className="flex items-center gap-2.5 border-t border-hair px-4 py-3">
+          <div
+            className={cn(
+              'flex items-center gap-2.5 border-t border-hair py-3',
+              collapsed ? 'justify-center px-0' : 'px-4'
+            )}
+          >
             <span className="grid h-5.5 w-5.5 shrink-0 place-items-center border border-accent text-[9.5px] font-semibold text-accent">
               {role === 'admin' ? tAuth('roleBadgeAdmin') : tAuth('roleBadgeMaintainer')}
             </span>

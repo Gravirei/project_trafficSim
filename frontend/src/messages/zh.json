@@ -35,6 +35,7 @@
     "desk": "控制台",
     "experiments": "实验",
     "agentInbox": "智能体收件箱",
+    "needsYou": "{count, plural, other {# 条待处理}}",
     "zones": "区域"
   },
   "theme": {

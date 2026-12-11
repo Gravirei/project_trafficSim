@@ -35,6 +35,7 @@
     "desk": "Control desk",
     "experiments": "Experiments",
     "agentInbox": "Agent inbox",
+    "needsYou": "{count, plural, one {# item needs you} other {# items need you}}",
     "zones": "Zones"
   },
   "theme": {
