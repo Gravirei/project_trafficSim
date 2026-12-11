@@ -32,18 +32,30 @@ async function main() {
   console.log('→ Starting postgres (docker compose up -d) ...');
   const db = run('docker', ['compose', '-f', 'postgres-setup/docker-compose.yml', 'up', '-d']);
   await new Promise((resolve, reject) => {
-    db.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`docker compose up failed: ${code}`))));
+    db.on('close', (code) =>
+      code === 0 ? resolve() : reject(new Error(`docker compose up failed: ${code}`))
+    );
   });
 
   // Small wait to let Postgres accept connections on slow machines (healthcheck will also gate backend)
   await wait(1500);
 
   console.log('→ Starting backend + frontend (concurrently) ...');
-  const conc = run('npx', ['concurrently', '-c', 'cyan,magenta', '-n', 'BACKEND,FRONTEND', 'npm run start:backend', 'npm run start:frontend']);
+  const conc = run('npx', [
+    'concurrently',
+    '-c',
+    'cyan,magenta',
+    '-n',
+    'BACKEND,FRONTEND',
+    'npm run start:backend',
+    'npm run start:frontend',
+  ]);
 
   const onSignal = () => {
     conc.kill('SIGINT');
-    run('docker', ['compose', '-f', 'postgres-setup/docker-compose.yml', 'down']);
+    // Stop, never down: `down` deletes the container, and with it the database
+    // the volume is no longer attached to. `npm run db:down` still removes it.
+    run('docker', ['compose', '-f', 'postgres-setup/docker-compose.yml', 'stop', 'postgres']);
   };
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);
