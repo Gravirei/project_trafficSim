@@ -1063,8 +1063,12 @@
     "nav": {
       "openPage": "Open page",
       "openNow": "Open now",
+      "openAgain": "Open again",
       "stayHere": "Stay here",
       "opening": "Opening…",
+      "opened": "✓ Opened",
+      "failed": "Didn't open — try Open now",
+      "alreadyHere": "✓ You're on this page",
       "staying": "Staying here",
       "opensSoon": "Opens in a moment"
     },

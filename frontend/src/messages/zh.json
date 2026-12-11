@@ -1063,8 +1063,12 @@
     "nav": {
       "openPage": "打开页面",
       "openNow": "立即打开",
+      "openAgain": "再次打开",
       "stayHere": "留在本页",
       "opening": "正在打开…",
+      "opened": "✓ 已打开",
+      "failed": "未能打开 — 请点“立即打开”重试",
+      "alreadyHere": "✓ 当前就在此页面",
       "staying": "留在本页",
       "opensSoon": "即将打开"
     },

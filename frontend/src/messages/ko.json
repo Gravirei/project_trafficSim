@@ -1063,8 +1063,12 @@
     "nav": {
       "openPage": "페이지 열기",
       "openNow": "지금 열기",
+      "openAgain": "다시 열기",
       "stayHere": "여기에 머무르기",
       "opening": "여는 중…",
+      "opened": "✓ 열렸습니다",
+      "failed": "열리지 않았습니다 — ‘지금 열기’를 눌러 보세요",
+      "alreadyHere": "✓ 이미 이 페이지에 있습니다",
       "staying": "여기에 머무릅니다",
       "opensSoon": "곧 열립니다"
     },

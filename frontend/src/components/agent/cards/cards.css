@@ -66,6 +66,11 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* the same mint the action cards write their Done line in */
+.gw-console .axc .axc-cf .hint.ok {
+  color: var(--good-ink);
+  font-weight: 700;
+}
 
 .gw-console .axc .risk {
   font:
@@ -124,6 +129,10 @@
 }
 .gw-console .axc .axc-bar.go i {
   animation: axc-bar 2.4s linear forwards;
+}
+/* the page arrived: the bar stops where it is and stays full */
+.gw-console .axc .axc-bar.full i {
+  width: 100%;
 }
 @keyframes axc-bar {
   to {

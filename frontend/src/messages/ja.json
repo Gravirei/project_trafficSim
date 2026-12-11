@@ -1063,8 +1063,12 @@
     "nav": {
       "openPage": "ページを開く",
       "openNow": "今すぐ開く",
+      "openAgain": "もう一度開く",
       "stayHere": "ここにとどまる",
       "opening": "開いています…",
+      "opened": "✓ 開きました",
+      "failed": "開きませんでした —「今すぐ開く」を試してください",
+      "alreadyHere": "✓ このページを現在表示中です",
       "staying": "ここにとどまります",
       "opensSoon": "まもなく開きます"
     },
