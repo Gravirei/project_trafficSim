@@ -194,14 +194,36 @@ describe('the page payloads', () => {
   });
 
   it('returns the release and restart annotations with the trend', async () => {
-    const res = await request(app)
-      .get('/api/analytics/trend?window=24h')
-      .set('Authorization', viewer);
-    expect(res.status).toBe(200);
-    expect(res.body.data.annotations.restarts).toEqual(['2026-12-10T09:45:58.000Z']);
-    expect(res.body.data.annotations.releases.map((r: { label: string }) => r.label)).toContain(
-      'Adaptive cyclic control deployed'
-    );
+    // The release list is fixed in the source, so the clock is pinned to a
+    // moment whose 24-hour window contains it; left alone, this assertion
+    // fails as soon as the day passes.
+    jest.useFakeTimers({
+      doNotFake: [
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'setImmediate',
+        'clearImmediate',
+        'nextTick',
+        'queueMicrotask',
+        'performance',
+        'hrtime',
+      ],
+    });
+    jest.setSystemTime(new Date('2026-12-10T12:00:00Z'));
+    try {
+      const res = await request(app)
+        .get('/api/analytics/trend?window=24h')
+        .set('Authorization', viewer);
+      expect(res.status).toBe(200);
+      expect(res.body.data.annotations.restarts).toEqual(['2026-12-10T09:45:58.000Z']);
+      expect(res.body.data.annotations.releases.map((r: { label: string }) => r.label)).toContain(
+        'Adaptive cyclic control deployed'
+      );
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('leaves out a release that falls outside the window', async () => {
