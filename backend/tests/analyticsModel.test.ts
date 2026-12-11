@@ -1,11 +1,14 @@
 import pool from '../src/config/db';
 import { AnalyticsModel, type AnalyticsFilter } from '../src/models/analytics.model';
+import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
 
 /**
  * The Analytics queries against a real database, because the part that can go
  * wrong is the SQL: the windowed wait, and the throughput derived from the
  * steps of a cumulative counter for rows that predate V017.
  */
+
+jest.setTimeout(120_000);
 
 const JUNCTION = 'osm317589883';
 const OTHER = 'osm6320312599';
@@ -74,6 +77,10 @@ async function insert(rows: Row[]): Promise<void> {
 }
 
 beforeAll(async () => {
+  // This suite writes snapshots and then asserts on what the whole database
+  // holds, so it must not run beside another suite that writes snapshots too.
+  await acquireDbLock();
+
   const rows = await pool.query<{ id: string }>(
     'SELECT id FROM junction_def WHERE id = ANY($1::text[]) ORDER BY id',
     [[JUNCTION, OTHER]]
@@ -97,6 +104,7 @@ afterAll(async () => {
   await pool.query('DELETE FROM metrics_snapshots WHERE junction_id = ANY($1::text[])', [
     [junctionId, otherId],
   ]);
+  releaseDbLock();
   await pool.end();
 });
 
