@@ -1,7 +1,7 @@
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
 import { dmSans, pixelify } from '@/app/fonts';
-import '../../marketing.css';
+import '../marketing.css';
 
 /**
  * The public site ships only the namespace its own components read. Console

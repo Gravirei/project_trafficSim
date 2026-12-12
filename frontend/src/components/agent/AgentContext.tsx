@@ -126,21 +126,6 @@ const OPEN_KEY = 'greenwave-orb-open';
 const NUDGED_KEY = 'greenwave-orb-nudged';
 const POLL_MS = 15_000;
 
-/**
- * The live conversation, kept outside React.
- *
- * A language change refreshes the server tree, and the console's client tree
- * comes back remounted with it: the console sits under the `[locale]` segment,
- * whose value is what changed. Module state is not remounted, so the answers
- * — cards, the settings line, a half-written reply — survive the switch.
- */
-const live = {
-  messages: [] as UiMessage[],
-  conversationId: null as string | null,
-  /** Whether the stored conversation has already been read. */
-  restored: false,
-};
-
 const PAGES: Array<{ prefix: string; page: string; key: string }> = [
   { prefix: '/app/inbox', page: 'page.inbox', key: 'inbox' },
   { prefix: '/app/map', page: 'page.map', key: 'map' },
@@ -222,8 +207,10 @@ export function AgentProvider({ children }: { children: ReactNode }) {
   const translate = useCallback((key: string) => translateRef.current(key), []);
 
   const [open, setOpenState] = useState(false);
-  const [messages, setMessagesState] = useState<UiMessage[]>(live.messages);
-  const [conversationId, setConversationIdState] = useState<string | null>(live.conversationId);
+  const [messages, setMessages] = useState<UiMessage[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  /** Whether the stored conversation has already been read. */
+  const restoredRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [needsYou, setNeedsYou] = useState(0);
@@ -238,20 +225,6 @@ export function AgentProvider({ children }: { children: ReactNode }) {
 
   const abortRef = useRef<AbortController | null>(null);
   const isAdmin = session?.user.role === 'ADMIN';
-
-  /** Every write goes through the store as well, so a remount reads it back. */
-  const setMessages = useCallback((change: (prev: UiMessage[]) => UiMessage[]) => {
-    setMessagesState((prev) => {
-      const next = change(prev);
-      live.messages = next;
-      return next;
-    });
-  }, []);
-
-  const setConversationId = useCallback((next: string | null) => {
-    live.conversationId = next;
-    setConversationIdState(next);
-  }, []);
 
   const setOpen = useCallback((next: boolean) => {
     setOpenState(next);
@@ -331,16 +304,16 @@ export function AgentProvider({ children }: { children: ReactNode }) {
 
   // The last conversation, so a reload does not lose the thread.
   useEffect(() => {
-    // Already read in this session: a remount must not replace what is on
-    // screen with what the server stored.
-    if (live.restored) return;
+    // Already read, or the reader has started a thread of their own: the
+    // stored conversation must not land on top of what is on screen.
+    if (restoredRef.current) return;
     let cancelled = false;
     (async () => {
       try {
         const list = await api.getAiConversations(1);
-        if (cancelled || live.restored || list.length === 0) return;
+        if (cancelled || restoredRef.current || list.length === 0) return;
         const { messages: stored } = await api.getAiConversation(list[0].id);
-        if (cancelled || live.restored) return;
+        if (cancelled || restoredRef.current) return;
         setConversationId(list[0].id);
         const restored = stored.map((message) => toUiMessage(message, translate));
         // Cards come back from the action rows, with their real status, never
@@ -365,8 +338,8 @@ export function AgentProvider({ children }: { children: ReactNode }) {
             };
           }
         }
-        setMessages(() => restored);
-        live.restored = true;
+        setMessages(restored);
+        restoredRef.current = true;
       } catch {
         // No history is not an error worth showing.
       }
@@ -377,7 +350,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
     // Deliberately not keyed on the translator: next-intl hands back a new one
     // for every locale, and re-running here would replace the live answers —
     // cards, the settings line — with the stored ones on each language change.
-  }, [api, setConversationId, setMessages, translate]);
+  }, [api, translate]);
 
   const page = useMemo(() => pageFor(pathname), [pathname]);
 
@@ -415,7 +388,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
 
       // From here the thread is the reader's, not the stored one: a restore
       // still on its way must not land on top of it.
-      live.restored = true;
+      restoredRef.current = true;
 
       const userId = `u${Date.now()}`;
       const aiId = `a${Date.now()}`;
@@ -557,29 +530,18 @@ export function AgentProvider({ children }: { children: ReactNode }) {
           setAnnouncement(t('announce.answered'));
         });
     },
-    [
-      api,
-      busy,
-      conversationId,
-      junctionCode,
-      pathname,
-      preferences,
-      setConversationId,
-      setMessages,
-      setOpen,
-      t,
-    ]
+    [api, busy, conversationId, junctionCode, pathname, preferences, setOpen, t]
   );
 
   const newConversation = useCallback(() => {
     abortRef.current?.abort();
     setBusy(false);
     setConversationId(null);
-    setMessages(() => []);
-    // A new thread must not be replaced by the stored one on the next mount.
-    live.restored = true;
+    setMessages([]);
+    // A new thread must not be replaced by the stored one.
+    restoredRef.current = true;
     setAnnouncement('');
-  }, [setConversationId, setMessages]);
+  }, []);
 
   const replaceCard = useCallback(
     (messageId: string, index: number, card: UiCard) => {
