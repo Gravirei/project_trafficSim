@@ -464,13 +464,17 @@ const audit: ToolDefinition = {
     const to = args.to ? new Date(args.to) : new Date();
     if (to.getTime() < from.getTime()) throw new ToolError('"to" is before "from".');
 
+    // A maintainer reads the history of the junctions they cover: rows that
+    // name no junction are never theirs, and the raw payload is an
+    // administrator's — they get a line saying what it was.
+    const admin = ctx.role === 'ADMIN';
     const result = await pool.query<{
       action: string;
       at: Date;
       actor: string | null;
       role: string | null;
       code: string | null;
-      after: unknown;
+      after: { via?: string; reason?: string } | null;
     }>(
       `SELECT a.action, a.created_at AS at, u.username AS actor, a.actor_role AS role,
               j.code AS code, a.after
@@ -479,22 +483,33 @@ const audit: ToolDefinition = {
          LEFT JOIN junction_def j ON j.id = a.junction_id
         WHERE a.created_at >= $1 AND a.created_at <= $2
           AND ($3::text[] IS NULL OR a.junction_id = ANY($3::text[]))
+          AND ($5 OR a.junction_id IS NOT NULL)
         ORDER BY a.created_at DESC
         LIMIT $4`,
-      [from, to, ctx.junctionIds, args.limit]
+      [from, to, ctx.junctionIds, args.limit, admin]
     );
 
     return {
       from: from.toISOString(),
       to: to.toISOString(),
-      entries: result.rows.map((row) => ({
-        at: row.at.toISOString(),
-        action: row.action,
-        junction: row.code,
-        by: row.actor,
-        role: row.role,
-        after: row.after,
-      })),
+      entries: result.rows.map((row) => {
+        const entry = {
+          at: row.at.toISOString(),
+          action: row.action,
+          junction: row.code,
+          by: row.actor,
+          role: row.role,
+        };
+        if (admin) return { ...entry, after: row.after };
+        const via = row.after?.via;
+        const reason = row.after?.reason;
+        return {
+          ...entry,
+          summary: [row.action, via ? `via ${via}` : null, reason ? `“${reason}”` : null]
+            .filter(Boolean)
+            .join(' · '),
+        };
+      }),
     };
   },
 };

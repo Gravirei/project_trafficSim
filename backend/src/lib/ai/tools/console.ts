@@ -327,15 +327,32 @@ const listInboxTool: ToolDefinition = {
 const getAiStatusTool: ToolDefinition = {
   name: 'get_ai_status',
   description:
-    'How the AI layer is set up, as an operator sees it: autonomy, what it may do, the safety limits, which junctions it covers and what it has spent today. Never the API key.',
+    "How the AI layer is set up, as an operator sees it: autonomy, what it may do, the safety limits, which junctions it covers and what it has spent today. Never the API key. A maintainer is told only whether the AI is on, its autonomy, and whether their junctions are in its scope; the spend, the cap, the model and the provider are an administrator's.",
   schema: z.object({}).strict(),
   parameters: objectSchema({}),
   readOnly: true,
   group: 'ai',
   keywords: ['ai', 'autonomy', 'limits', 'capabilities', 'spend', 'budget', 'model', 'status'],
-  async run(): Promise<ToolOutput> {
+  async run(ctx): Promise<ToolOutput> {
     const [config, spend] = await Promise.all([AiModel.getPublicConfig(), AiModel.spendToday()]);
     if (!config) return { configured: false };
+
+    if (ctx.role !== 'ADMIN') {
+      // AI control is an administrator's page. What helps a maintainer is
+      // whether the AI is running and whether it covers their junctions.
+      const mine = ctx.junctionIds ?? [];
+      const scope = config.junctionScope;
+      return {
+        configured: true,
+        aiOn: config.capabilities.orb && config.autonomy !== 'off',
+        autonomy: config.autonomy,
+        scopeCoversEveryJunction: scope.length === 0,
+        myJunctionsInScope:
+          scope.length === 0 ? mine.length : mine.filter((id) => scope.includes(id)).length,
+        myJunctions: mine.length,
+      };
+    }
+
     return {
       configured: true,
       autonomy: config.autonomy,

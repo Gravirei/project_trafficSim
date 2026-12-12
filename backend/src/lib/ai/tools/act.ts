@@ -4,10 +4,17 @@ import { InboxModel } from '../../../models/inbox.model';
 import { ExperimentRunner, seedFrom } from '../../../engine/experimentRunner';
 import { simServer } from '../../../engine/simServer';
 import { actionOf, mayPropose } from '../agentConfig';
+import { actorName } from '../../timing/notify';
 import { safetyCheck } from '../safety';
 import { detectLanguage } from '../../i18n/language';
 import { requireJunction } from './lookup';
-import { ToolError, objectSchema, type ToolDefinition, type ToolOutput } from './types';
+import {
+  ToolError,
+  objectSchema,
+  type ToolContext,
+  type ToolDefinition,
+  type ToolOutput,
+} from './types';
 
 /**
  * The three tools that write something.
@@ -92,6 +99,7 @@ const runExperiment: ToolDefinition = {
   readOnly: false,
   group: 'analytics',
   keywords: ['experiment', 'simulate', 'sandbox', 'test', 'compare'],
+  allowed: (ctx) => ctx.role === 'ADMIN' || (ctx.permissions ?? []).includes('control'),
   async run(ctx, args): Promise<ToolOutput> {
     if (!ctx.config.capabilities.test) {
       throw new ToolError('Simulator tests are turned off in AI control.');
@@ -160,6 +168,42 @@ function riskFor(kind: (typeof ACTION_KINDS)[number]): 'low' | 'medium' {
   return kind === 'timing' || kind === 'prefer' || kind === 'wave' ? 'medium' : 'low';
 }
 
+/**
+ * Why this account may not put this kind of proposal in the inbox, or null.
+ *
+ * A maintainer needs the permission the proposal would use: mode for a mode
+ * change (and manual for Manual), timing for a timing change or a phase
+ * preference, control for a work order. A rule change touches the whole
+ * network and a green wave spans junctions, so those stay an administrator's.
+ */
+function proposalRefusal(
+  ctx: ToolContext,
+  kind: string,
+  action: Record<string, unknown>
+): string | null {
+  if (ctx.role === 'ADMIN') return null;
+  const held = ctx.permissions ?? [];
+  if (kind === 'rule' || kind === 'wave') {
+    return `Only an administrator may propose a ${kind} change.`;
+  }
+  if (kind === 'timing' || kind === 'prefer') {
+    return held.includes('timing') ? null : 'Proposing a timing change needs "Edit timing plans".';
+  }
+  if (kind === 'mode') {
+    if (!held.includes('mode')) return 'Proposing a mode change needs the mode permission.';
+    if (action.mode === 'manual' && !held.includes('manual')) {
+      return 'Proposing Manual needs "Hold and advance phases in manual".';
+    }
+    return null;
+  }
+  if (kind === 'wo') {
+    return held.includes('control')
+      ? null
+      : 'Proposing a work order needs "Take control and operate".';
+  }
+  return `There is no kind of proposal called "${kind}".`;
+}
+
 const proposeChange: ToolDefinition = {
   name: 'propose_change',
   description:
@@ -206,6 +250,11 @@ const proposeChange: ToolDefinition = {
   readOnly: false,
   group: 'ai',
   keywords: ['propose', 'suggestion', 'suggest', 'change'],
+  // Offered to a maintainer who holds a permission some proposal would use;
+  // the kind is checked against the permissions when it is called.
+  allowed: (ctx) =>
+    ctx.role === 'ADMIN' ||
+    (ctx.permissions ?? []).some((p) => ['mode', 'timing', 'control'].includes(p)),
   async run(ctx, args): Promise<ToolOutput> {
     const action = actionOf(args.kind);
     if (action && !mayPropose(ctx.config, action)) {
@@ -213,6 +262,8 @@ const proposeChange: ToolDefinition = {
         `${args.kind} changes by the AI are switched off in AI control. Nothing was proposed.`
       );
     }
+    const refusal = proposalRefusal(ctx, args.kind, args.action);
+    if (refusal) throw new ToolError(refusal);
     if (args.kind === 'rule' ? args.code !== undefined : args.code === undefined) {
       throw new ToolError(
         args.kind === 'rule'
@@ -232,12 +283,18 @@ const proposeChange: ToolDefinition = {
       JSON.stringify(args.action)
     )}`;
 
+    // An administrator reading the inbox sees who asked for it.
+    const why = [...args.why];
+    if (ctx.role !== 'ADMIN') {
+      why.push(`Proposed via the assistant by ${await actorName(ctx.userId)}.`);
+    }
+
     const suggestion = await InboxModel.upsertSuggestion({
       key,
       kind: args.kind,
       junctionIds: junctionId ? [junctionId] : [],
       title: args.title,
-      why: args.why,
+      why,
       // The model wrote this prose, so it cannot be keyed; the row says which
       // language it is in and the console tells the reader when that is not
       // the language they are reading in.
@@ -290,6 +347,7 @@ const draftWorkOrder: ToolDefinition = {
   readOnly: false,
   group: 'ai',
   keywords: ['work order', 'draft', 'field team'],
+  allowed: (ctx) => ctx.role === 'ADMIN' || (ctx.permissions ?? []).includes('control'),
   async run(ctx, args): Promise<ToolOutput> {
     if (!mayPropose(ctx.config, 'wo')) {
       throw new ToolError(

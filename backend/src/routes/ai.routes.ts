@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { AiModel } from '../models/ai.model';
+import { UserModel } from '../models/user.model';
 import { actionsSwitchedOff, expireSuggestions } from '../lib/ai/policySwitch';
 import { AiChatModel } from '../models/aiChat.model';
 import { AiActionModel } from '../models/aiAction.model';
@@ -559,6 +560,7 @@ router.post(
         userId: user.id,
         role: user.role,
         junctionIds: await controllableJunctionIds(user.id, user.role),
+        permissions: user.role === 'ADMIN' ? [] : await UserModel.permissions(user.id),
         config: publicConfig,
         conversationId,
         experimentRuns,

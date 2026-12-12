@@ -15,6 +15,8 @@ export interface ToolContext {
   role: Role;
   /** Junctions this caller may act on; null means every junction. */
   junctionIds: string[] | null;
+  /** What a maintainer holds; an administrator holds none and passes anyway. */
+  permissions?: string[];
   config: AgentConfig;
   conversationId: string | null;
   /** Sandbox runs already spent in this conversation. */
