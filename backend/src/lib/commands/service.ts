@@ -86,7 +86,14 @@ export async function executeCommand(
     actorRole: entry.actorRole,
     junctionId: id,
     action: `command.${entry.action}`,
-    before: before && { mode: before.mode, phase: before.phase, interval: before.interval },
+    // The plan a timing change replaced goes in with it, so the console can
+    // show what moved and offer to put it back.
+    before: before && {
+      mode: before.mode,
+      phase: before.phase,
+      interval: before.interval,
+      ...(entry.command.kind === 'setTiming' && planBefore ? { plan: planBefore } : {}),
+    },
     after: {
       ...(result.status as object),
       via: entry.via,
@@ -109,6 +116,7 @@ export async function executeCommand(
         before: planBefore,
         after,
         ...(entry.reason ? { reason: entry.reason } : {}),
+        ...(entry.via ? { via: entry.via } : {}),
       });
     }
   }

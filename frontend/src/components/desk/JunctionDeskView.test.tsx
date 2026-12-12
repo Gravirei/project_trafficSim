@@ -68,6 +68,18 @@ vi.mock('./useJunctionFeed', () => ({ useJunctionFeed: () => feed.value }));
 
 vi.mock('./DeskCanvas', () => ({ DeskCanvas: () => null }));
 vi.mock('./AiPanel', () => ({ AiPanel: () => null }));
+// The timing plan is read from the API; this suite is about the mode buttons.
+vi.mock('./timing/useTimingData', () => ({
+  useTimingData: () => ({
+    plan: null,
+    suggest: null,
+    history: [],
+    loading: true,
+    error: null,
+    historyHidden: true,
+    refresh: vi.fn(),
+  }),
+}));
 
 const account = vi.hoisted(() => ({
   current: null as null | {

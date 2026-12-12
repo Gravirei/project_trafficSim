@@ -69,6 +69,11 @@ import type {
   ApiLoginResponse,
   ApiSnapshot,
   ApiSparkPoint,
+  ApiTimingHistoryRow,
+  ApiTimingPatch,
+  ApiTimingPlan,
+  ApiTimingSuggestion,
+  ApiTimingTest,
 } from './types';
 
 export class ApiError extends Error {
@@ -146,6 +151,12 @@ export interface ApiClient {
   getJunctionLinks(): Promise<ApiJunctionLink[]>;
   getJunction(id: string): Promise<ApiJunction>;
   getSnapshot(id: string): Promise<ApiSnapshot>;
+  getTiming(id: string): Promise<ApiTimingPlan>;
+  updateTiming(id: string, patch: ApiTimingPatch): Promise<ApiTimingPlan>;
+  suggestTiming(id: string): Promise<ApiTimingSuggestion>;
+  testTiming(id: string, draft: ApiTimingPatch): Promise<ApiTimingTest>;
+  undoTiming(id: string): Promise<ApiTimingPlan>;
+  getTimingHistory(id: string): Promise<ApiTimingHistoryRow[]>;
   getEvents(id: string, sinceMs?: number, limit?: number): Promise<ApiEvent[]>;
   getSpark(id: string): Promise<ApiSparkPoint[]>;
   getAnalyticsSummary(window?: AnalyticsWindow, junctionId?: string): Promise<ApiAnalyticsSummary>;
@@ -529,6 +540,44 @@ export function createApi(opts: ApiClientOptions): ApiClient {
     },
     getSnapshot: async (id) => {
       const res = await call<{ data: ApiSnapshot }>('GET', `/api/junctions/${id}/snapshot`);
+      return res.data;
+    },
+    getTiming: async (id) => {
+      const res = await call<{ data: ApiTimingPlan }>('GET', `/api/junctions/${id}/timing`);
+      return res.data;
+    },
+    updateTiming: async (id, patch) => {
+      const res = await call<{ data: ApiTimingPlan }>('PUT', `/api/junctions/${id}/timing`, patch);
+      return res.data;
+    },
+    suggestTiming: async (id) => {
+      const res = await call<{ data: ApiTimingSuggestion }>(
+        'GET',
+        `/api/junctions/${id}/timing/suggest`
+      );
+      return res.data;
+    },
+    testTiming: async (id, draft) => {
+      const res = await call<{ data: ApiTimingTest }>(
+        'POST',
+        `/api/junctions/${id}/timing/test`,
+        draft
+      );
+      return res.data;
+    },
+    undoTiming: async (id) => {
+      const res = await call<{ data: ApiTimingPlan }>(
+        'POST',
+        `/api/junctions/${id}/timing/undo`,
+        {}
+      );
+      return res.data;
+    },
+    getTimingHistory: async (id) => {
+      const res = await call<{ data: ApiTimingHistoryRow[] }>(
+        'GET',
+        `/api/junctions/${id}/timing/history`
+      );
       return res.data;
     },
     getEvents: async (id, sinceMs = 0, limit = 70) => {

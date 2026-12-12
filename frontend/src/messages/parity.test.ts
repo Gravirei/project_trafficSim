@@ -57,6 +57,9 @@ const ALLOWED_SAME = [
   /^marketing\.modes\.rows\.ai\.name$/,
   /^desk\.mode\.ai$/,
   /^desk\.fleet\.cng$/,
+  // The phase badge: "P1", the same label the API's own messages already use
+  // in every language.
+  /^timing\.phase$/,
 ];
 
 const allowedSame = (key: string): boolean => ALLOWED_SAME.some((pattern) => pattern.test(key));

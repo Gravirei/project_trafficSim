@@ -22,6 +22,15 @@ const THROUGH_SHARE = 0.8;
 /** Days of history the fallback flow is measured over. */
 export const FLOW_DAYS = 7;
 
+export interface PhaseMove {
+  /** The leg the traffic arrives on. */
+  leg: number;
+  /** Vehicles per hour this phase takes from that leg. */
+  flow: number;
+  /** Lanes the phase has for it; a right turn that runs on its own has one. */
+  lanes: number;
+}
+
 export interface PhaseFlow {
   idx: number;
   name: string;
@@ -29,6 +38,8 @@ export interface PhaseFlow {
   /** Vehicles per hour on the busiest movement this phase serves. */
   flow: number;
   lanes: number;
+  /** Every leg the phase serves, so the console estimates with the same numbers. */
+  moves: PhaseMove[];
 }
 
 /** Where the flow came from, so the console can say what it is showing. */
@@ -40,6 +51,8 @@ export interface Suggestion {
   source: FlowSource;
   days: number;
   phases: PhaseFlow[];
+  /** Vehicles per hour arriving on each leg, before any phase takes its share. */
+  legs: number[];
 }
 
 /** Vehicles per hour arriving on each leg. */
@@ -63,33 +76,44 @@ async function legFlows(junction: JunctionDef): Promise<{ flows: number[]; sourc
   };
 }
 
-/** The movements each phase serves, with the traffic and lanes behind them. */
-function phaseFlows(junction: JunctionDef, legFlow: number[]): PhaseFlow[] {
+/**
+ * The movements each phase serves, with the traffic and lanes behind them.
+ *
+ * A leg's traffic is shared between the phases that serve it. Where the right
+ * turns of a leg run in a phase of their own they take a fifth of the leg, and
+ * the phase that does not serve them takes the rest. A phase that serves a
+ * leg's right turns too carries all of it.
+ */
+export function phaseFlows(junction: JunctionDef, legFlow: number[]): PhaseFlow[] {
   const lanes = buildJunctionGeometry(
     junction.leg_angles,
     Number(junction.geometry.hw ?? 34)
   ).lanes;
-  const hasTurns = junction.phases.some((phase) => phase.moves.some(([, move]) => move === 'R'));
+  const rightTurnLegs = new Set<number>();
+  for (const phase of junction.phases) {
+    for (const [leg, move] of phase.moves) if (move === 'R') rightTurnLegs.add(leg);
+  }
 
   return junction.phases.map((phase, idx) => {
-    let worst = 0;
-    let worstLanes = lanes;
+    const served = new Map<number, { right: boolean; other: boolean }>();
     for (const [leg, move] of phase.moves) {
-      const share = move === 'R' ? TURN_SHARE : move === 'T' && hasTurns ? THROUGH_SHARE : 1;
-      const flow = (legFlow[leg] ?? 0) * share;
-      const moveLanes = move === 'R' ? 1 : lanes;
-      if (flow / moveLanes > worst / worstLanes) {
-        worst = flow;
-        worstLanes = moveLanes;
-      }
+      const entry = served.get(leg) ?? { right: false, other: false };
+      if (move === 'R') entry.right = true;
+      else entry.other = true;
+      served.set(leg, entry);
     }
-    return {
-      idx,
-      name: phase.name,
-      kind: phase.dur,
-      flow: Math.round(worst),
-      lanes: worstLanes,
-    };
+
+    const moves: PhaseMove[] = [...served].map(([leg, { right, other }]) => {
+      const alone = right && !other;
+      const share = alone ? TURN_SHARE : right || !rightTurnLegs.has(leg) ? 1 : THROUGH_SHARE;
+      return { leg, flow: Math.round((legFlow[leg] ?? 0) * share), lanes: alone ? 1 : lanes };
+    });
+
+    let worst: PhaseMove = { leg: 0, flow: 0, lanes };
+    for (const move of moves) {
+      if (move.flow / move.lanes > worst.flow / worst.lanes) worst = move;
+    }
+    return { idx, name: phase.name, kind: phase.dur, flow: worst.flow, lanes: worst.lanes, moves };
   });
 }
 
@@ -123,5 +147,5 @@ export async function suggestFor(junction: JunctionDef): Promise<Suggestion> {
   const plan = simServer.plan(junction.id);
   const clearance = { yellow: plan?.yellow ?? 3, allred: plan?.allred ?? 2 };
   const { greens, cycle } = suggestGreens(phases, clearance);
-  return { greens, cycle, source, days: FLOW_DAYS, phases };
+  return { greens, cycle, source, days: FLOW_DAYS, phases, legs: flows.map(Math.round) };
 }

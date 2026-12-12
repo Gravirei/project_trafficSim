@@ -1,13 +1,19 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useJunctionFeed } from './useJunctionFeed';
 import { DeskCanvas } from './DeskCanvas';
 import { AiPanel } from './AiPanel';
+import { CyclePreview } from './timing/CyclePreview';
+import { TimingEditor } from './timing/TimingEditor';
+import { TimingHistoryCard } from './timing/TimingHistoryCard';
+import { TimingPlanCard } from './timing/TimingPlanCard';
+import { useTimingData } from './timing/useTimingData';
 import { buildJunctionGeometry } from '@/lib/sim/junctionGeometry';
 import type { Mode } from '@/lib/sim/types';
+import { valuesFromApi, valuesFromPlan, type TimingValues } from '@/lib/timing/plan';
 
 const MODES: Mode[] = ['fixed', 'actuated', 'manual', 'ai'];
 /** Starting demand per approach; matches the backend's live default (DEFAULT_DEMAND[0]). */
@@ -38,15 +44,28 @@ interface JunctionDeskViewProps {
 
 export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDeskViewProps) {
   const t = useTranslations('desk');
+  const tTiming = useTranslations('timing');
   const format = useFormatter();
   const { session, status } = useSession();
   const feed = useJunctionFeed(junctionId);
+  const timing = useTimingData(junctionId);
   const [simOpen, setSimOpen] = useState(false);
   const [demand, setDemand] = useState<number[]>([]);
   const [preemptLeg, setPreemptLeg] = useState(0);
   const [labels, setLabels] = useState(true);
   const [detectors, setDetectors] = useState(true);
   const [paths, setPaths] = useState(false);
+  /** The window shows the live junction or the fixed-mode cycle. */
+  const [view, setView] = useState<'live' | 'preview'>('live');
+  /** The view to go back to when the editor closes. */
+  const viewBefore = useRef<'live' | 'preview' | null>(null);
+  const [editor, setEditor] = useState<{ open: boolean; initial: TimingValues | null }>({
+    open: false,
+    initial: null,
+  });
+  /** The draft the editor is playing, for the cycle preview. */
+  const [draft, setDraft] = useState<TimingValues | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const def = feed.def;
   const snapshot = feed.snapshot;
@@ -74,10 +93,46 @@ export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDesk
     () => (def ? buildJunctionGeometry(def.legs, (def.hw as number) ?? 34) : null),
     [def]
   );
+  const planValues = useMemo(
+    () => (timing.plan ? valuesFromPlan(timing.plan) : null),
+    [timing.plan]
+  );
 
   useEffect(() => {
     setDemand(def ? def.legs.map(() => DEFAULT_APPROACH_DEMAND) : []);
   }, [def]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2800);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const notify = useCallback((message: string) => setToast(message), []);
+  const onDraft = useCallback((next: TimingValues | null) => setDraft(next), []);
+
+  const openEditor = useCallback(
+    (initial: TimingValues | null = null) => {
+      viewBefore.current = view;
+      setEditor({ open: true, initial });
+      // The draft is played on the cycle preview while the editor is open.
+      setView('preview');
+    },
+    [view]
+  );
+
+  const closeEditor = useCallback(() => {
+    setEditor({ open: false, initial: null });
+    setDraft(null);
+    if (viewBefore.current) setView(viewBefore.current);
+    viewBefore.current = null;
+  }, []);
+
+  const chooseView = (next: 'live' | 'preview') => {
+    // A view picked by hand stands, also when the editor closes.
+    viewBefore.current = null;
+    setView(next);
+  };
 
   if (!def || !geometry) {
     return (
@@ -87,6 +142,7 @@ export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDesk
     );
   }
 
+  const mode = (snapshot?.mode ?? 'actuated') as Mode;
   const interval = snapshot?.interval ?? 'G';
   const phase = snapshot?.phase ?? 0;
   const phaseT = snapshot?.phaseT ?? 0;
@@ -116,40 +172,74 @@ export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDesk
             <span>
               {def.code} · {def.name}
             </span>
-            <span className="r" role="group" aria-label={t('overlays')}>
-              <button
-                type="button"
-                className="toggle"
-                aria-pressed={labels}
-                onClick={() => setLabels((v) => !v)}
-              >
-                {t('overlayQueues')}
-              </button>
-              <button
-                type="button"
-                className="toggle"
-                aria-pressed={detectors}
-                onClick={() => setDetectors((v) => !v)}
-              >
-                {t('overlayDetectors')}
-              </button>
-              <button
-                type="button"
-                className="toggle"
-                aria-pressed={paths}
-                onClick={() => setPaths((v) => !v)}
-              >
-                {t('overlayPaths')}
-              </button>
+            <span className="r">
+              <span role="group" aria-label={tTiming('preview.view')}>
+                <button
+                  type="button"
+                  className="toggle"
+                  aria-pressed={view === 'live'}
+                  onClick={() => chooseView('live')}
+                >
+                  {tTiming('preview.live')}
+                </button>
+                <button
+                  type="button"
+                  className="toggle"
+                  aria-pressed={view === 'preview'}
+                  disabled={!planValues}
+                  onClick={() => chooseView('preview')}
+                >
+                  {tTiming('preview.title')}
+                </button>
+              </span>
+              {view === 'live' && (
+                <span role="group" aria-label={t('overlays')}>
+                  <button
+                    type="button"
+                    className="toggle"
+                    aria-pressed={labels}
+                    onClick={() => setLabels((v) => !v)}
+                  >
+                    {t('overlayQueues')}
+                  </button>
+                  <button
+                    type="button"
+                    className="toggle"
+                    aria-pressed={detectors}
+                    onClick={() => setDetectors((v) => !v)}
+                  >
+                    {t('overlayDetectors')}
+                  </button>
+                  <button
+                    type="button"
+                    className="toggle"
+                    aria-pressed={paths}
+                    onClick={() => setPaths((v) => !v)}
+                  >
+                    {t('overlayPaths')}
+                  </button>
+                </span>
+              )}
             </span>
           </div>
-          <DeskCanvas
-            def={def}
-            snapshot={snapshot}
-            labels={labels}
-            detectors={detectors}
-            paths={paths}
-          />
+          {view === 'preview' && planValues ? (
+            <div className="desk-canvaswrap">
+              <CyclePreview
+                def={def}
+                current={planValues}
+                draft={draft}
+                legs={timing.suggest?.legs ?? []}
+              />
+            </div>
+          ) : (
+            <DeskCanvas
+              def={def}
+              snapshot={snapshot}
+              labels={labels}
+              detectors={detectors}
+              paths={paths}
+            />
+          )}
         </section>
 
         <div className="desk-row">
@@ -429,8 +519,58 @@ export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDesk
           </div>
         </section>
 
+        <TimingPlanCard
+          junctionId={junctionId}
+          code={def.code}
+          mode={mode}
+          plan={timing.plan}
+          suggest={timing.suggest}
+          loading={timing.loading}
+          error={timing.error}
+          onEdit={() => openEditor()}
+          onChanged={() => void timing.refresh()}
+          notify={notify}
+        />
+
+        {!timing.historyHidden && (
+          <TimingHistoryCard
+            history={timing.history}
+            canEdit={timing.plan?.canEdit ?? false}
+            mode={mode}
+            phaseNames={timing.plan?.phases.map((phase) => phase.name) ?? []}
+            onUndo={(row) => openEditor(row.plan?.before ? valuesFromApi(row.plan.before) : null)}
+          />
+        )}
+
         <AiPanel junctionId={junctionId} canCommand={canCommand} />
       </aside>
+
+      {editor.open && timing.plan && timing.suggest && (
+        <TimingEditor
+          junctionId={junctionId}
+          code={def.code}
+          def={def}
+          mode={mode}
+          plan={timing.plan}
+          suggest={timing.suggest}
+          isAdmin={session?.user.role === 'ADMIN'}
+          initial={editor.initial}
+          onDraft={onDraft}
+          onClose={closeEditor}
+          onApplied={(message) => {
+            void timing.refresh();
+            closeEditor();
+            notify(message);
+          }}
+          notify={notify}
+        />
+      )}
+
+      {toast && (
+        <div className="tm-toast" role="status">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

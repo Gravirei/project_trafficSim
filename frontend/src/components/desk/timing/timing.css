@@ -1,0 +1,951 @@
+/* ---------- junction desk: the timing plan ----------
+ * The plan card, its notices, the history, the cycle preview and the editor
+ * drawer. Every rule is scoped to .tm so nothing here reaches the rest of the
+ * desk, and every colour is one of the console's tokens.
+ */
+
+.gw-console .tm .tm-hint {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.gw-console .tm .tm-lbl,
+.gw-console .tm-preview .tm-lbl {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.gw-console .tm .panel-b {
+  display: grid;
+  gap: 10px;
+}
+
+/* ---- the plan table ---- */
+
+.gw-console .tm .tm-table {
+  display: grid;
+  border: 1.5px solid var(--rule);
+}
+
+.gw-console .tm .tm-table > div {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 46px 74px 40px;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  border-bottom: 1.5px dashed var(--rule);
+  font-size: 11.5px;
+  line-height: 1.25;
+}
+
+.gw-console .tm .tm-table > div:last-child {
+  border-bottom: 0;
+}
+
+.gw-console .tm .tm-table .ph {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  border-bottom: 1.5px solid var(--rule);
+}
+
+.gw-console .tm .tm-table b {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.gw-console .tm .tm-table b.dim {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.gw-console .tm .tm-table .pn {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+
+.gw-console .tm .tm-table .rng {
+  display: grid;
+}
+
+.gw-console .tm .tm-table .rng small {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10.5px;
+  color: #8e9bff;
+}
+
+.gw-console .tm .tm-table .ld {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.gw-console .tm .tm-plan {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gw-console .tm .tm-plan div {
+  border: 1.5px solid var(--rule);
+  padding: 7px 8px;
+  display: grid;
+  gap: 2px;
+}
+
+.gw-console .tm .tm-plan b {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.gw-console .tm .tm-plan span {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.gw-console .tm .tm-uses,
+.gw-console .tm-drawer .tm-uses {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  padding: 8px 10px;
+  border-left: 3px solid var(--mint-2);
+  background: color-mix(in srgb, var(--mint) 7%, transparent);
+}
+
+.gw-console .tm .tm-uses.adapt,
+.gw-console .tm-drawer .tm-uses.adapt {
+  border-left-color: #7d8cff;
+  background: color-mix(in srgb, #7d8cff 8%, transparent);
+}
+
+.gw-console .tm .tm-editrow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.gw-console .tm .tm-editrow .tm-hint {
+  flex: 1;
+  min-width: 180px;
+}
+
+.gw-console .tm .tm-readonly {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.gw-console .tm .tm-readonly::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  margin-top: 3px;
+  background: var(--ink-3);
+  clip-path: polygon(50% 0, 100% 35%, 100% 100%, 0 100%, 0 35%);
+  flex: none;
+}
+
+/* ---- notices ---- */
+
+.gw-console .tm .tm-notice,
+.gw-console .tm .tm-aireq {
+  border: 2px solid #f2c14b;
+  background: color-mix(in srgb, #f2c14b 9%, transparent);
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.gw-console .tm .tm-aireq {
+  border-color: #7d8cff;
+  background: color-mix(in srgb, #7d8cff 10%, transparent);
+}
+
+.gw-console .tm .tm-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+
+.gw-console .tm .tm-row b {
+  flex: 1;
+}
+
+.gw-console .tm .tm-diff,
+.gw-console .tm-drawer .tm-diff {
+  display: grid;
+  gap: 4px;
+}
+
+.gw-console .tm .tm-drow,
+.gw-console .tm-drawer .tm-drow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 62px 16px 62px;
+  gap: 8px;
+  align-items: center;
+  font-size: 12.5px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--rule);
+  background: var(--surface);
+}
+
+.gw-console .tm .tm-drow .a,
+.gw-console .tm-drawer .tm-drow .a {
+  color: var(--ink-3);
+  text-decoration: line-through;
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+
+.gw-console .tm .tm-drow .b,
+.gw-console .tm-drawer .tm-drow .b {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+}
+
+.gw-console .tm .tm-drow .arr,
+.gw-console .tm-drawer .tm-drow .arr {
+  color: var(--ink-3);
+  text-align: center;
+}
+
+/* ---- history ---- */
+
+.gw-console .tm .tm-hist {
+  display: grid;
+}
+
+.gw-console .tm .tm-hist > div {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1.5px dashed var(--rule);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.gw-console .tm .tm-hist > div:last-child {
+  border-bottom: 0;
+}
+
+.gw-console .tm .tm-hist .t {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.gw-console .tm .tm-linkbtn,
+.gw-console .tm-drawer .tm-linkbtn {
+  border: 0;
+  background: none;
+  color: var(--good-ink);
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+/* ---- cycle preview ---- */
+
+.gw-console .tm-preview {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 12px 14px 16px;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.gw-console .tm-preview .tm-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gw-console .tm-preview .tm-preview-head .tm-lbl {
+  flex: 1;
+}
+
+.gw-console .tm-jx {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 440px;
+  background: var(--jx-bg);
+  border: 1.5px solid var(--rule);
+
+  --jx-bg: #e4e8f7;
+  --road: #5b638f;
+  --kerb: #c3c9e6;
+  --mk: rgba(255, 255, 255, 0.92);
+  --dot: rgba(40, 52, 140, 0.13);
+  --head: #141833;
+  --tag: var(--surface);
+  --tagline: var(--rule);
+  --arw: rgba(255, 255, 255, 0.55);
+}
+
+[data-theme='dark'] .gw-console .tm-jx {
+  --jx-bg: #0e1440;
+  --road: #262f6e;
+  --kerb: #3c4794;
+  --mk: rgba(226, 232, 255, 0.78);
+  --dot: rgba(160, 175, 255, 0.1);
+  --head: #070a1f;
+  --tag: #141b52;
+  --tagline: #34409a;
+  --arw: rgba(226, 232, 255, 0.4);
+}
+
+.gw-console .tm-jx .road {
+  fill: var(--road);
+}
+
+.gw-console .tm-jx .kerb {
+  fill: var(--kerb);
+}
+
+.gw-console .tm-jx .dot {
+  fill: var(--dot);
+}
+
+.gw-console .tm-jx .zebra,
+.gw-console .tm-jx .mk {
+  fill: var(--mk);
+}
+
+.gw-console .tm-jx .mkl {
+  stroke: var(--mk);
+  stroke-width: 2;
+}
+
+.gw-console .tm-jx .mkd {
+  stroke: var(--mk);
+  stroke-width: 2;
+  stroke-dasharray: 12 10;
+  opacity: 0.8;
+}
+
+.gw-console .tm-jx .arw {
+  fill: none;
+  stroke: var(--arw);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 0.15s;
+}
+
+.gw-console .tm-jx .arw.lit {
+  filter: drop-shadow(0 0 3px currentColor);
+}
+
+.gw-console .tm-jx .head {
+  fill: var(--head);
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 1.2;
+}
+
+.gw-console .tm-jx .tag {
+  fill: var(--tag);
+  stroke: var(--tagline);
+  stroke-width: 1.5;
+}
+
+.gw-console .tm-jx .tagk {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  fill: var(--ink);
+  text-anchor: middle;
+}
+
+.gw-console .tm-jx .tagq {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11.5px;
+  fill: var(--ink-2);
+}
+
+.gw-console .tm-cyclebar {
+  position: relative;
+  height: 34px;
+  display: flex;
+  border: 2px solid var(--rule);
+}
+
+.gw-console .tm-cyclebar > div {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #0d1030;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.gw-console .tm-cyclebar .g {
+  background: var(--mint-2);
+}
+
+.gw-console .tm-cyclebar .y {
+  background: #f2c14b;
+}
+
+.gw-console .tm-cyclebar .r {
+  background: var(--pink-2);
+  color: #fff;
+}
+
+.gw-console .tm-cyclebar .tm-head {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 2px;
+  background: var(--ink);
+  left: 0;
+}
+
+.gw-console .tm-cycleaxis {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.gw-console .tm-playrow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.gw-console .tm-chips {
+  display: flex;
+  gap: 4px;
+}
+
+.gw-console .tm-chip {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border: 1.5px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.gw-console .tm-chip[aria-pressed='true'] {
+  border-color: var(--mint-2);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--mint) 14%, transparent);
+}
+
+.gw-console .tm-src {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border: 1.5px solid var(--rule);
+  color: var(--ink-2);
+}
+
+.gw-console .tm-src.draft {
+  border-color: #f2c14b;
+  color: var(--ink);
+  background: color-mix(in srgb, #f2c14b 16%, transparent);
+}
+
+/* ---- the editor drawer ---- */
+
+.gw-console .tm-scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 30, 0.45);
+  z-index: 70;
+}
+
+.gw-console .tm-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(620px, 100vw);
+  z-index: 71;
+  background: var(--bg);
+  border-left: 2px solid var(--rule);
+  box-shadow: -8px 0 0 var(--frame-2);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+
+.gw-console .tm-drawer .tm-dh {
+  padding: 18px 22px 14px;
+  border-bottom: 2px solid var(--rule);
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.gw-console .tm-drawer .tm-dh h2 {
+  margin: 0;
+  font-family: var(--font-pixel), ui-monospace, monospace;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.gw-console .tm-drawer .tm-dh .sub {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  margin-top: 4px;
+}
+
+.gw-console .tm-drawer .sp {
+  flex: 1;
+}
+
+.gw-console .tm-drawer .tm-xbtn {
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+}
+
+.gw-console .tm-drawer .tm-xbtn:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.gw-console .tm-drawer .tm-dbody {
+  overflow-y: auto;
+  padding: 18px 22px 28px;
+  display: grid;
+  gap: 22px;
+  align-content: start;
+}
+
+.gw-console .tm-drawer .tm-sec {
+  display: grid;
+  gap: 10px;
+}
+
+.gw-console .tm-drawer .tm-secrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gw-console .tm-drawer .tm-secrow .tm-lbl {
+  flex: 1;
+}
+
+.gw-console .tm-drawer .btn.sm {
+  padding: 5px 10px;
+  font-size: 10.5px;
+}
+
+.gw-console .tm-drawer .tm-sugg {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  padding: 8px 10px;
+  border: 1.5px dashed var(--mint-2);
+}
+
+.gw-console .tm-drawer .tm-sl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px 86px;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1.5px solid var(--rule);
+  background: var(--surface);
+}
+
+.gw-console .tm-drawer .tm-sl .n {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.gw-console .tm-drawer .tm-sl .d {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 12px;
+  color: var(--ink-3);
+  margin-top: 2px;
+  line-height: 1.45;
+}
+
+.gw-console .tm-drawer .tm-sl input[type='range'] {
+  accent-color: var(--mint-2);
+  width: 100%;
+}
+
+.gw-console .tm-drawer .tm-sl.changed {
+  border-color: #f2c14b;
+}
+
+.gw-console .tm-drawer .tm-sl.bad {
+  border-color: var(--pink-2);
+}
+
+.gw-console .tm-drawer .tm-sl .was {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--ink-3);
+  text-decoration: line-through;
+  margin-left: 6px;
+}
+
+.gw-console .tm-drawer .tm-nb {
+  display: flex;
+  align-items: center;
+  border: 2px solid var(--rule);
+  background: var(--bg);
+}
+
+.gw-console .tm-drawer .tm-nb input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px 4px 6px 8px;
+  outline: none;
+}
+
+.gw-console .tm-drawer .tm-nb span {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--ink-3);
+  padding-right: 8px;
+}
+
+.gw-console .tm-drawer .tm-nb.sm input {
+  font-size: 13px;
+  padding: 5px 4px 5px 8px;
+}
+
+.gw-console .tm-drawer .tm-nb.sm span {
+  padding-right: 6px;
+}
+
+.gw-console .tm-drawer .tm-nb.changed {
+  border-color: #f2c14b;
+}
+
+.gw-console .tm-drawer .tm-nb.bad {
+  border-color: var(--pink-2);
+}
+
+.gw-console .tm-drawer .tm-msg,
+.gw-console .tm .tm-msg {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.gw-console .tm-drawer .tm-msg.bad,
+.gw-console .tm .tm-msg.bad {
+  color: var(--hot-ink);
+}
+
+.gw-console .tm-drawer .tm-msg.warn,
+.gw-console .tm .tm-msg.warn {
+  color: var(--ink-2);
+}
+
+.gw-console .tm-drawer .tm-rg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px 14px 84px;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 12px;
+  border: 1.5px solid var(--rule);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.gw-console .tm-drawer .tm-rg.head {
+  border: 0;
+  background: none;
+  padding: 0 12px;
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.gw-console .tm-drawer .tm-rg .dash {
+  text-align: center;
+  color: var(--ink-3);
+}
+
+.gw-console .tm-drawer .tm-rviz {
+  grid-column: 1 / 5;
+  position: relative;
+  height: 12px;
+  background: var(--surface-2);
+  margin-top: 2px;
+}
+
+.gw-console .tm-drawer .tm-rviz .lim {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border: 2px solid var(--ink-2);
+  box-sizing: border-box;
+}
+
+.gw-console .tm-drawer .tm-rviz .aib {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  background: #7d8cff;
+}
+
+.gw-console .tm-drawer .tm-ainow {
+  grid-column: 1 / -1;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11.5px;
+  color: #8e9bff;
+}
+
+.gw-console .tm-drawer .tm-impact {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gw-console .tm-drawer .tm-impact div {
+  border: 1.5px solid var(--rule);
+  background: var(--surface);
+  padding: 9px 10px;
+  display: grid;
+  gap: 2px;
+}
+
+.gw-console .tm-drawer .tm-impact b {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.gw-console .tm-drawer .tm-impact span {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.gw-console .tm-drawer .tm-impact em {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.gw-console .tm-drawer .tm-impact em.good {
+  color: var(--good-ink);
+}
+
+.gw-console .tm-drawer .tm-impact em.bad {
+  color: var(--hot-ink);
+}
+
+.gw-console .tm-drawer .tm-loads {
+  display: grid;
+  gap: 6px;
+}
+
+.gw-console .tm-drawer .tm-load {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr) 54px;
+  gap: 10px;
+  align-items: center;
+  font-size: 12.5px;
+}
+
+.gw-console .tm-drawer .tm-load .track {
+  height: 10px;
+  background: var(--surface-2);
+  position: relative;
+}
+
+.gw-console .tm-drawer .tm-load .track i {
+  display: block;
+  height: 100%;
+}
+
+.gw-console .tm-drawer .tm-load .track .lim {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--ink-2);
+}
+
+.gw-console .tm-drawer .tm-load .v {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.gw-console .tm-drawer .tm-simres {
+  border: 2px solid var(--mint-2);
+  padding: 10px 12px;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  background: color-mix(in srgb, var(--mint) 7%, transparent);
+}
+
+.gw-console .tm-drawer .tm-ab {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr) 60px;
+  gap: 10px;
+  align-items: center;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.gw-console .tm-drawer .tm-ab i {
+  display: block;
+  height: 10px;
+}
+
+.gw-console .tm-drawer .tm-simsum {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.gw-console .tm-drawer .tm-prog {
+  height: 6px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.gw-console .tm-drawer .tm-prog i {
+  display: block;
+  height: 100%;
+  width: 40%;
+  background: var(--mint-2);
+  animation: tm-progress 1.2s linear infinite;
+}
+
+@keyframes tm-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+.gw-console .tm-drawer .tm-line {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.gw-console .tm-drawer .tm-fld {
+  display: grid;
+  gap: 6px;
+}
+
+.gw-console .tm-drawer .tm-fld textarea {
+  width: 100%;
+  min-height: 64px;
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 13px;
+  padding: 8px 10px;
+  border: 2px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+  resize: vertical;
+}
+
+.gw-console .tm-drawer .tm-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--rule);
+  background: var(--surface);
+}
+
+.gw-console .tm-drawer .tm-check input {
+  accent-color: var(--mint-2);
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.gw-console .tm-drawer .tm-dfoot {
+  padding: 12px 22px;
+  border-top: 2px solid var(--rule);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: var(--surface);
+}
+
+.gw-console .tm-drawer .tm-dfoot .sp {
+  flex: 1;
+}
+
+.gw-console .tm-toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 22px;
+  z-index: 90;
+  background: var(--frame-2);
+  color: #fff;
+  padding: 10px 16px;
+  font-size: 13px;
+  box-shadow: 4px 4px 0 var(--mint-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gw-console .tm-drawer .tm-prog i {
+    animation: none;
+    width: 100%;
+  }
+}

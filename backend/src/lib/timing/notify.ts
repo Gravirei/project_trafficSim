@@ -21,6 +21,8 @@ export interface TimingChangeNotice {
   before: TimingPlan;
   after: TimingPlan;
   reason?: string;
+  /** Where the change came from, e.g. `suggestion:12` when an AI request was approved. */
+  via?: string;
 }
 
 /** "P2 fixed green 14 → 20 s", one line per value that moved. */
@@ -72,6 +74,7 @@ export async function notifyTimingChange(notice: TimingChangeNotice): Promise<vo
       actor: notice.actorName,
       actorId: notice.actorId,
       reason: notice.reason ?? null,
+      via: notice.via ?? null,
       changes: lines,
       previous: {
         yellow: notice.before.yellow,

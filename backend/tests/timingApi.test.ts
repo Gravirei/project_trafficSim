@@ -169,8 +169,8 @@ describe('changing a plan', () => {
 describe('suggesting greens from traffic', () => {
   it('follows Webster and stays inside the limits', () => {
     const phases = [
-      { idx: 0, name: 'A', kind: 'thru' as const, flow: 600, lanes: 1 },
-      { idx: 1, name: 'B', kind: 'left' as const, flow: 200, lanes: 1 },
+      { idx: 0, name: 'A', kind: 'thru' as const, flow: 600, lanes: 1, moves: [] },
+      { idx: 1, name: 'B', kind: 'left' as const, flow: 200, lanes: 1, moves: [] },
     ];
     const { greens, cycle } = suggestGreens(phases, { yellow: 3, allred: 2 });
 
@@ -280,6 +280,229 @@ describe('a maintainer’s change reaches the administrators', () => {
       .post(`/api/junctions/${junctionId}/timing/undo`)
       .set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(404);
+  });
+});
+
+describe('what the desk shows', () => {
+  // Built when each test runs: the junction id is only known after beforeAll.
+  const TIMING = () => `/api/junctions/${junctionId}/timing`;
+
+  it('tells an administrator about a maintainer’s change, and nobody else', async () => {
+    const before = simServer.plan(junctionId)!;
+    await request(app)
+      .put(TIMING())
+      .set('Authorization', `Bearer ${maintainerToken}`)
+      .send({ phases: [{ idx: 0, green: 21 }], reason: 'Queue on the north approach' });
+
+    const admin = await request(app).get(TIMING()).set('Authorization', `Bearer ${adminToken}`);
+    expect(admin.body.data.canEdit).toBe(true);
+    expect(admin.body.data.notice).toMatchObject({
+      actor: MAINTAINER,
+      reason: 'Queue on the north approach',
+    });
+    expect(admin.body.data.notice.previous.phases[0]).toMatchObject({
+      idx: 0,
+      green: before.greens[0],
+    });
+    expect(admin.body.data.notice.id).toBeTruthy();
+
+    const maintainer = await request(app)
+      .get(TIMING())
+      .set('Authorization', `Bearer ${maintainerToken}`);
+    expect(maintainer.body.data.notice).toBeNull();
+    expect(maintainer.body.data.canEdit).toBe(true);
+  });
+
+  it('says the plan is read only for an account without the permission', async () => {
+    await UserModel.setPermissions(maintainerId, ['control', 'mode']);
+    const res = await request(app).get(TIMING()).set('Authorization', `Bearer ${maintainerToken}`);
+
+    expect(res.body.data.canEdit).toBe(false);
+    expect(res.body.data.widenRequest).toBeNull();
+    await UserModel.setPermissions(maintainerId, [
+      'control',
+      'mode',
+      'manual',
+      'preempt',
+      'timing',
+    ]);
+  });
+
+  it('shows the AI’s request to widen a limit to whoever may edit', async () => {
+    const suggestion = await InboxModel.upsertSuggestion({
+      key: `widen:${junctionId}:0`,
+      kind: 'timing',
+      junctionIds: [junctionId],
+      title: 'Widen P1’s longest-green limit 35 → 45 s',
+      why: ['The phase keeps maxing out'],
+      action: { phases: [{ idx: 0, maxGreen: 45 }] },
+      safety: { ok: true, text: 'inside the limits' },
+      confidence: 0.7,
+      risk: 'medium',
+      source: 'review',
+    });
+
+    const admin = await request(app).get(TIMING()).set('Authorization', `Bearer ${adminToken}`);
+    expect(admin.body.data.widenRequest).toMatchObject({ id: suggestion.id, idx: 0, to: 45 });
+    expect(admin.body.data.widenRequest.why).toEqual(['The phase keeps maxing out']);
+
+    const maintainer = await request(app)
+      .get(TIMING())
+      .set('Authorization', `Bearer ${maintainerToken}`);
+    expect(maintainer.body.data.widenRequest.id).toBe(suggestion.id);
+
+    await InboxModel.decideSuggestion(suggestion.id, 'rejected', maintainerId, 'test cleanup');
+  });
+
+  it('lets a maintainer with the permission widen the limit, and tells the administrators', async () => {
+    await request(app)
+      .put(TIMING())
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ phases: [{ idx: 1, maxGreen: 35 }] });
+    const suggestion = await InboxModel.upsertSuggestion({
+      key: `widen:${junctionId}:1`,
+      kind: 'timing',
+      junctionIds: [junctionId],
+      title: 'Widen P2’s longest-green limit 35 → 45 s',
+      why: ['The phase keeps maxing out'],
+      action: { phases: [{ idx: 1, maxGreen: 45 }] },
+      safety: { ok: true, text: 'inside the limits' },
+      confidence: 0.7,
+      risk: 'medium',
+      source: 'review',
+    });
+
+    const approve = await request(app)
+      .post(`/api/inbox/suggestions/${suggestion.id}/approve`)
+      .set('Authorization', `Bearer ${maintainerToken}`);
+    expect(approve.status).toBe(200);
+
+    const saved = await pool.query<{ max_green: string }>(
+      'SELECT max_green FROM phase_timing WHERE junction_id = $1 AND phase_idx = 1',
+      [junctionId]
+    );
+    expect(Number(saved.rows[0].max_green)).toBe(45);
+
+    // The notice says which request it approved, and the request is off the desk.
+    const notice = await pool.query<{ steps: { via?: string; actor?: string } }>(
+      "SELECT steps FROM incident WHERE kind = 'timing_changed' ORDER BY opened_at DESC LIMIT 1"
+    );
+    expect(notice.rows[0].steps.actor).toBe(MAINTAINER);
+    expect(notice.rows[0].steps.via).toBe(`suggestion:${suggestion.id}`);
+
+    const after = await request(app).get(TIMING()).set('Authorization', `Bearer ${adminToken}`);
+    expect(after.body.data.widenRequest).toBeNull();
+  });
+
+  it('lets the same maintainer keep the limit, and closes the request for everyone', async () => {
+    const suggestion = await InboxModel.upsertSuggestion({
+      key: `widen:${junctionId}:2`,
+      kind: 'timing',
+      junctionIds: [junctionId],
+      title: 'Widen P3’s longest-green limit 35 → 45 s',
+      why: ['The phase keeps maxing out'],
+      action: { phases: [{ idx: 2, maxGreen: 45 }] },
+      safety: { ok: true, text: 'inside the limits' },
+      confidence: 0.7,
+      risk: 'medium',
+      source: 'review',
+    });
+
+    const keep = await request(app)
+      .post(`/api/inbox/suggestions/${suggestion.id}/reject`)
+      .set('Authorization', `Bearer ${maintainerToken}`)
+      .send({ reason: 'Kept the limit where it is' });
+    expect(keep.status).toBe(200);
+    expect(keep.body.data.status).toBe('rejected');
+
+    const late = await request(app)
+      .post(`/api/inbox/suggestions/${suggestion.id}/approve`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(late.status).toBe(409);
+  });
+
+  it('refuses a decline to a maintainer without the permission', async () => {
+    const suggestion = await InboxModel.upsertSuggestion({
+      key: `widen:${junctionId}:3`,
+      kind: 'timing',
+      junctionIds: [junctionId],
+      title: 'Widen P4’s longest-green limit 35 → 45 s',
+      why: ['The phase keeps maxing out'],
+      action: { phases: [{ idx: 3, maxGreen: 45 }] },
+      safety: { ok: true, text: 'inside the limits' },
+      confidence: 0.7,
+      risk: 'medium',
+      source: 'review',
+    });
+    await UserModel.setPermissions(maintainerId, ['control', 'mode']);
+
+    const res = await request(app)
+      .post(`/api/inbox/suggestions/${suggestion.id}/reject`)
+      .set('Authorization', `Bearer ${maintainerToken}`)
+      .send({ reason: 'Kept the limit where it is' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toContain('Edit timing plans');
+    await UserModel.setPermissions(maintainerId, [
+      'control',
+      'mode',
+      'manual',
+      'preempt',
+      'timing',
+    ]);
+    await InboxModel.decideSuggestion(suggestion.id, 'rejected', maintainerId, 'test cleanup');
+  });
+});
+
+describe('the history of the plan', () => {
+  const HISTORY = () => `/api/junctions/${junctionId}/timing/history`;
+
+  it('shows who changed what, why, and the plan it replaced', async () => {
+    const before = simServer.plan(junctionId)!;
+    await request(app)
+      .put(`/api/junctions/${junctionId}/timing`)
+      .set('Authorization', `Bearer ${maintainerToken}`)
+      .send({ phases: [{ idx: 0, green: 23 }], reason: 'Evening peak' });
+
+    const res = await request(app).get(HISTORY()).set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(200);
+    const row = res.body.data[0];
+    expect(row).toMatchObject({ kind: 'plan', actor: MAINTAINER, reason: 'Evening peak' });
+    expect(row.plan.before.phases[0]).toMatchObject({ idx: 0, green: before.greens[0] });
+    expect(row.plan.after.phases[0]).toMatchObject({ idx: 0, green: 23 });
+  });
+
+  it('records a mode change beside the plan changes', async () => {
+    await request(app)
+      .post(`/api/commands/${junctionId}/set-mode`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ mode: 'fixed' });
+
+    const res = await request(app).get(HISTORY()).set('Authorization', `Bearer ${adminToken}`);
+    expect(res.body.data[0]).toMatchObject({ kind: 'mode', mode: { after: 'fixed' } });
+
+    await request(app)
+      .post(`/api/commands/${junctionId}/set-mode`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ mode: 'actuated' });
+  });
+
+  it('stays hidden from a maintainer outside the zone', async () => {
+    const OUTSIDER = 'timing-api-outsider';
+    await pool.query('DELETE FROM users WHERE username = $1', [OUTSIDER]);
+    const other = await pool.query<{ id: number }>(
+      `INSERT INTO users (username, email, password_hash, role, must_change_password)
+       VALUES ($1, 'timing-api-outsider@example.com', $2, 'MAINTAINER', FALSE)
+       RETURNING id`,
+      [OUTSIDER, await bcrypt.hash('irrelevant', 10)]
+    );
+    const token = tokenFor(other.rows[0].id, OUTSIDER, 'MAINTAINER');
+
+    const res = await request(app).get(HISTORY()).set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(403);
+
+    await pool.query('DELETE FROM users WHERE id = $1', [other.rows[0].id]);
   });
 });
 

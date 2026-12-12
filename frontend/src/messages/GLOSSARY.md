@@ -43,6 +43,11 @@ check it before it ships.
 | Power           | Power           | 電源               | 电源         | 전원                | `dashboard.colPower`               |
 | Firmware        | Firmware        | ファームウェア     | 固件         | 펌웨어              | `dashboard.colFirmware`            |
 | Detectors       | Detectors       | 感知器             | 检测器       | 검지기              | `desk.overlayDetectors`            |
+| Limit           | Limit           | 上限               | 上限         | 한도                | `timing.fieldShort.maxLimit`       |
+| Adaptive range  | Adaptive range  | 適応の範囲         | 自适应范围   | 적응형 범위         | `timing.plan.colRange`             |
+| Fixed green     | Fixed green     | 固定の青時間       | 固定绿灯时长 | 고정 녹색 시간      | `timing.plan.colGreen`             |
+| Load            | Load            | 負荷               | 负荷         | 부하                | `timing.plan.colLoad`              |
+| All-red         | All-red         | 全赤               | 全红         | 전적색              | `timing.plan.yellowAllred`         |
 
 ## Rules that go with it
 

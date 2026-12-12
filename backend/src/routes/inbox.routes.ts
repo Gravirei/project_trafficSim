@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
-import { InboxModel } from '../models/inbox.model';
+import { InboxModel, type SuggestionRow } from '../models/inbox.model';
 import { InboxDetailModel, InboxListModel, FOLDERS } from '../models/inboxList.model';
 import { AiModel } from '../models/ai.model';
 import { UserModel } from '../models/user.model';
@@ -313,8 +313,8 @@ async function applyAction(
 
 /**
  * Whether an action is only a timing change: greens, limits and the AI's own
- * ranges. Those a maintainer with "Edit timing plans" may approve; everything
- * else stays an administrator's decision.
+ * ranges. Those a maintainer with "Edit timing plans" may approve or decline;
+ * everything else stays an administrator's decision.
  */
 function isTimingOnly(action: Record<string, unknown>): boolean {
   const keys = Object.keys(action);
@@ -331,6 +331,27 @@ function isTimingOnly(action: Record<string, unknown>): boolean {
   });
 }
 
+/** Why this account may not decide this suggestion, or null when it may. */
+async function decisionRefusal(
+  user: { id: number; role: Role },
+  suggestion: SuggestionRow,
+  verb: 'approve' | 'decline'
+): Promise<string | null> {
+  if (user.role === 'ADMIN') return null;
+  const junctionId = suggestion.junction_ids[0];
+  const timingOnly = isTimingOnly(suggestion.action);
+  const held = timingOnly ? await UserModel.permissions(user.id) : [];
+  const allowed =
+    timingOnly &&
+    held.includes('timing') &&
+    junctionId !== undefined &&
+    (await canControlJunction(user.id, user.role, junctionId));
+  if (allowed) return null;
+  return timingOnly
+    ? `${verb === 'approve' ? 'Approving' : 'Declining'} a timing change needs "Edit timing plans" for this junction's zone`
+    : `Only an administrator may ${verb} this`;
+}
+
 router.post(
   '/suggestions/:id/approve',
   validate({ params: idParam }),
@@ -344,25 +365,8 @@ router.post(
       throw new AppError(409, `This suggestion is already ${suggestion.status}`, 'CONFLICT');
     }
 
-    if (user.role !== 'ADMIN') {
-      const junctionId = suggestion.junction_ids[0];
-      const timingOnly = isTimingOnly(suggestion.action);
-      const held = timingOnly ? await UserModel.permissions(user.id) : [];
-      const allowed =
-        timingOnly &&
-        held.includes('timing') &&
-        junctionId !== undefined &&
-        (await canControlJunction(user.id, user.role, junctionId));
-      if (!allowed) {
-        throw new AppError(
-          403,
-          timingOnly
-            ? 'Approving a timing change needs "Edit timing plans" for this junction\'s zone'
-            : 'Only an administrator may approve this',
-          'FORBIDDEN'
-        );
-      }
-    }
+    const refusal = await decisionRefusal(user, suggestion, 'approve');
+    if (refusal) throw new AppError(403, refusal, 'FORBIDDEN');
 
     const decisionId = await AiModel.recordDecision({
       junctionId: suggestion.junction_ids[0] ?? null,
@@ -389,7 +393,6 @@ router.post(
 
 router.post(
   '/suggestions/:id/reject',
-  authorize('ADMIN'),
   validate({ params: idParam, body: reasonSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as { id: number };
@@ -398,6 +401,13 @@ router.post(
 
     const suggestion = await InboxModel.getSuggestion(String(id));
     if (!suggestion) throw new AppError(404, 'Suggestion not found', 'NOT_FOUND');
+    // Whoever acts first wins, as with an approval.
+    if (suggestion.status !== 'pending' && suggestion.status !== 'snoozed') {
+      throw new AppError(409, `This suggestion is already ${suggestion.status}`, 'CONFLICT');
+    }
+
+    const refusal = await decisionRefusal(user, suggestion, 'decline');
+    if (refusal) throw new AppError(403, refusal, 'FORBIDDEN');
 
     await AuditModel.append({
       actorId: user.id,

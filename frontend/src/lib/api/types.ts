@@ -982,3 +982,122 @@ export interface ApiInviteResult {
   inviteUrl: string | null;
   temporaryPassword: string | null;
 }
+
+/** One phase of a timing plan, as the console shows it. */
+export interface ApiTimingPhase {
+  idx: number;
+  name: string;
+  kind: 'thru' | 'left';
+  legs: number[];
+  green: number;
+  minGreen: number;
+  maxGreen: number;
+  aiMinGreen: number | null;
+  aiMaxGreen: number | null;
+  aiSetAt: string | null;
+}
+
+/** The values of a plan, without the phases' names or the limits. */
+export interface ApiTimingValues {
+  yellow: number;
+  allred: number;
+  phases: Array<{ idx: number; green: number; minGreen: number; maxGreen: number }>;
+}
+
+export interface ApiTimingLimits {
+  thru: { min: number; max: number };
+  left: { min: number; max: number };
+  yellow: { min: number; max: number };
+  allred: { min: number; max: number };
+  range: { min: number; max: number };
+}
+
+/** The open notice that a maintainer changed this plan, for an administrator. */
+export interface ApiTimingNotice {
+  id: string;
+  actor: string | null;
+  at: string;
+  reason: string | null;
+  via: string | null;
+  previous: ApiTimingValues;
+}
+
+/** The sandbox comparison a suggestion carries, when one ran. */
+export interface ApiTimingSandboxTest {
+  experimentId: number;
+  now: { avgWait: number; p95Queue: number; served: number };
+  proposed: { avgWait: number; p95Queue: number; served: number };
+  changePct: number;
+}
+
+/** The AI's open request to widen a limit at this junction. */
+export interface ApiTimingWidenRequest {
+  id: string;
+  idx: number;
+  to: number;
+  why: string[];
+  whyI18n: ApiServerText[];
+  test: ApiTimingSandboxTest | null;
+  testReason: string | null;
+  createdAt: string;
+  expiresAt: string | null;
+}
+
+export interface ApiTimingPlan {
+  yellow: number;
+  allred: number;
+  phases: ApiTimingPhase[];
+  limits: ApiTimingLimits;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  canEdit: boolean;
+  notice: ApiTimingNotice | null;
+  widenRequest: ApiTimingWidenRequest | null;
+}
+
+export interface ApiTimingPatch {
+  yellow?: number;
+  allred?: number;
+  phases?: Array<{ idx: number; green?: number; minGreen?: number; maxGreen?: number }>;
+  reason?: string;
+  alsoSetFixed?: boolean;
+}
+
+export interface ApiTimingMove {
+  leg: number;
+  flow: number;
+  lanes: number;
+}
+
+export interface ApiTimingSuggestion {
+  greens: number[];
+  cycle: number;
+  source: 'controller' | 'history';
+  days: number;
+  phases: Array<{
+    idx: number;
+    name: string;
+    kind: 'thru' | 'left';
+    flow: number;
+    lanes: number;
+    moves: ApiTimingMove[];
+  }>;
+  legs: number[];
+}
+
+export interface ApiTimingTest {
+  experimentId: number;
+  currentWait: number;
+  draftWait: number;
+}
+
+export interface ApiTimingHistoryRow {
+  id: string;
+  at: string;
+  actor: string | null;
+  kind: 'plan' | 'mode';
+  reason: string | null;
+  via: string | null;
+  plan: { before: ApiTimingValues | null; after: ApiTimingValues | null } | null;
+  mode: { before: string | null; after: string | null } | null;
+}
