@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { useAppearance } from '@/components/appearance/AppearanceProvider';
+import { savePreferences } from '@/lib/preferences/account';
 
 /**
  * The square pixel sun/moon toggle. It writes through `useAppearance` so the
@@ -14,13 +15,21 @@ export function ThemeToggle() {
   const { resolved, setMode } = useAppearance();
   const label = resolved === 'dark' ? t('toLight') : t('toDark');
 
+  function toggle() {
+    const next = resolved === 'dark' ? 'light' : 'dark';
+    setMode(next);
+    // Signed in, the choice belongs to the account too; signed out there is
+    // nothing to save it to.
+    savePreferences({ theme: next });
+  }
+
   return (
     <button
       type="button"
       className="theme-toggle"
       aria-label={label}
       title={label}
-      onClick={() => setMode(resolved === 'dark' ? 'light' : 'dark')}
+      onClick={toggle}
     >
       <svg className="sun" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
         <rect x="5" y="5" width="6" height="6" />

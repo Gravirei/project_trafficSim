@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PreferencesProvider, usePreferences } from './PreferencesProvider';
 
 /**
- * What a sign-in does to the browser's own settings.
+ * Who wins when the browser and the account disagree.
  *
- * The account's saved choice wins over whatever this browser happened to be
- * showing, and a change made in the console is written to both at once.
+ * The account's copy is written at sign-in and nowhere else; after that the
+ * browser holds the latest choice, so opening the console must never put an
+ * older saved value back on screen — it brings the account up to date instead.
  */
 
 const state = vi.hoisted(() => ({
@@ -72,6 +73,13 @@ async function settle(): Promise<void> {
 
 const now = (): string => container.querySelector('.now')?.textContent ?? '';
 
+/** What this browser is showing, as the provider reads it. */
+function browser(locale: string | null, theme: string | null): void {
+  document.cookie = locale ? `NEXT_LOCALE=${locale}; path=/` : 'NEXT_LOCALE=; path=/; max-age=0';
+  if (theme) window.localStorage.setItem('greenwave-appearance', JSON.stringify({ mode: theme }));
+  else window.localStorage.removeItem('greenwave-appearance');
+}
+
 beforeEach(() => {
   container = document.createElement('div');
   document.body.append(container);
@@ -85,60 +93,71 @@ beforeEach(() => {
   state.updatePreferences.mockReset().mockImplementation(() => Promise.resolve(state.saved));
   state.setMode.mockReset();
   state.select.mockReset();
+  browser('en', 'dark');
 });
 
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  window.localStorage.clear();
 });
 
-describe('signing in', () => {
-  it('applies what the account saved over what this browser shows', async () => {
-    state.saved = { locale: 'ko', theme: 'light' };
-    act(() => {
-      root.render(
-        <PreferencesProvider>
-          <Probe />
-        </PreferencesProvider>
-      );
-    });
-    await settle();
-
-    expect(state.getPreferences).toHaveBeenCalledTimes(1);
-    expect(state.select).toHaveBeenCalledWith('ko');
-    expect(state.setMode).toHaveBeenCalledWith('light');
+function mount(): void {
+  act(() => {
+    root.render(
+      <PreferencesProvider>
+        <Probe />
+      </PreferencesProvider>
+    );
   });
+}
 
-  it('leaves the browser alone when the account never chose', async () => {
-    act(() => {
-      root.render(
-        <PreferencesProvider>
-          <Probe />
-        </PreferencesProvider>
-      );
-    });
+describe('opening the console', () => {
+  it('never puts an older saved setting back on screen', async () => {
+    state.saved = { locale: 'ko', theme: 'light' };
+    state.locale = 'zh';
+    state.mode = 'dark';
+    browser('zh', 'dark');
+    mount();
     await settle();
 
     expect(state.select).not.toHaveBeenCalled();
     expect(state.setMode).not.toHaveBeenCalled();
+    expect(now()).toBe('zh|dark');
+  });
+
+  it('brings the account up to date with what this browser shows', async () => {
+    state.saved = { locale: 'ko', theme: 'light' };
+    browser('zh', 'dark');
+    mount();
+    await settle();
+
+    expect(state.updatePreferences).toHaveBeenCalledWith({ locale: 'zh', theme: 'dark' });
+  });
+
+  it('saves nothing when the account already agrees', async () => {
+    state.saved = { locale: 'en', theme: 'dark' };
+    browser('en', 'dark');
+    mount();
+    await settle();
+
+    expect(state.getPreferences).toHaveBeenCalledTimes(1);
+    expect(state.updatePreferences).not.toHaveBeenCalled();
+  });
+
+  it('writes the browser’s setting when the account never chose one', async () => {
+    state.saved = { locale: null, theme: null };
+    browser('ja', 'light');
+    mount();
+    await settle();
+
+    expect(state.updatePreferences).toHaveBeenCalledWith({ locale: 'ja', theme: 'light' });
   });
 
   it('asks once per account, not on every render', async () => {
-    act(() => {
-      root.render(
-        <PreferencesProvider>
-          <Probe />
-        </PreferencesProvider>
-      );
-    });
+    mount();
     await settle();
-    act(() => {
-      root.render(
-        <PreferencesProvider>
-          <Probe />
-        </PreferencesProvider>
-      );
-    });
+    mount();
     await settle();
 
     expect(state.getPreferences).toHaveBeenCalledTimes(1);
@@ -146,28 +165,17 @@ describe('signing in', () => {
 
   it('reads nothing while nobody is signed in', async () => {
     state.status = 'anonymous';
-    act(() => {
-      root.render(
-        <PreferencesProvider>
-          <Probe />
-        </PreferencesProvider>
-      );
-    });
+    mount();
     await settle();
 
     expect(state.getPreferences).not.toHaveBeenCalled();
+    expect(state.updatePreferences).not.toHaveBeenCalled();
   });
 });
 
 describe('changing a setting from the console', () => {
   it('applies it here and saves it for the account', async () => {
-    act(() => {
-      root.render(
-        <PreferencesProvider>
-          <Probe />
-        </PreferencesProvider>
-      );
-    });
+    mount();
     await settle();
 
     act(() => container.querySelector<HTMLButtonElement>('.both')!.click());
@@ -175,17 +183,10 @@ describe('changing a setting from the console', () => {
     expect(state.select).toHaveBeenCalledWith('ko');
     expect(state.setMode).toHaveBeenCalledWith('light');
     expect(state.updatePreferences).toHaveBeenCalledWith({ locale: 'ko', theme: 'light' });
-    expect(now()).toBe('en|dark');
   });
 
   it('saves only what was named', async () => {
-    act(() => {
-      root.render(
-        <PreferencesProvider>
-          <Probe />
-        </PreferencesProvider>
-      );
-    });
+    mount();
     await settle();
 
     act(() => container.querySelector<HTMLButtonElement>('.theme')!.click());

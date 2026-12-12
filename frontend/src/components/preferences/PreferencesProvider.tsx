@@ -13,6 +13,7 @@ import {
 import { useSession } from '@/components/auth/SessionProvider';
 import { useAppearance, type ThemeMode } from '@/components/appearance/AppearanceProvider';
 import { useLocaleSwitch } from '@/lib/i18n/useLocaleSwitch';
+import { readLocale, readThemeMode } from '@/lib/preferences/browser';
 import { routing } from '@/i18n/routing';
 import type { ApiLocale, ApiThemeMode } from '@/lib/api/types';
 
@@ -31,9 +32,11 @@ const PreferencesContext = createContext<PreferencesValue | null>(null);
 /**
  * The console's language and theme, and the one place either is changed.
  *
- * The browser applies a change immediately and the account keeps a copy, so a
- * sign-in from another browser starts where this one left off. On sign-in the
- * saved setting wins over whatever this browser happened to be showing.
+ * The browser applies a change immediately and the account keeps a copy so a
+ * sign-in from another browser starts where this one left off. The account's
+ * copy is written at sign-in and nowhere else: after that the browser is the
+ * source of truth, because it is the only place a choice can have been made
+ * since.
  *
  * The marketing page is not wrapped in this: signed out there is nothing to
  * save to, and the page keeps its own local setting.
@@ -48,35 +51,44 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     ? (rawLocale as ApiLocale)
     : 'en';
 
-  // Once per account: a sign-in is the only moment the saved setting may
-  // override what this browser shows.
-  const appliedFor = useRef<number | null>(null);
+  // Once per account: if the account's copy is older than what this browser
+  // shows, the account is brought up to date. The values are read again when
+  // the save is made, so a choice made while the fetch was on its way wins.
+  const syncedFor = useRef<number | null>(null);
   useEffect(() => {
     if (status !== 'ready' || !session) {
-      // Signed out: whoever signs in next is a new sign-in, even if it is the
-      // same account, and the saved setting has to win again.
-      appliedFor.current = null;
+      // Signed out: whoever signs in next is a new sign-in.
+      syncedFor.current = null;
       return;
     }
-    if (appliedFor.current === session.user.id) return;
-    appliedFor.current = session.user.id;
+    if (syncedFor.current === session.user.id) return;
+    syncedFor.current = session.user.id;
 
-    // Not cancelled on a re-render: the answer is still the account's, and a
-    // change made while it was on its way is exactly what it would correct.
     void api
       .getPreferences()
       .then((saved) => {
-        if (saved.locale && saved.locale !== locale) select(saved.locale);
-        if (saved.theme && saved.theme !== mode) setMode(saved.theme);
+        const here = { locale: readLocale(), theme: readThemeMode() };
+        const patch = {
+          ...(here.locale && here.locale !== saved.locale
+            ? { locale: here.locale as ApiLocale }
+            : {}),
+          ...(here.theme && here.theme !== saved.theme ? { theme: here.theme } : {}),
+        };
+        if (Object.keys(patch).length === 0) return;
+        void api.updatePreferences(patch).catch(() => {
+          // The console already shows the choice; the account catches up on
+          // the next sign-in.
+        });
       })
       .catch(() => {
-        // Without an answer the browser's own setting stands, which is where
-        // the reader already is.
+        // No answer, nothing to reconcile.
       });
-  }, [api, locale, mode, select, session, setMode, status]);
+  }, [api, session, status]);
 
   const setPreferences = useCallback(
     (next: { locale?: ApiLocale; theme?: ApiThemeMode }) => {
+      // The UI first, the account in parallel: nothing reads the account back
+      // during a switch.
       if (next.locale && next.locale !== locale) select(next.locale);
       if (next.theme && next.theme !== mode) setMode(next.theme);
 
@@ -87,7 +99,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       if (Object.keys(patch).length === 0) return;
       void api.updatePreferences(patch).catch(() => {
         // The change is already on screen; failing to save it must not take it
-        // back. The next sign-in reads whatever the account really holds.
+        // back.
       });
     },
     [api, locale, mode, select, setMode]

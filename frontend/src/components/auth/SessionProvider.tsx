@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { ApiError, createApi, type ApiClient } from '@/lib/api/client';
 import type { ApiSession } from '@/lib/api/types';
 import { clearToken, loadToken, saveToken } from '@/lib/auth/session';
+import { applySavedPreferences } from '@/lib/preferences/account';
 
 export type SessionStatus = 'loading' | 'anonymous' | 'password-change-required' | 'ready';
 
@@ -62,6 +63,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     async (email: string, password: string) => {
       const result = await api.login(email, password);
       saveToken(result.token);
+      // Signing in is the one moment the account's saved language and theme
+      // win: this browser may never have seen this account. They are written
+      // before the session is applied, so the console opens in them.
+      await applySavedPreferences(api);
       applySession(await api.me());
     },
     [api, applySession]

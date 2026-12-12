@@ -3,9 +3,7 @@
 import { useCallback, useTransition } from 'react';
 import { useLocale } from 'next-intl';
 import { useRouter } from 'next/navigation';
-
-const COOKIE = 'NEXT_LOCALE';
-const ONE_YEAR = 60 * 60 * 24 * 365;
+import { writeLocale } from '@/lib/preferences/browser';
 
 /**
  * next-intl runs with localePrefix: 'never', so the locale is a cookie. Setting
@@ -22,7 +20,7 @@ export function useLocaleSwitch() {
   const select = useCallback(
     (next: string) => {
       if (next === locale) return;
-      document.cookie = `${COOKIE}=${next}; path=/; max-age=${ONE_YEAR}; samesite=lax`;
+      writeLocale(next);
       startTransition(() => router.refresh());
     },
     [locale, router]

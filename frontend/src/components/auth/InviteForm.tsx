@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { createApi } from '@/lib/api/client';
 import { saveToken } from '@/lib/auth/session';
+import { applySavedPreferences, preferencesApi } from '@/lib/preferences/account';
 import type { ApiInvite } from '@/lib/api/types';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
@@ -52,6 +53,9 @@ export function InviteForm({ token }: { token: string }) {
     try {
       const session = await api.acceptInvite(token, password);
       saveToken(session.token);
+      // Accepting an invite is a sign-in: the account's saved language and
+      // theme are applied before the console opens.
+      await applySavedPreferences(preferencesApi);
       window.location.href = '/app';
     } catch (err) {
       setError(err instanceof Error ? err.message : t('acceptFailed'));

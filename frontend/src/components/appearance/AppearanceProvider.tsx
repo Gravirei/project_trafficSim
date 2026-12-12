@@ -1,9 +1,9 @@
 'use client';
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { APPEARANCE_KEY, type ThemeMode } from '@/lib/preferences/browser';
 
-/** What a person chooses; `system` follows the operating system. */
-export type ThemeMode = 'dark' | 'light' | 'system';
+export type { ThemeMode };
 /** What is on screen, which is what the map, the charts and the desk paint. */
 export type ResolvedTheme = 'dark' | 'light';
 
@@ -14,7 +14,6 @@ interface Appearance {
   setMode: (mode: ThemeMode) => void;
 }
 
-const STORAGE_KEY = 'greenwave-appearance';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 const AppearanceContext = createContext<Appearance | null>(null);
@@ -40,7 +39,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw = window.localStorage.getItem(APPEARANCE_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw) as Partial<{ mode: ThemeMode }>;
       if (saved.mode === 'dark' || saved.mode === 'light' || saved.mode === 'system') {
@@ -74,7 +73,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     }
     document.documentElement.dataset.theme = resolved;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode }));
+      window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ mode }));
     } catch {
       // Storage can be unavailable in private modes; appearance still applies.
     }
@@ -113,7 +112,7 @@ export function useAppearance(): Appearance {
  */
 export const appearanceBootstrapScript = `
 (function(){try{
-  var s=JSON.parse(localStorage.getItem('${STORAGE_KEY}')||'{}');
+  var s=JSON.parse(localStorage.getItem('${APPEARANCE_KEY}')||'{}');
   var m=(s.mode==='light'||s.mode==='dark'||s.mode==='system')?s.mode:'dark';
   var d=m;
   if(m==='system'){
