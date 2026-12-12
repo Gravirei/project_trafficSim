@@ -19,6 +19,8 @@ jest.setTimeout(900_000);
 let adminToken = '';
 let maintainerToken = '';
 let maintainerId = 0;
+/** The account whose notices the model-level list calls show; it has none. */
+const readerId = 0;
 let t01 = '';
 let t02 = '';
 /** A junction in another zone: T01 and T02 are both in West. */
@@ -126,6 +128,7 @@ describe('the merged inbox list', () => {
       cursor: 0,
       limit: 20,
       read: noRead,
+      userId: readerId,
     });
     expect(need.items.map((item) => item.kind)).toEqual(['suggestion']);
     expect(need.items[0].state).toBe('needs-approval');
@@ -137,6 +140,7 @@ describe('the merged inbox list', () => {
       cursor: 0,
       limit: 20,
       read: noRead,
+      userId: readerId,
     });
     // The unmuted alert at T01 and the one at T02, the incident and the
     // suggestion — but not the muted one, which is summarised instead.
@@ -151,6 +155,7 @@ describe('the merged inbox list', () => {
       cursor: 0,
       limit: 20,
       read: noRead,
+      userId: readerId,
     });
     expect(alerts.items).toHaveLength(3);
     expect(alerts.items.filter((item) => item.muted)).toHaveLength(1);
@@ -166,6 +171,7 @@ describe('the merged inbox list', () => {
       cursor: 0,
       limit: 20,
       read: noRead,
+      userId: readerId,
     });
     expect(found.items).toHaveLength(1);
     expect(found.items[0].junctions).toEqual(['T02']);
@@ -194,6 +200,7 @@ describe('the merged inbox list', () => {
       cursor: 0,
       limit: 20,
       read: noRead,
+      userId: readerId,
     });
     expect(scoped.items.every((item) => item.junctions.every((code) => code === 'T01'))).toBe(true);
     expect(scoped.items.some((item) => item.junctions.includes('T02'))).toBe(false);
@@ -218,6 +225,7 @@ describe('the merged inbox list', () => {
       cursor: 0,
       limit: 20,
       read: noRead,
+      userId: readerId,
     });
     expect(scoped.items).toHaveLength(0);
 
@@ -230,6 +238,7 @@ describe('the merged inbox list', () => {
       cursor: 0,
       limit: 20,
       read: noRead,
+      userId: readerId,
     });
     expect(networkWide.items).toHaveLength(0);
   });
@@ -245,6 +254,7 @@ describe('the merged inbox list', () => {
       cursor: 0,
       limit: 20,
       read: noRead,
+      userId: readerId,
     });
     expect(hidden.items).toHaveLength(0);
 
@@ -260,6 +270,7 @@ describe('the merged inbox list', () => {
       cursor: 0,
       limit: 20,
       read: noRead,
+      userId: readerId,
     });
     expect(back.items).toHaveLength(1);
     expect(back.items[0].state).toBe('needs-approval');

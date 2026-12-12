@@ -300,6 +300,7 @@ const listInboxTool: ToolDefinition = {
       folder: args.folder as Folder,
       query: '',
       cursor: 0,
+      userId: ctx.userId,
       limit: args.limit,
       read: new Set<string>(),
     });

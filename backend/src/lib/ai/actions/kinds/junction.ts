@@ -12,6 +12,7 @@ import { objectSchema } from '../../tools/types';
 import { text } from '../../../i18n/text';
 import { KEYS } from '../../../i18n/keys/cards';
 import { policyRefusal, scopeRefusal } from '../policy';
+import { incidentActionRefusal, incidentRefusalText } from '../../../inbox/incidentAccess';
 import {
   auditMeta,
   fingerprint,
@@ -386,7 +387,9 @@ const workOrderAction: ActionDefinition<typeof workOrderSchema> = {
     ['incidentId', 'assigneeTeam', 'text']
   ),
   keywords: ['work order', 'workorder', 'field', 'team', 'draft', 'incident'],
-  allowed: adminOnly,
+  // A maintainer who may take control of a junction may also ask for a work
+  // order on what happened there; the card checks the zones.
+  allowed: (actor) => actor.role === 'ADMIN' || actor.permissions.includes('control'),
 
   async preview(ctx, params): Promise<ActionPreview> {
     const off = policyRefusal(ctx, 'create_work_order');
@@ -421,6 +424,25 @@ const workOrderAction: ActionDefinition<typeof workOrderSchema> = {
         verb: text(KEYS.verb.createWorkOrder, 'Create work order'),
         rows: [],
         checks: [outside],
+        undoable: false,
+        fingerprint: fingerprint(params),
+      };
+    }
+
+    // The same rule the inbox's own button follows.
+    const refusal = await incidentActionRefusal(ctx.actor, incident);
+    if (refusal) {
+      const key =
+        refusal === 'needs-control'
+          ? KEYS.check.needsControl
+          : refusal === 'network-wide'
+            ? KEYS.check.networkWide
+            : KEYS.check.incidentOutsideZones;
+      return {
+        title: text(KEYS.title.workOrder, 'Draft a work order'),
+        verb: text(KEYS.verb.createWorkOrder, 'Create work order'),
+        rows: [],
+        checks: [{ level: 'bad', text: text(key, incidentRefusalText(refusal)) }],
         undoable: false,
         fingerprint: fingerprint(params),
       };

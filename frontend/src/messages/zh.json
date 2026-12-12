@@ -1692,7 +1692,8 @@
       "incident": "事件",
       "alert": "告警",
       "decision": "AI 决策",
-      "briefing": "简报"
+      "briefing": "简报",
+      "notice": "通知"
     },
     "state": {
       "needsApproval": "待批准",
@@ -1803,7 +1804,10 @@
       "draftLabel": "工单草稿",
       "teamLabel": "承接团队",
       "createWorkOrder": "创建工单",
-      "close": "关闭事件"
+      "close": "关闭事件",
+      "closeNote": "处理情况",
+      "closedNote": "处理情况：“{note}”",
+      "closedByNote": "{name} 已关闭：“{note}”"
     },
     "team": {
       "fieldA": "现场团队 A",
@@ -1827,6 +1831,9 @@
       "undoneSince": "曾已应用，之后已撤销。",
       "neverApplied": "该建议从未应用。",
       "tokens": "{count, plural, other {# 个令牌}}"
+    },
+    "notice": {
+      "information": "仅供参考 — 无需决定。"
     }
   },
   "maintainers": {
@@ -2446,7 +2453,10 @@
         "preferOff": "AI 控制中已关闭 AI 的相位优先。",
         "waveOff": "AI 控制中已关闭 AI 的绿波。",
         "ruleOff": "AI 控制中已关闭 AI 的告警规则修改。",
-        "needsManual": "切换到手动需要手动控制权限。"
+        "needsManual": "切换到手动需要手动控制权限。",
+        "needsControl": "这需要“取得控制并操作”权限。",
+        "networkWide": "全网事件由管理员关闭。",
+        "incidentOutsideZones": "该事件不在你的区域内。"
       },
       "fix": {
         "swap": "将{w, select, mon {周一 {n}日} tue {周二 {n}日} wed {周三 {n}日} thu {周四 {n}日} fri {周五 {n}日} sat {周六 {n}日} sun {周日 {n}日} other {}}与 {name} 调换：{mine, select, M {早班} E {晚班} N {夜班} other {}} ↔ {theirs, select, M {早班} E {晚班} N {夜班} other {}}"
@@ -2532,6 +2542,12 @@
       "timingUndone": {
         "title": "已撤销该路口的配时修改",
         "analysis": "管理员已恢复 {name} 修改之前的方案。"
+      },
+      "maintainer": {
+        "closedTitle": "{name} 关闭了一个事件",
+        "closedBody": "{name} 关闭了“{incident}”。{note, select, none {} other { 处理情况：“{note}”。}}",
+        "workOrderTitle": "{name} 起草了一份工单",
+        "workOrderBody": "{name} 为“{incident}”向 {team} 起草了一份工单。"
       }
     },
     "maintainers": {

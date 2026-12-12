@@ -13,7 +13,7 @@ import type { I18nText } from '../lib/i18n/text';
  * parameters that the console renders in the reader's language.
  */
 
-export type ItemKind = 'suggestion' | 'incident' | 'alert' | 'decision' | 'briefing';
+export type ItemKind = 'suggestion' | 'incident' | 'alert' | 'decision' | 'briefing' | 'notice';
 
 export interface IncidentRow {
   id: string;
@@ -35,6 +35,10 @@ export interface IncidentRow {
   status: string;
   opened_at: string;
   resolved_at: string | null;
+  /** Who closed it, what was done, and when. */
+  closed_by: number | null;
+  closed_at: string | null;
+  closed_note: string | null;
 }
 
 export interface SuggestionRow {
@@ -114,6 +118,10 @@ function toIncident(row: Record<string, unknown>): IncidentRow {
     status: String(row.status),
     opened_at: (row.opened_at as Date).toISOString(),
     resolved_at: row.resolved_at ? (row.resolved_at as Date).toISOString() : null,
+    closed_by: row.closed_by === null || row.closed_by === undefined ? null : num(row.closed_by),
+    closed_at: row.closed_at ? (row.closed_at as Date).toISOString() : null,
+    closed_note:
+      row.closed_note === null || row.closed_note === undefined ? null : String(row.closed_note),
   };
 }
 
@@ -148,7 +156,7 @@ function toSuggestion(row: Record<string, unknown>): SuggestionRow {
 }
 
 const INCIDENT_COLUMNS =
-  'id, key, kind, title, title_i18n, severity, rules, junction_ids, analysis, analysis_i18n, analysis_language, confidence, steps, status, opened_at, resolved_at';
+  'id, key, kind, title, title_i18n, severity, rules, junction_ids, analysis, analysis_i18n, analysis_language, confidence, steps, status, opened_at, resolved_at, closed_by, closed_at, closed_note';
 const SUGGESTION_COLUMNS =
   'id, key, kind, junction_ids, title, title_i18n, why, why_i18n, analysis_i18n, analysis_language, action, test, test_reason, safety, confidence, risk, status, decided_by, decided_at, reason, source, created_at, expires_at';
 
@@ -239,12 +247,18 @@ export const InboxModel = {
     for (const row of open.rows) await this.closeIncident(row.id);
   },
 
-  async closeIncident(id: string): Promise<IncidentRow | null> {
+  /** Closes an incident, keeping what was done and who closed it. */
+  async closeIncident(
+    id: string,
+    close: { by?: number | null; note?: string | null } = {}
+  ): Promise<IncidentRow | null> {
     const result = await pool.query(
-      `UPDATE incident SET status = 'closed', resolved_at = NOW()
+      `UPDATE incident
+          SET status = 'closed', resolved_at = NOW(),
+              closed_by = $2, closed_at = NOW(), closed_note = $3
         WHERE id = $1 AND status <> 'closed'
         RETURNING ${INCIDENT_COLUMNS}`,
-      [id]
+      [id, close.by ?? null, close.note ?? null]
     );
     if (!result.rows[0]) return this.getIncident(id);
     // The alerts stop being muted once the incident they belong to is closed.

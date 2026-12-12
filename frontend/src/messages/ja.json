@@ -1692,7 +1692,8 @@
       "incident": "インシデント",
       "alert": "アラート",
       "decision": "AI の判断",
-      "briefing": "ブリーフィング"
+      "briefing": "ブリーフィング",
+      "notice": "通知"
     },
     "state": {
       "needsApproval": "承認待ち",
@@ -1803,7 +1804,10 @@
       "draftLabel": "作業指示書のドラフト",
       "teamLabel": "担当チーム",
       "createWorkOrder": "作業指示書を作成",
-      "close": "インシデントをクローズ"
+      "close": "インシデントをクローズ",
+      "closeNote": "対応内容",
+      "closedNote": "対応: 「{note}」",
+      "closedByNote": "{name} が閉じました: 「{note}」"
     },
     "team": {
       "fieldA": "現場チーム A",
@@ -1827,6 +1831,9 @@
       "undoneSince": "適用されましたが、その後取り消されました。",
       "neverApplied": "この提案は適用されませんでした。",
       "tokens": "{count, plural, other {# トークン}}"
+    },
+    "notice": {
+      "information": "情報のみ — 決定は不要です。"
     }
   },
   "maintainers": {
@@ -2446,7 +2453,10 @@
         "preferOff": "AIによる現示の優先はAI制御でオフになっています。",
         "waveOff": "AIによるグリーンウェーブはAI制御でオフになっています。",
         "ruleOff": "AIによる警報ルール変更はAI制御でオフになっています。",
-        "needsManual": "手動に切り替えるには手動制御の権限が必要です。"
+        "needsManual": "手動に切り替えるには手動制御の権限が必要です。",
+        "needsControl": "これには「制御を取得して操作」が必要です。",
+        "networkWide": "ネットワーク全体のインシデントは管理者が閉じます。",
+        "incidentOutsideZones": "そのインシデントは担当区域の外です。"
       },
       "fix": {
         "swap": "{w, select, mon {月 {n}日} tue {火 {n}日} wed {水 {n}日} thu {木 {n}日} fri {金 {n}日} sat {土 {n}日} sun {日 {n}日} other {}}を {name} と入れ替え：{mine, select, M {朝勤} E {夕勤} N {夜勤} other {}} ↔ {theirs, select, M {朝勤} E {夕勤} N {夜勤} other {}}"
@@ -2532,6 +2542,12 @@
       "timingUndone": {
         "title": "この交差点のタイミング変更を取り消しました",
         "analysis": "管理者が {name} の変更を元に戻しました。"
+      },
+      "maintainer": {
+        "closedTitle": "{name} がインシデントを閉じました",
+        "closedBody": "{name} が「{incident}」を閉じました。{note, select, none {} other { 対応: 「{note}」。}}",
+        "workOrderTitle": "{name} が作業指示を作成しました",
+        "workOrderBody": "{name} が「{incident}」の作業指示を {team} 宛に作成しました。"
       }
     },
     "maintainers": {

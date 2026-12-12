@@ -1,5 +1,7 @@
 import pool from '../config/db';
 import { InboxModel } from './inbox.model';
+import { InboxNoticeModel } from './inboxNotice.model';
+import { UserModel } from './user.model';
 import { text, type I18nText } from '../lib/i18n/text';
 import { KEYS as ALERT_KEYS } from '../lib/i18n/keys/alerts';
 import { KEYS as INBOX_KEYS } from '../lib/i18n/keys/inbox';
@@ -16,7 +18,7 @@ import { KEYS as INBOX_KEYS } from '../lib/i18n/keys/inbox';
  * message key and parameters the console renders in the reader's language.
  */
 
-export type ItemKind = 'suggestion' | 'incident' | 'alert' | 'decision' | 'briefing';
+export type ItemKind = 'suggestion' | 'incident' | 'alert' | 'decision' | 'briefing' | 'notice';
 
 export type Folder =
   'need' | 'all' | 'suggestion' | 'incident' | 'alert' | 'decision' | 'briefing' | 'done';
@@ -142,8 +144,31 @@ interface Draft {
  * bounded; folder totals are counted in SQL instead, so a folder holding
  * thousands of muted alerts still reports the right number.
  */
-async function collect(junctionIds: string[] | null, read: Set<string>): Promise<InboxItem[]> {
+async function collect(
+  junctionIds: string[] | null,
+  read: Set<string>,
+  userId: number
+): Promise<InboxItem[]> {
   const drafts: Draft[] = [];
+
+  // Notices are addressed to one account, so the scope is the reader.
+  for (const row of await InboxNoticeModel.list(userId)) {
+    const unread = row.readAt === null && !read.has(`notice:${row.id}`);
+    drafts.push({
+      id: `n:${row.id}`,
+      kind: 'notice',
+      title: row.title,
+      titleI18n: row.titleI18n,
+      analysisLanguage: null,
+      preview: truncate(row.body),
+      junctionIds: row.junctionIds,
+      time: row.createdAt,
+      state: row.readAt === null ? 'unread' : 'read',
+      need: false,
+      muted: false,
+    });
+    if (unread) drafts[drafts.length - 1].state = 'unread';
+  }
 
   const suggestionParams: unknown[] = [];
   const suggestions = await pool.query<Record<string, unknown>>(
@@ -333,7 +358,7 @@ function inFolder(item: InboxItem, folder: Folder): boolean {
     case 'need':
       return item.need;
     case 'all':
-      return !done || item.kind === 'alert';
+      return item.kind === 'notice' || !done || item.kind === 'alert';
     case 'suggestion':
       return item.kind === 'suggestion' && !done;
     case 'incident':
@@ -345,7 +370,7 @@ function inFolder(item: InboxItem, folder: Folder): boolean {
     case 'briefing':
       return item.kind === 'briefing';
     case 'done':
-      return done && item.kind !== 'alert';
+      return done && item.kind !== 'alert' && item.kind !== 'notice';
   }
 }
 
@@ -357,8 +382,10 @@ export const InboxListModel = {
     cursor: number;
     limit: number;
     read: Set<string>;
+    /** Whose notices to show; the reader of the inbox. */
+    userId: number;
   }): Promise<ListResult> {
-    const items = await collect(opts.junctionIds, opts.read);
+    const items = await collect(opts.junctionIds, opts.read, opts.userId);
     const needle = opts.query.trim().toLowerCase();
     const matches = items.filter(
       (item) =>
@@ -451,6 +478,8 @@ export const InboxListModel = {
       [userId]
     );
 
+    const noticeUnread = await InboxNoticeModel.countUnread(userId);
+
     const s = suggestions.rows[0] ?? {};
     const i = incidents.rows[0] ?? {};
     const a = alerts.rows[0] ?? {};
@@ -468,7 +497,13 @@ export const InboxListModel = {
       needsYou: openSuggestions,
       total: {
         need: openSuggestions,
-        all: openSuggestions + openIncidents + unmutedAlerts + decisionTotal + briefingTotal,
+        all:
+          openSuggestions +
+          openIncidents +
+          unmutedAlerts +
+          decisionTotal +
+          briefingTotal +
+          noticeUnread,
         suggestion: openSuggestions,
         incident: openIncidents,
         alert: alertTotal,
@@ -478,7 +513,13 @@ export const InboxListModel = {
       },
       unread: {
         need: num(s.unread),
-        all: num(s.unread) + num(i.unread) + num(a.unread) + num(d.unread) + num(b.unread),
+        all:
+          num(s.unread) +
+          num(i.unread) +
+          num(a.unread) +
+          num(d.unread) +
+          num(b.unread) +
+          noticeUnread,
         suggestion: num(s.unread),
         incident: num(i.unread),
         alert: num(a.unread),
@@ -631,6 +672,8 @@ export const InboxDetailModel = {
         'SELECT COUNT(*)::text AS n FROM alerts WHERE incident_id = $1',
         [row.id]
       );
+      const closedBy =
+        row.closed_by === null ? null : await UserModel.findById(Number(row.closed_by));
       return {
         id: `i:${row.id}`,
         kind,
@@ -652,10 +695,31 @@ export const InboxDetailModel = {
           steps: row.steps,
           status: row.status,
           resolvedAt: row.resolved_at,
+          closedAt: row.closed_at,
+          closedNote: row.closed_note,
+          closedBy: closedBy ? (closedBy.full_name ?? closedBy.username) : null,
           alertCount: Number(alertCount.rows[0]?.n ?? 0),
           series,
           draftWorkOrder: draftWorkOrder(row.title, row.rules, row.analysis, row.steps),
         },
+      };
+    }
+
+    if (kind === 'notice') {
+      const row = await InboxNoticeModel.get(numericId, userId);
+      if (!row) return null;
+      return {
+        id: `n:${row.id}`,
+        kind,
+        title: row.title,
+        titleI18n: row.titleI18n,
+        analysisLanguage: null,
+        junctions: await codes(row.junctionIds),
+        time: row.createdAt,
+        state: row.readAt === null ? 'unread' : 'read',
+        need: false,
+        unread: row.readAt === null,
+        data: { body: row.body, bodyI18n: row.bodyI18n, noticeKind: row.kind },
       };
     }
 

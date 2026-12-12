@@ -68,6 +68,13 @@ export const KEYS = {
     whyQueue: 'server.inbox.widen.whyQueue',
     whyAsks: 'server.inbox.widen.whyAsks',
   },
+  /** What a maintainer did, for the administrators to read. */
+  maintainer: {
+    closedTitle: 'server.inbox.maintainer.closedTitle',
+    closedBody: 'server.inbox.maintainer.closedBody',
+    workOrderTitle: 'server.inbox.maintainer.workOrderTitle',
+    workOrderBody: 'server.inbox.maintainer.workOrderBody',
+  },
   /** The suggestion an AI review left for a person to approve. */
   review: {
     title: 'server.inbox.review.title',

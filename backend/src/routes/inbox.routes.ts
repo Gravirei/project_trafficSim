@@ -1,12 +1,18 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { InboxModel } from '../models/inbox.model';
+import { InboxNoticeModel } from '../models/inboxNotice.model';
 import { InboxDetailModel, InboxListModel, FOLDERS } from '../models/inboxList.model';
 import { AiModel } from '../models/ai.model';
 import { AuditModel } from '../models/audit.model';
 import { UserModel } from '../models/user.model';
 import { draftWorkOrder } from '../lib/inbox/workOrder';
 import { approveSuggestion, isTimingOnly, rejectSuggestion } from '../lib/inbox/decide';
+import { incidentActionRefusal, incidentRefusalText } from '../lib/inbox/incidentAccess';
+import { notifyAdmins } from '../lib/inbox/notify';
+import { actorName } from '../lib/timing/notify';
+import { text } from '../lib/i18n/text';
+import { KEYS } from '../lib/i18n/keys/inbox';
 import { writeBriefing } from '../lib/ai/analysers/runner';
 import { revertApplied } from '../lib/ai/revert';
 import { controllableJunctionIds } from '../lib/access';
@@ -60,13 +66,14 @@ router.get(
       cursor,
       limit,
       read,
+      userId: user.id,
     });
     res.json({ data: result, meta: { folder, cursor, limit } });
   })
 );
 
 const itemParam = z.object({
-  kind: z.enum(['suggestion', 'incident', 'alert', 'decision', 'briefing']),
+  kind: z.enum(['suggestion', 'incident', 'alert', 'decision', 'briefing', 'notice']),
   id: z.string().regex(/^\d{1,18}$/),
 });
 
@@ -215,12 +222,43 @@ const workOrderSchema = z
  */
 router.post(
   '/incidents/:id/work-order',
-  authorize('ADMIN'),
   validate({ params: idParam, body: workOrderSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as { id: number };
-    const { assigneeTeam, text } = req.body as z.infer<typeof workOrderSchema>;
-    res.json({ data: await draftWorkOrder(req.user!, String(id), { assigneeTeam, text }) });
+    const { assigneeTeam, text: order } = req.body as z.infer<typeof workOrderSchema>;
+    const user = req.user!;
+
+    const incident = await InboxModel.getIncident(String(id));
+    if (!incident) throw new AppError(404, 'Incident not found', 'NOT_FOUND');
+    const refusal = await incidentActionRefusal(user, incident);
+    if (refusal) throw new AppError(403, incidentRefusalText(refusal), 'FORBIDDEN');
+
+    const suggestion = await draftWorkOrder(
+      user,
+      String(id),
+      { assigneeTeam, text: order },
+      { via: 'inbox' }
+    );
+
+    if (user.role !== 'ADMIN') {
+      const name = await actorName(user.id);
+      const title = `${name} drafted a work order`;
+      const body = `${name} drafted a work order for “${incident.title}” to ${assigneeTeam}.`;
+      await notifyAdmins({
+        kind: 'maintainer_work_order',
+        title,
+        titleI18n: text(KEYS.maintainer.workOrderTitle, title, { name }),
+        body,
+        bodyI18n: text(KEYS.maintainer.workOrderBody, body, {
+          name,
+          incident: incident.title,
+          team: assigneeTeam,
+        }),
+        junctionIds: incident.junction_ids,
+      });
+    }
+
+    res.json({ data: suggestion });
   })
 );
 
@@ -272,21 +310,62 @@ router.post(
   })
 );
 
+const closeSchema = z
+  .object({ note: z.string().trim().max(500).optional() })
+  .strict()
+  .default({});
+
 router.post(
   '/incidents/:id/close',
-  authorize('ADMIN'),
-  validate({ params: idParam }),
+  validate({ params: idParam, body: closeSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as { id: number };
+    const { note } = req.body as z.infer<typeof closeSchema>;
+    const user = req.user!;
+
     const incident = await InboxModel.getIncident(String(id));
     if (!incident) throw new AppError(404, 'Incident not found', 'NOT_FOUND');
-    res.json({ data: await InboxModel.closeIncident(incident.id) });
+    const refusal = await incidentActionRefusal(user, incident);
+    if (refusal) throw new AppError(403, incidentRefusalText(refusal), 'FORBIDDEN');
+
+    const closed = await InboxModel.closeIncident(incident.id, {
+      by: user.id,
+      note: note ?? null,
+    });
+    await AuditModel.append({
+      actorId: user.id,
+      actorRole: user.role,
+      junctionId: incident.junction_ids[0] ?? null,
+      action: 'inbox.incident.closed',
+      after: { incidentId: incident.id, note: note ?? null },
+    });
+
+    if (user.role !== 'ADMIN') {
+      const name = await actorName(user.id);
+      const title = `${name} closed an incident`;
+      const body =
+        `${name} closed “${incident.title}”.` + (note ? ` What was done: “${note}”.` : '');
+      await notifyAdmins({
+        kind: 'maintainer_closed',
+        title,
+        titleI18n: text(KEYS.maintainer.closedTitle, title, { name }),
+        body,
+        bodyI18n: text(KEYS.maintainer.closedBody, body, {
+          name,
+          incident: incident.title,
+          note: note ?? 'none',
+        }),
+        junctionIds: incident.junction_ids,
+      });
+    }
+
+    res.json({ data: closed });
   })
 );
 
 const readSchema = z
   .object({
-    kind: z.enum(['suggestion', 'incident', 'alert', 'decision', 'briefing']),
+    kind: z.enum(['suggestion', 'incident', 'alert', 'decision', 'briefing', 'notice']),
     id: z.coerce.number().int().positive(),
   })
   .strict();
@@ -296,7 +375,8 @@ router.post(
   validate({ body: readSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const { kind, id } = req.body as z.infer<typeof readSchema>;
-    await InboxModel.markRead(req.user!.id, kind, String(id));
+    if (kind === 'notice') await InboxNoticeModel.markRead(String(id), req.user!.id);
+    else await InboxModel.markRead(req.user!.id, kind, String(id));
     res.json({ ok: true });
   })
 );

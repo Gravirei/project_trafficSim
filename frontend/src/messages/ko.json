@@ -1692,7 +1692,8 @@
       "incident": "장애",
       "alert": "알림",
       "decision": "AI 결정",
-      "briefing": "브리핑"
+      "briefing": "브리핑",
+      "notice": "알림"
     },
     "state": {
       "needsApproval": "승인 대기",
@@ -1803,7 +1804,10 @@
       "draftLabel": "작업 지시서 초안",
       "teamLabel": "담당 팀",
       "createWorkOrder": "작업 지시서 생성",
-      "close": "장애 종료"
+      "close": "장애 종료",
+      "closeNote": "조치 내용",
+      "closedNote": "조치: “{note}”",
+      "closedByNote": "{name}님이 종료했습니다: “{note}”"
     },
     "team": {
       "fieldA": "현장팀 A",
@@ -1827,6 +1831,9 @@
       "undoneSince": "적용되었으나 이후 되돌려졌습니다.",
       "neverApplied": "이 제안은 적용되지 않았습니다.",
       "tokens": "{count, plural, other {# 토큰}}"
+    },
+    "notice": {
+      "information": "참고용 — 결정할 사항이 아닙니다."
     }
   },
   "maintainers": {
@@ -2446,7 +2453,10 @@
         "preferOff": "AI 제어에서 AI의 현시 우선이 꺼져 있습니다.",
         "waveOff": "AI 제어에서 AI의 그린 웨이브가 꺼져 있습니다.",
         "ruleOff": "AI 제어에서 AI의 경보 규칙 변경이 꺼져 있습니다.",
-        "needsManual": "수동으로 전환하려면 수동 제어 권한이 필요합니다."
+        "needsManual": "수동으로 전환하려면 수동 제어 권한이 필요합니다.",
+        "needsControl": "“제어 획득 및 조작” 권한이 필요합니다.",
+        "networkWide": "네트워크 전체 장애는 관리자가 종료합니다.",
+        "incidentOutsideZones": "그 장애는 담당 구역 밖입니다."
       },
       "fix": {
         "swap": "{w, select, mon { 월 {n}일} tue { 화 {n}일} wed { 수 {n}일} thu { 목 {n}일} fri { 금 {n}일} sat { 토 {n}일} sun { 일 {n}일} other {}}을(를) {name}과(와) 교환:{mine, select, M { 오전} E { 오후} N { 야간} other {}} ↔{theirs, select, M { 오전} E { 오후} N { 야간} other {}}"
@@ -2532,6 +2542,12 @@
       "timingUndone": {
         "title": "이 교차로의 배차 변경을 되돌렸습니다",
         "analysis": "관리자가 {name}님의 변경을 이전 상태로 되돌렸습니다."
+      },
+      "maintainer": {
+        "closedTitle": "{name}님이 장애를 종료했습니다",
+        "closedBody": "{name}님이 “{incident}”을(를) 종료했습니다.{note, select, none {} other { 조치: “{note}”.}}",
+        "workOrderTitle": "{name}님이 작업 지시 초안을 작성했습니다",
+        "workOrderBody": "{name}님이 “{incident}”에 대한 작업 지시 초안을 {team}에 작성했습니다."
       }
     },
     "maintainers": {

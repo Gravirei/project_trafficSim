@@ -238,7 +238,7 @@ export interface ApiClient {
   snoozeSuggestion(id: string): Promise<void>;
   undoSuggestion(id: string): Promise<{ reverted: number }>;
   undoDecision(id: string): Promise<{ reverted: number }>;
-  closeIncident(id: string): Promise<void>;
+  closeIncident(id: string, note?: string): Promise<void>;
   createWorkOrder(incidentId: string, input: { assigneeTeam: string; text: string }): Promise<void>;
   regenerateBriefing(): Promise<void>;
   getAiStatus(): Promise<ApiAiStatus>;
@@ -278,6 +278,7 @@ const KIND_BY_PREFIX: Record<string, ApiInboxKind> = {
   a: 'alert',
   d: 'decision',
   b: 'briefing',
+  n: 'notice',
 };
 
 function inboxKind(prefix: string): ApiInboxKind {
@@ -909,8 +910,10 @@ export function createApi(opts: ApiClientOptions): ApiClient {
       return res.data;
     },
 
-    closeIncident: async (id) => {
-      await call<{ data: unknown }>('POST', `/api/inbox/incidents/${id}/close`, {});
+    closeIncident: async (id, note) => {
+      await call<{ data: unknown }>('POST', `/api/inbox/incidents/${id}/close`, {
+        ...(note ? { note } : {}),
+      });
     },
 
     createWorkOrder: async (incidentId, input) => {

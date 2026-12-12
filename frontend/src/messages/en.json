@@ -1692,7 +1692,8 @@
       "incident": "Incident",
       "alert": "Alert",
       "decision": "AI decision",
-      "briefing": "Briefing"
+      "briefing": "Briefing",
+      "notice": "Notice"
     },
     "state": {
       "needsApproval": "Needs approval",
@@ -1803,7 +1804,10 @@
       "draftLabel": "Draft work order",
       "teamLabel": "Assignee team",
       "createWorkOrder": "Create work order",
-      "close": "Close incident"
+      "close": "Close incident",
+      "closeNote": "What was done",
+      "closedNote": "What was done: “{note}”",
+      "closedByNote": "{name} closed it: “{note}”"
     },
     "team": {
       "fieldA": "Field team A",
@@ -1827,6 +1831,9 @@
       "undoneSince": "It was applied and has since been undone.",
       "neverApplied": "The proposal was never applied.",
       "tokens": "{count, plural, one {# token} other {# tokens}}"
+    },
+    "notice": {
+      "information": "For information only — nothing to decide."
     }
   },
   "maintainers": {
@@ -2446,7 +2453,10 @@
         "preferOff": "Phase preferences by the AI are switched off in AI control.",
         "waveOff": "Green waves by the AI are switched off in AI control.",
         "ruleOff": "Alert-rule changes by the AI are switched off in AI control.",
-        "needsManual": "Switching to manual needs the manual control permission."
+        "needsManual": "Switching to manual needs the manual control permission.",
+        "needsControl": "That needs “Take control and operate”.",
+        "networkWide": "A network-wide incident is an administrator’s to close.",
+        "incidentOutsideZones": "That incident is outside your zones."
       },
       "fix": {
         "swap": "Swap{w, select, mon { Mon {n}} tue { Tue {n}} wed { Wed {n}} thu { Thu {n}} fri { Fri {n}} sat { Sat {n}} sun { Sun {n}} other {}} with {name}:{mine, select, M { morning} E { evening} N { night} other {}} ↔{theirs, select, M { morning} E { evening} N { night} other {}}"
@@ -2532,6 +2542,12 @@
       "timingUndone": {
         "title": "Timing change undone at this junction",
         "analysis": "An administrator put the previous plan back after {name}’s change."
+      },
+      "maintainer": {
+        "closedTitle": "{name} closed an incident",
+        "closedBody": "{name} closed “{incident}”.{note, select, none {} other { What was done: “{note}”.}}",
+        "workOrderTitle": "{name} drafted a work order",
+        "workOrderBody": "{name} drafted a work order for “{incident}” to {team}."
       }
     },
     "maintainers": {

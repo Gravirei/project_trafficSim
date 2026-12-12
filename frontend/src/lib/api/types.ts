@@ -790,7 +790,7 @@ export interface ApiAiStatus {
 export type ApiInboxFolder =
   'need' | 'all' | 'suggestion' | 'incident' | 'alert' | 'decision' | 'briefing' | 'done';
 
-export type ApiInboxKind = 'suggestion' | 'incident' | 'alert' | 'decision' | 'briefing';
+export type ApiInboxKind = 'suggestion' | 'incident' | 'alert' | 'decision' | 'briefing' | 'notice';
 
 export interface ApiInboxItem {
   /** `kind:numericId`, which is also what the URL carries. */

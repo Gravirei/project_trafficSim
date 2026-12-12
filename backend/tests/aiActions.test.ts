@@ -468,6 +468,8 @@ describe('who may see and decide', () => {
 
     expect(names).toContain('acknowledge_alert');
     expect(names).toContain('set_mode');
+    // A work order for an incident in their zones is theirs to ask for.
+    expect(names).toContain('create_work_order');
     // No maintainer management, and nothing administrators keep.
     for (const kind of [
       'invite_maintainer',
@@ -479,7 +481,6 @@ describe('who may see and decide', () => {
       'assign_zone',
       'set_timing',
       'emergency_stop',
-      'create_work_order',
     ]) {
       expect(names).not.toContain(kind);
     }

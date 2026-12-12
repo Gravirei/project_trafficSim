@@ -24,7 +24,7 @@ export interface InboxActions {
   reject: (id: string, reason: string) => Promise<unknown>;
   snooze: (id: string) => Promise<unknown>;
   undo: (id: string) => Promise<unknown>;
-  close: (id: string) => Promise<unknown>;
+  close: (id: string, note?: string) => Promise<unknown>;
   workOrder: (id: string, assigneeTeam: string, text: string) => Promise<unknown>;
   acknowledge: (id: string) => Promise<unknown>;
   replay: (id: string) => Promise<unknown>;
@@ -98,6 +98,7 @@ const KIND_KEYS: Record<string, string> = {
   alert: 'kind.alert',
   decision: 'kind.decision',
   briefing: 'kind.briefing',
+  notice: 'kind.notice',
 };
 
 const STATE_KEYS: Record<string, string> = {
@@ -471,13 +472,19 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
   const format = useFormatter();
   const labels = useInboxLabels();
   const serverText = useServerText();
-  const mayDecide = session?.user.role === 'ADMIN';
   const data = detail.data;
   const steps = (data.steps as string[]) ?? [];
   const series = data.series as Series;
   const open = String(data.status) === 'open';
   const [draft, setDraft] = useState(String(data.draftWorkOrder ?? ''));
   const [team, setTeam] = useState(TEAMS[0].value);
+  const [note, setNote] = useState('');
+  // A maintainer who may take control of a junction may close what happened
+  // there and send a work order for it; the server decides either way.
+  const mayDecide =
+    session?.user.role === 'ADMIN' || (session?.permissions ?? []).includes('control');
+  const closedNote = data.closedNote ? String(data.closedNote) : null;
+  const closedBy = data.closedBy ? String(data.closedBy) : null;
   const bucket = labels.bucket(series.bucket);
 
   const build = useCallback(
@@ -576,11 +583,20 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
               {t('incident.createWorkOrder')}
             </button>
             <AskAi question="What needs my attention?" itemId={detail.id} />
+            <input
+              type="text"
+              className="note-input"
+              value={note}
+              maxLength={500}
+              placeholder={t('incident.closeNote')}
+              aria-label={t('incident.closeNote')}
+              onChange={(event) => setNote(event.target.value)}
+            />
             <button
               type="button"
               className="btn ghost"
               disabled={busy || !mayDecide}
-              onClick={() => void act(() => actions.close(detail.id))}
+              onClick={() => void act(() => actions.close(detail.id, note.trim() || undefined))}
             >
               {t('incident.close')}
             </button>
@@ -590,9 +606,35 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
       ) : (
         <div className="acts">
           <span className="done-stamp ok">{labels.state(String(data.status))}</span>
+          {closedNote && (
+            <span className="note">
+              {closedBy
+                ? t('incident.closedByNote', { name: closedBy, note: closedNote })
+                : t('incident.closedNote', { note: closedNote })}
+            </span>
+          )}
           <AskAi question="What needs my attention?" itemId={detail.id} />
         </div>
       )}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------- notice */
+
+export function NoticePane({ detail }: PaneProps) {
+  const t = useTranslations('inbox');
+  const serverText = useServerText();
+  const data = detail.data;
+  const body = data.bodyI18n ? serverText(data.bodyI18n as ApiServerText) : String(data.body ?? '');
+
+  return (
+    <>
+      <Header detail={detail} />
+      <div className="sec">
+        <p>{body}</p>
+        <p className="note">{t('notice.information')}</p>
+      </div>
     </>
   );
 }
@@ -834,7 +876,7 @@ export function useInboxActions(api: {
   snoozeSuggestion: (id: string) => Promise<unknown>;
   undoSuggestion: (id: string) => Promise<unknown>;
   undoDecision: (id: string) => Promise<unknown>;
-  closeIncident: (id: string) => Promise<unknown>;
+  closeIncident: (id: string, note?: string) => Promise<unknown>;
   createWorkOrder: (id: string, input: { assigneeTeam: string; text: string }) => Promise<unknown>;
   acknowledgeAlert: (id: string, note: string | null) => Promise<unknown>;
   replayDecision: (junctionId: string) => Promise<unknown>;
@@ -847,7 +889,7 @@ export function useInboxActions(api: {
       snooze: (id: string) => api.snoozeSuggestion(numeric(id)),
       undo: (id: string) =>
         id.startsWith('d:') ? api.undoDecision(numeric(id)) : api.undoSuggestion(numeric(id)),
-      close: (id: string) => api.closeIncident(numeric(id)),
+      close: (id: string, note?: string) => api.closeIncident(numeric(id), note),
       workOrder: (id: string, assigneeTeam: string, text: string) =>
         api.createWorkOrder(numeric(id), { assigneeTeam, text }),
       acknowledge: (id: string) => api.acknowledgeAlert(numeric(id), null),

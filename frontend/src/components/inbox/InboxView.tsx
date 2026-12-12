@@ -19,6 +19,7 @@ import {
   BriefingPane,
   DecisionPane,
   IncidentPane,
+  NoticePane,
   SuggestionPane,
   useInboxActions,
   useInboxLabels,
@@ -438,6 +439,16 @@ export function InboxView() {
               )}
               {detail.kind === 'decision' && (
                 <DecisionPane
+                  detail={detail}
+                  actions={actions}
+                  act={act}
+                  busy={busy}
+                  error={error}
+                  onOpen={(id) => setUrl(folder, id)}
+                />
+              )}
+              {detail.kind === 'notice' && (
+                <NoticePane
                   detail={detail}
                   actions={actions}
                   act={act}
