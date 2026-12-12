@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import pool from '../../../../config/db';
 import { AiModel } from '../../../../models/ai.model';
-import { PhaseDurationModel } from '../../../../models/phaseDuration.model';
+import { readJunctionPlanById } from '../../../../engine/sim/plan';
 import { InboxModel } from '../../../../models/inbox.model';
 import { alertEngine } from '../../../../engine/alertEngine';
 import { simServer } from '../../../../engine/simServer';
@@ -296,11 +296,11 @@ const setTimingAction: ActionDefinition<typeof setTimingSchema> = {
 
     const limits = ctx.config.limits;
     const bounds = boundsFromLimits(limits);
-    const durations = await PhaseDurationModel.getByJunctionId(junction.id);
+    const plan = await readJunctionPlanById(junction.id);
     const greens = simServer.greenBounds(junction.id);
     const current: Record<TimingParam, number> = {
-      thru: durations?.thru ?? 0,
-      left: durations?.left ?? 0,
+      thru: plan.thru,
+      left: plan.left,
       minGreen: greens?.minGreen ?? bounds.minGreenFloor,
       maxGreen: greens?.maxGreen ?? bounds.maxGreenCeiling,
     };
@@ -427,11 +427,11 @@ const setTimingAction: ActionDefinition<typeof setTimingSchema> = {
     if (!junction) throw new Error(`No junction "${params.code}" is available to you.`);
 
     const limits = ctx.config.limits;
-    const durations = await PhaseDurationModel.getByJunctionId(junction.id);
+    const plan = await readJunctionPlanById(junction.id);
     const greens = simServer.greenBounds(junction.id);
     const before: Record<TimingParam, number> = {
-      thru: durations?.thru ?? 0,
-      left: durations?.left ?? 0,
+      thru: plan.thru,
+      left: plan.left,
       minGreen: greens?.minGreen ?? 0,
       maxGreen: greens?.maxGreen ?? 0,
     };

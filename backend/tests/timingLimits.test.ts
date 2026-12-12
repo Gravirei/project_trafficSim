@@ -62,6 +62,7 @@ describe('the limits themselves', () => {
       left: { min: 5, max: 60 },
       yellow: { min: 3, max: 6 },
       allred: { min: 1, max: 4 },
+      range: { min: 5, max: 60 },
     });
   });
 });

@@ -1,5 +1,5 @@
 import { JunctionModel } from '../models/junction.model';
-import { PhaseDurationModel } from '../models/phaseDuration.model';
+import { readJunctionPlan } from './sim/plan';
 import { MetricsModel } from '../models/metrics.model';
 import { AiModel } from '../models/ai.model';
 import { alertEngine } from './alertEngine';
@@ -18,7 +18,7 @@ import { EventWriter } from './eventWriter';
 import { EventLogModel } from '../models/eventLog.model';
 import { windowedDelta, type CounterSample } from './sim/windowed';
 import type { ControllerAdapter } from './controllerAdapter';
-import { DEFAULT_DURATIONS, DEFAULT_GREEN_BOUNDS } from './sim/constants';
+import { DEFAULT_GREEN_BOUNDS } from './sim/constants';
 import type { JunctionDef, Mode, SimState } from './sim/types';
 import { logger } from '../config/logger';
 
@@ -76,15 +76,14 @@ export class SimServer {
     const rows = await JunctionModel.getAll();
     for (const row of rows) {
       const def = toSimDef(row);
-      const durations = await PhaseDurationModel.getByJunctionId(row.id);
+      const plan = await readJunctionPlan(def);
       this.defs.set(row.id, def);
       const state = createSimState(def, {
-        thru: durations?.thru ?? DEFAULT_DURATIONS.thru,
-        left: durations?.left ?? DEFAULT_DURATIONS.left,
-        yellow: durations?.yellow ?? DEFAULT_DURATIONS.yellow,
-        allred: durations?.allred ?? DEFAULT_DURATIONS.allred,
-        // The column is a 0-1 fraction; the engine works in percent.
-        truck: (durations?.truck_share ?? DEFAULT_DURATIONS.truck / 100) * 100,
+        thru: plan.thru,
+        left: plan.left,
+        yellow: plan.yellow,
+        allred: plan.allred,
+        truck: plan.truck,
         demand: [],
         // Seeded from the junction id so a restart replays the same traffic.
         seed: hashSeed(row.id),

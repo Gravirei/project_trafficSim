@@ -165,15 +165,15 @@ const fixtureStore = (() => {
 
   const DURS: PhaseDurations = {
     junction_id: 'cross',
-    thru: 12,
-    left: 8,
     yellow: 3,
     allred: 1,
     truck_share: 0.1,
     updated_at: new Date(0),
   };
+  /** What the per-phase plan holds for the cross fixture. */
+  const PLAN_GREEN = 12;
 
-  return { CROSS, PENTA, ROUND, Y, T, DURS };
+  return { CROSS, PENTA, ROUND, Y, T, DURS, PLAN_GREEN };
 })();
 
 // --- Mocks ---
@@ -196,6 +196,44 @@ jest.mock('../src/models/junction.model', () => ({
     }),
     upsert: jest.fn().mockImplementation(async (def: JunctionDef) => def),
     delete: jest.fn().mockResolvedValue(true),
+  },
+}));
+
+jest.mock('../src/models/phaseTiming.model', () => ({
+  PhaseTimingModel: {
+    list: jest.fn().mockImplementation(async (id: string) => {
+      const { CROSS, PLAN_GREEN } = (globalThis as { __FIXTURES__?: typeof fixtureStore })
+        .__FIXTURES__!;
+      if (id !== 'cross') return [];
+      return CROSS.phases.map((phase, index) => ({
+        junction_id: id,
+        phase_idx: index,
+        green: PLAN_GREEN,
+        min_green: 5,
+        max_green: 60,
+        ai_min_green: null,
+        ai_max_green: null,
+        ai_set_at: null,
+        updated_at: new Date(),
+      }));
+    }),
+    setGreenForKind: jest
+      .fn()
+      .mockImplementation(async (id: string, kinds: string[], kind: string, green: number) => {
+        const { CROSS } = (globalThis as { __FIXTURES__?: typeof fixtureStore }).__FIXTURES__!;
+        return CROSS.phases.map((phase, index) => ({
+          junction_id: id,
+          phase_idx: index,
+          green: kinds[index] === kind ? green : 14,
+          min_green: 5,
+          max_green: 60,
+          ai_min_green: null,
+          ai_max_green: null,
+          ai_set_at: null,
+          updated_at: new Date(),
+        }));
+      }),
+    update: jest.fn(),
   },
 }));
 
@@ -347,13 +385,16 @@ describe('PUT /api/junctions/:id/durations', () => {
     expect(res.status).toBe(403);
   });
 
-  it('returns 200 for ADMIN with valid body', async () => {
+  it('returns 200 for ADMIN with valid body, and the plan it wrote', async () => {
     const res = await request(app)
       .put('/api/junctions/cross/durations')
       .set('Authorization', auth(adminToken))
       .send({ thru: 20 });
     expect(res.status).toBe(200);
-    expect(res.body.data.thru).toBe(20);
+    // The greens are per phase now, so the answer is the plan, not two numbers.
+    expect(res.body.data.phases).toHaveLength(4);
+    expect(res.body.data.phases[0].green).toBe(20);
+    expect(res.body.data.yellow).toBe(3);
   });
 
   it('returns 400 for out-of-range value', async () => {

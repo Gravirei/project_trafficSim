@@ -1,8 +1,7 @@
 import { AiModel } from '../../models/ai.model';
-import { PhaseDurationModel } from '../../models/phaseDuration.model';
+import { readJunctionPlanById } from '../../engine/sim/plan';
 import { AuditModel } from '../../models/audit.model';
 import { simServer } from '../../engine/simServer';
-import { DEFAULT_DURATIONS } from '../../engine/sim/constants';
 import { logger } from '../../config/logger';
 import { revertApplied } from './revert';
 
@@ -38,12 +37,8 @@ export async function emergencyStop(actor: {
   const reverted = await revertApplied(open, revertAs, 'emergency-stop');
   for (const junctionId of junctions) {
     if (!simServer.has(junctionId)) continue;
-    const durations = await PhaseDurationModel.getByJunctionId(junctionId);
-    simServer.apply(junctionId, {
-      kind: 'setTiming',
-      thru: durations?.thru ?? DEFAULT_DURATIONS.thru,
-      left: durations?.left ?? DEFAULT_DURATIONS.left,
-    });
+    const plan = await readJunctionPlanById(junctionId);
+    simServer.apply(junctionId, { kind: 'setTiming', thru: plan.thru, left: plan.left });
     simServer.resetGreenBounds(junctionId);
   }
 

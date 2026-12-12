@@ -1,10 +1,9 @@
 import pool from '../config/db';
 import { createSimState } from './sim/state';
 import { step } from './sim/step';
-import { DEFAULT_DURATIONS } from './sim/constants';
 import { toSimDef } from './sim/defs';
 import { JunctionModel } from '../models/junction.model';
-import { PhaseDurationModel } from '../models/phaseDuration.model';
+import { readJunctionPlan } from './sim/plan';
 import { logger } from '../config/logger';
 import type { Mode } from './sim/types';
 
@@ -102,14 +101,14 @@ async function runMode(
   if (!row) throw new Error(`junction not found: ${junctionId}`);
 
   const def = toSimDef(row);
-  const durations = await PhaseDurationModel.getByJunctionId(junctionId);
+  const plan = await readJunctionPlan(def);
 
   const S = createSimState(def, {
-    thru: durations?.thru ?? DEFAULT_DURATIONS.thru,
-    left: durations?.left ?? DEFAULT_DURATIONS.left,
-    yellow: durations?.yellow ?? DEFAULT_DURATIONS.yellow,
-    allred: durations?.allred ?? DEFAULT_DURATIONS.allred,
-    truck: (durations?.truck_share ?? DEFAULT_DURATIONS.truck / 100) * 100,
+    thru: plan.thru,
+    left: plan.left,
+    yellow: plan.yellow,
+    allred: plan.allred,
+    truck: plan.truck,
     demand,
     seed,
   });

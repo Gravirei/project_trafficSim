@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { JunctionModel } from '../models/junction.model';
 import { PhaseDurationModel, type DurationKey } from '../models/phaseDuration.model';
+import { PhaseTimingModel, type PhaseTiming } from '../models/phaseTiming.model';
 import { simServer } from '../engine/simServer';
 import { TIMING_LIMITS } from '../engine/sim/constants';
 import { requireJunctionControl } from '../middleware/auth';
@@ -65,14 +66,30 @@ router.put(
       return;
     }
     const patch = req.body as z.infer<typeof durationPatchSchema>;
-    // Filter to keys the model knows about, with proper types.
+    // Clearance is per junction; the greens are per phase, so a thru or left
+    // patch lands on every phase of that kind.
     const dbPatch: Partial<Record<DurationKey, number>> = {};
-    for (const key of ['thru', 'left', 'yellow', 'allred'] as const) {
+    for (const key of ['yellow', 'allred'] as const) {
       if (patch[key] !== undefined) dbPatch[key] = patch[key];
     }
 
-    const before = await PhaseDurationModel.getByJunctionId(id);
-    const updated = await PhaseDurationModel.update(id, dbPatch);
+    const kinds = (J.phases ?? []).map((phase) => phase.dur);
+    const greenOf = (kind: 'thru' | 'left', rows: PhaseTiming[]): number | null =>
+      rows.find((row) => kinds[row.phase_idx] === kind)?.green ?? null;
+
+    const [before, clearanceBefore] = await Promise.all([
+      PhaseTimingModel.list(id),
+      PhaseDurationModel.getByJunctionId(id),
+    ]);
+    let after = before;
+    for (const kind of ['thru', 'left'] as const) {
+      if (patch[kind] === undefined) continue;
+      after = await PhaseTimingModel.setGreenForKind(id, kinds, kind, patch[kind]);
+    }
+    const updated =
+      Object.keys(dbPatch).length > 0
+        ? await PhaseDurationModel.update(id, dbPatch)
+        : clearanceBefore;
     if (!updated) {
       res.status(500).json({ error: 'failed to update durations' });
       return;
@@ -92,21 +109,32 @@ router.put(
       actorRole: req.user?.role ?? null,
       junctionId: id,
       action: 'junction.durations_changed',
-      before: before && {
-        thru: before.thru,
-        left: before.left,
-        yellow: before.yellow,
-        allred: before.allred,
+      before: {
+        thru: greenOf('thru', before),
+        left: greenOf('left', before),
+        yellow: clearanceBefore?.yellow ?? null,
+        allred: clearanceBefore?.allred ?? null,
       },
       after: {
-        thru: updated.thru,
-        left: updated.left,
+        thru: greenOf('thru', after),
+        left: greenOf('left', after),
         yellow: updated.yellow,
         allred: updated.allred,
       },
     });
 
-    res.json({ data: updated });
+    res.json({
+      data: {
+        yellow: updated.yellow,
+        allred: updated.allred,
+        phases: after.map((row) => ({
+          phaseIdx: row.phase_idx,
+          green: row.green,
+          minGreen: row.min_green,
+          maxGreen: row.max_green,
+        })),
+      },
+    });
   })
 );
 

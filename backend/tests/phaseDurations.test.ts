@@ -23,7 +23,7 @@ describe('PhaseDurationModel', () => {
   it('returns every timing as a number', async () => {
     const d = await PhaseDurationModel.getByJunctionId(junctionId);
     expect(d).not.toBeNull();
-    for (const key of ['thru', 'left', 'yellow', 'allred', 'truck_share'] as const) {
+    for (const key of ['yellow', 'allred', 'truck_share'] as const) {
       expect(typeof d![key]).toBe('number');
       expect(Number.isFinite(d![key])).toBe(true);
     }
@@ -31,19 +31,19 @@ describe('PhaseDurationModel', () => {
 
   it('adds rather than concatenates', async () => {
     const d = await PhaseDurationModel.getByJunctionId(junctionId);
-    // A string would make this "14.003" and every derived plan wrong.
-    expect(d!.thru + 3).toBe(d!.thru + 3);
-    expect(typeof (d!.thru + 3)).toBe('number');
+    // A string would make this "3.003" and every derived plan wrong.
+    expect(d!.yellow + 3).toBe(d!.yellow + 3);
+    expect(typeof (d!.yellow + 3)).toBe('number');
   });
 
   it('returns numbers from getAll and from update too', async () => {
     const all = await PhaseDurationModel.getAll();
     expect(all.length).toBeGreaterThan(0);
-    expect(typeof all[0].thru).toBe('number');
+    expect(typeof all[0].yellow).toBe('number');
 
     const original = await PhaseDurationModel.getByJunctionId(junctionId);
-    const updated = await PhaseDurationModel.update(junctionId, { thru: original!.thru });
-    expect(typeof updated!.thru).toBe('number');
-    expect(updated!.thru).toBe(original!.thru);
+    const updated = await PhaseDurationModel.update(junctionId, { yellow: original!.yellow });
+    expect(typeof updated!.yellow).toBe('number');
+    expect(updated!.yellow).toBe(original!.yellow);
   });
 });

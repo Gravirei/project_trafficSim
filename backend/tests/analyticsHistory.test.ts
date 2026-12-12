@@ -32,8 +32,6 @@ const fixtureStore = (() => {
   const all = ids.map((id) => ({ ...CROSS, id }));
   const DURS: PhaseDurations = {
     junction_id: 'cross',
-    thru: 12,
-    left: 8,
     yellow: 3,
     allred: 1,
     truck_share: 0.1,

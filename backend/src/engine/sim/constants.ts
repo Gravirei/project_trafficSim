@@ -54,15 +54,77 @@ export const TIMING_LIMITS = {
   left: { min: 5, max: 60 },
   yellow: { min: 3, max: 6 },
   allred: { min: 1, max: 4 },
+  /** The shortest and longest green adaptive control may give one phase. */
+  range: { min: 5, max: 60 },
 } as const;
 
-export type TimingKey = keyof typeof TIMING_LIMITS;
+export type TimingKey = 'thru' | 'left' | 'yellow' | 'allred';
+export type PhaseKind = 'thru' | 'left';
+
+/** One phase of a plan, as a command names it. */
+export interface PhaseTimingInput {
+  idx: number;
+  green?: number;
+  minGreen?: number;
+  maxGreen?: number;
+}
+
+/** Why one phase's part of a plan is refused, or null when it is inside. */
+export function phaseTimingRefusal(
+  phase: Omit<PhaseTimingInput, 'idx'>,
+  kind: PhaseKind
+): string | null {
+  const { green, minGreen, maxGreen } = phase;
+  if (green !== undefined) {
+    const { min, max } = TIMING_LIMITS[kind];
+    if (!Number.isFinite(green) || green < min || green > max) {
+      return `a ${kind} phase's green must be between ${min} and ${max} s; got ${String(green)}`;
+    }
+  }
+  const range = TIMING_LIMITS.range;
+  for (const [name, value] of [
+    ['shortest green', minGreen],
+    ['longest green', maxGreen],
+  ] as const) {
+    if (value === undefined) continue;
+    if (!Number.isFinite(value) || value < range.min || value > range.max) {
+      return `a phase's ${name} must be between ${range.min} and ${range.max} s; got ${String(value)}`;
+    }
+  }
+  if (minGreen !== undefined && maxGreen !== undefined && minGreen >= maxGreen) {
+    return 'a phase must be able to give more than its shortest green';
+  }
+  return null;
+}
+
+/**
+ * Why a whole plan is refused, or null when every value is inside the limits.
+ *
+ * `kinds` is the junction's phase kinds in order, so a green is checked against
+ * the limit for the kind of phase it belongs to.
+ */
+export function planRefusal(
+  plan: { yellow?: number; allred?: number; phases?: readonly PhaseTimingInput[] },
+  kinds: readonly PhaseKind[]
+): string | null {
+  const clearance = timingRefusal({ yellow: plan.yellow, allred: plan.allred });
+  if (clearance) return clearance;
+
+  for (const phase of plan.phases ?? []) {
+    const kind = kinds[phase.idx];
+    if (!kind) return `this junction has no phase ${phase.idx + 1}`;
+    const refusal = phaseTimingRefusal(phase, kind);
+    if (refusal) return `phase ${phase.idx + 1}: ${refusal}`;
+  }
+  return null;
+}
 
 /** The reason a timing patch was refused, or null when every value is inside. */
 export function timingRefusal(patch: Partial<Record<TimingKey, number>>): string | null {
   for (const key of Object.keys(patch) as TimingKey[]) {
     const limits = TIMING_LIMITS[key];
-    // A field that is not part of a timing plan is not this function's to judge.
+    // A field that is not part of a flat timing patch is not this function's
+    // to judge: a plan's phases go through planRefusal instead.
     if (!limits) continue;
     const value = patch[key];
     if (value === undefined) continue;

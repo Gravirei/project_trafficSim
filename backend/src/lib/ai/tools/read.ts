@@ -3,7 +3,7 @@ import pool from '../../../config/db';
 import { AnalyticsModel } from '../../../models/analytics.model';
 import { HistoryModel } from '../../../models/history.model';
 import { InboxModel } from '../../../models/inbox.model';
-import { PhaseDurationModel } from '../../../models/phaseDuration.model';
+import { readJunctionPlanById } from '../../../engine/sim/plan';
 import { alertEngine } from '../../../engine/alertEngine';
 import { simServer } from '../../../engine/simServer';
 import { requireJunction } from './lookup';
@@ -96,8 +96,8 @@ const junctionState: ToolDefinition = {
     const snapshot = simServer.snapshot(junction.id);
     if (!snapshot) throw new ToolError(`${junction.code} is not running.`);
 
-    const [durations, bounds, recent, day, alerts, suggestions, lastChange] = await Promise.all([
-      PhaseDurationModel.getByJunctionId(junction.id),
+    const [plan, bounds, recent, day, alerts, suggestions, lastChange] = await Promise.all([
+      readJunctionPlanById(junction.id),
       simServer.greenBounds(junction.id),
       AnalyticsModel.kpis(filterFor(ctx, 15, junction.id)),
       AnalyticsModel.kpis(filterFor(ctx, 1440, junction.id)),
@@ -123,12 +123,17 @@ const junctionState: ToolDefinition = {
       queuesByApproach: snapshot.queues,
       totalQueue: snapshot.queues.reduce((a, b) => a + b, 0),
       timing: {
-        thru: durations?.thru ?? null,
-        left: durations?.left ?? null,
-        yellow: durations?.yellow ?? null,
-        allred: durations?.allred ?? null,
+        thru: plan.thru,
+        left: plan.left,
+        yellow: plan.yellow,
+        allred: plan.allred,
         minGreen: bounds?.minGreen ?? null,
         maxGreen: bounds?.maxGreen ?? null,
+        phases: plan.timings.map((row) => ({
+          phase: row.phase_idx + 1,
+          green: row.green,
+          range: [row.min_green, row.max_green],
+        })),
       },
       wait15m: round(recent.avgWait),
       wait24h: round(day.avgWait),
