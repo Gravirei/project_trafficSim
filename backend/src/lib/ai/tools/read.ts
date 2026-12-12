@@ -96,9 +96,9 @@ const junctionState: ToolDefinition = {
     const snapshot = simServer.snapshot(junction.id);
     if (!snapshot) throw new ToolError(`${junction.code} is not running.`);
 
-    const [plan, bounds, recent, day, alerts, suggestions, lastChange] = await Promise.all([
+    const [stored, live, recent, day, alerts, suggestions, lastChange] = await Promise.all([
       readJunctionPlanById(junction.id),
-      simServer.greenBounds(junction.id),
+      simServer.plan(junction.id),
       AnalyticsModel.kpis(filterFor(ctx, 15, junction.id)),
       AnalyticsModel.kpis(filterFor(ctx, 1440, junction.id)),
       alertEngine.list({ junctionIds: [junction.id], state: 'open' }),
@@ -123,16 +123,15 @@ const junctionState: ToolDefinition = {
       queuesByApproach: snapshot.queues,
       totalQueue: snapshot.queues.reduce((a, b) => a + b, 0),
       timing: {
-        thru: plan.thru,
-        left: plan.left,
-        yellow: plan.yellow,
-        allred: plan.allred,
-        minGreen: bounds?.minGreen ?? null,
-        maxGreen: bounds?.maxGreen ?? null,
-        phases: plan.timings.map((row) => ({
-          phase: row.phase_idx + 1,
-          green: row.green,
-          range: [row.min_green, row.max_green],
+        yellow: stored.yellow,
+        allred: stored.allred,
+        // The plan in force, which is what the controller is running; a plan
+        // saved since the last cycle is on its way in.
+        phases: (live ?? stored).greens.map((green, idx) => ({
+          phase: idx + 1,
+          green,
+          limits: [(live ?? stored).minGreens[idx], (live ?? stored).maxGreens[idx]],
+          aiRange: [(live ?? stored).aiMin[idx], (live ?? stored).aiMax[idx]],
         })),
       },
       wait15m: round(recent.avgWait),

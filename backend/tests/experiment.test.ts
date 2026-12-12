@@ -9,7 +9,7 @@ import pool from '../src/config/db';
  */
 
 // A simulated run is real work: 60 s of traffic at 30 Hz, per mode, per run.
-jest.setTimeout(60_000);
+jest.setTimeout(900_000);
 
 const JUNCTION = process.env.EXPERIMENT_TEST_JUNCTION ?? '';
 

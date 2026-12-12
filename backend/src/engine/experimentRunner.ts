@@ -32,10 +32,10 @@ export interface ExperimentRequest {
 
 /** The controller parameters one side of a variant run runs with. */
 export interface VariantParams {
-  thru?: number;
-  left?: number;
-  minGreen?: number;
-  maxGreen?: number;
+  /** Fixed-mode green per phase; a phase left out keeps the stored one. */
+  greens?: number[];
+  minGreens?: number[];
+  maxGreens?: number[];
 }
 
 export interface VariantRequest {
@@ -104,8 +104,11 @@ async function runMode(
   const plan = await readJunctionPlan(def);
 
   const S = createSimState(def, {
-    thru: plan.thru,
-    left: plan.left,
+    greens: plan.timings.map((row) => row.green),
+    minGreens: plan.timings.map((row) => row.min_green),
+    maxGreens: plan.timings.map((row) => row.max_green),
+    aiMin: plan.timings.map((row) => row.ai_min_green),
+    aiMax: plan.timings.map((row) => row.ai_max_green),
     yellow: plan.yellow,
     allred: plan.allred,
     truck: plan.truck,
@@ -115,10 +118,11 @@ async function runMode(
 
   S.ctl.mode = mode;
   // A variant run differs from the live junction only in these parameters.
-  if (params?.thru !== undefined) S.G.thru = params.thru;
-  if (params?.left !== undefined) S.G.left = params.left;
-  if (params?.minGreen !== undefined) S.G.minGreen = params.minGreen;
-  if (params?.maxGreen !== undefined) S.G.maxGreen = params.maxGreen;
+  for (const [idx] of def.phases.entries()) {
+    if (params?.greens?.[idx] !== undefined) S.G.greens[idx] = params.greens[idx];
+    if (params?.minGreens?.[idx] !== undefined) S.G.minGreens[idx] = params.minGreens[idx];
+    if (params?.maxGreens?.[idx] !== undefined) S.G.maxGreens[idx] = params.maxGreens[idx];
+  }
 
   const queueSamples: number[] = [];
   const series: SeriesPoint[] = [];

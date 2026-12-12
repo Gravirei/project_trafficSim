@@ -2,11 +2,10 @@ import pool from '../src/config/db';
 import { AiModel } from '../src/models/ai.model';
 import { emergencyStop } from '../src/lib/ai/emergencyStop';
 import { simServer } from '../src/engine/simServer';
-import { DEFAULT_GREEN_BOUNDS } from '../src/engine/sim/constants';
 import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
 
 /** These suites write to the tables the inbox reads, so they take the lock too. */
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
 
 /**
  * The emergency stop against a real database and a real simulation, because
@@ -82,25 +81,28 @@ describe('emergencyStop', () => {
     expect((await AiModel.getPublicConfig())?.autonomy).toBe('off');
   });
 
-  it('puts the controller-wide green bounds back to their defaults', async () => {
-    simServer.apply(junctionId, { kind: 'setTiming', thru: 30 });
-    // Reach the bounds the way the reviewer does: the emergency stop is the
-    // only caller that may put them back.
-    expect(simServer.greenBounds(junctionId)).toMatchObject({
-      minGreen: DEFAULT_GREEN_BOUNDS.minGreen,
-      maxGreen: DEFAULT_GREEN_BOUNDS.maxGreen,
-      preferredPhase: null,
-    });
+  it('clears what the AI layer set and leaves the limits people set alone', async () => {
+    await simServer.apply(junctionId, { kind: 'setTiming', thru: 30 });
+    await simServer.setControllerParam(junctionId, 'aiMin', 8, 0);
+    await simServer.setControllerParam(junctionId, 'aiMax', 40, 0);
+    await simServer.setControllerParam(junctionId, 'preferredPhase', 1);
 
-    await AiModel.recordApplied({ junctionId, param: 'thru', before: 14, after: 30 });
+    const withAi = simServer.plan(junctionId);
+    expect(withAi?.aiMin[0]).toBe(8);
+    expect(withAi?.aiMax[0]).toBe(40);
+    expect(simServer.preferredPhase(junctionId)).toBe(1);
+
+    await AiModel.recordApplied({ junctionId, param: 'aiMax:0', before: null, after: 40 });
     const result = await emergencyStop({ id: 1, role: 'ADMIN' });
 
     expect(result.reverted).toBe(1);
-    expect(simServer.greenBounds(junctionId)).toEqual({
-      minGreen: DEFAULT_GREEN_BOUNDS.minGreen,
-      maxGreen: DEFAULT_GREEN_BOUNDS.maxGreen,
-      preferredPhase: null,
-    });
+    const after = simServer.plan(junctionId);
+    // The AI's ranges and its preference are gone; the limits are untouched.
+    expect(after?.aiMin).toEqual(withAi!.aiMin.map(() => null));
+    expect(after?.aiMax).toEqual(withAi!.aiMax.map(() => null));
+    expect(simServer.preferredPhase(junctionId)).toBeNull();
+    expect(after?.minGreens).toEqual(withAi!.minGreens);
+    expect(after?.maxGreens).toEqual(withAi!.maxGreens);
   });
 
   it('leaves a junction it has never touched alone', async () => {

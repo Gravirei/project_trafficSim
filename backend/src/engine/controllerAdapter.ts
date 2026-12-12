@@ -1,4 +1,4 @@
-import type { JunctionDef, Mode } from './sim/types';
+import type { JunctionDef, Mode, TimingPlan } from './sim/types';
 
 /**
  * The seam a real controller plugs into.
@@ -22,11 +22,25 @@ export interface ControllerState {
   preemptActive: boolean;
 }
 
+/** One phase of a plan, as a command names it. */
+export interface PhasePatch {
+  idx: number;
+  green?: number;
+  minGreen?: number;
+  maxGreen?: number;
+}
+
 export interface TimingPatch {
-  thru?: number;
-  left?: number;
   yellow?: number;
   allred?: number;
+  /** The phases this command changes; every other phase keeps its values. */
+  phases?: PhasePatch[];
+  /**
+   * Deprecated: a through or left green still means every phase of that kind,
+   * so old callers keep working while they are moved to `phases`.
+   */
+  thru?: number;
+  left?: number;
 }
 
 export interface ControllerAdapter {
@@ -39,7 +53,8 @@ export interface ControllerAdapter {
 
   forcePhase(phase: number): { ok: true } | { ok: false; reason: string };
 
-  setTimings(patch: TimingPatch): { ok: true } | { ok: false; reason: string };
+  /** Saves a plan for the next cycle; nothing about the running one changes. */
+  setTimings(patch: TimingPatch): { ok: true; plan: TimingPlan } | { ok: false; reason: string };
 
   preempt(leg: number): { ok: true } | { ok: false; reason: string };
 

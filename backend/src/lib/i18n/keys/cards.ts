@@ -104,6 +104,7 @@ export const KEYS = {
     noMaintainer: 'server.cards.check.noMaintainer',
     noZone: 'server.cards.check.noZone',
     noJunction: 'server.cards.check.noJunction',
+    noPhase: 'server.cards.check.noPhase',
     twoPrimaries: 'server.cards.check.twoPrimaries',
     backupExists: 'server.cards.check.backupExists',
     usernameNeeded: 'server.cards.check.usernameNeeded',

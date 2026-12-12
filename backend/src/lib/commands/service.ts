@@ -24,6 +24,8 @@ export interface CommandEntry {
   via?: string;
   /** The action the approval came from, for the audit trail. */
   aiActionId?: string;
+  /** Why the person made the change, kept with the audit entry. */
+  reason?: string;
 }
 
 export async function executeCommand(
@@ -71,7 +73,7 @@ export async function executeCommand(
   }
 
   const before = simServer.snapshot(id);
-  const result = simServer.apply(id, entry.command);
+  const result = await simServer.apply(id, entry.command);
 
   if (!result.ok) return { ok: false, reason: result.reason, status: 400 };
 
@@ -86,6 +88,7 @@ export async function executeCommand(
       ...(result.status as object),
       via: entry.via,
       ...(entry.aiActionId ? { aiActionId: entry.aiActionId } : {}),
+      ...(entry.reason ? { reason: entry.reason } : {}),
     },
   });
 

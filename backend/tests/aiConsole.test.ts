@@ -13,7 +13,7 @@ import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
  * open, the things it must refuse, and the tools it is shown.
  */
 
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
 
 const USERNAME = 'console-test-maintainer';
 

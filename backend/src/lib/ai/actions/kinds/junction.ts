@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import pool from '../../../../config/db';
 import { AiModel } from '../../../../models/ai.model';
-import { readJunctionPlanById } from '../../../../engine/sim/plan';
+import { junctionPhaseKinds, readJunctionPlanById } from '../../../../engine/sim/plan';
 import { InboxModel } from '../../../../models/inbox.model';
 import { alertEngine } from '../../../../engine/alertEngine';
 import { simServer } from '../../../../engine/simServer';
@@ -9,7 +9,7 @@ import { TIMING_LIMITS } from '../../../../engine/sim/constants';
 import { executeCommand, aiModeRefusal } from '../../../commands/service';
 import { draftWorkOrder } from '../../../inbox/workOrder';
 import { emergencyStop } from '../../emergencyStop';
-import { boundsFromLimits, cooldownRemaining, planSteps } from '../../safety';
+import { cooldownRemaining, planSteps } from '../../safety';
 import { findJunctionByCode } from '../../tools/lookup';
 import { objectSchema } from '../../tools/types';
 import { text } from '../../../i18n/text';
@@ -242,36 +242,72 @@ const setModeAction: ActionDefinition<typeof setModeSchema> = {
 
 /* ------------------------------------------------------------- set timing */
 
-const setTimingSchema = z
+const phasePatchSchema = z
   .object({
-    code: z.string().min(1).max(16),
-    thru: z.number().min(TIMING_LIMITS.thru.min).max(TIMING_LIMITS.thru.max).optional(),
-    left: z.number().min(TIMING_LIMITS.left.min).max(TIMING_LIMITS.left.max).optional(),
-    minGreen: z.number().min(3).max(120).optional(),
-    maxGreen: z.number().min(3).max(120).optional(),
+    idx: z.number().int().min(0).max(15),
+    green: z.number().min(TIMING_LIMITS.range.min).max(TIMING_LIMITS.thru.max).optional(),
+    minGreen: z.number().min(TIMING_LIMITS.range.min).max(TIMING_LIMITS.range.max).optional(),
+    maxGreen: z.number().min(TIMING_LIMITS.range.min).max(TIMING_LIMITS.range.max).optional(),
   })
   .strict();
 
-const TIMING_PARAMS = ['thru', 'left', 'minGreen', 'maxGreen'] as const;
-type TimingParam = (typeof TIMING_PARAMS)[number];
+const setTimingSchema = z
+  .object({
+    code: z.string().min(1).max(16),
+    yellow: z.number().min(TIMING_LIMITS.yellow.min).max(TIMING_LIMITS.yellow.max).optional(),
+    allred: z.number().min(TIMING_LIMITS.allred.min).max(TIMING_LIMITS.allred.max).optional(),
+    /** The phases this change names; every other phase keeps its values. */
+    phases: z.array(phasePatchSchema).max(8).optional(),
+  })
+  .strict();
+
+type PhasePatch = z.infer<typeof phasePatchSchema>;
+
+const TIMING_FIELDS = ['green', 'minGreen', 'maxGreen'] as const;
+type TimingField = (typeof TIMING_FIELDS)[number];
+
+const FIELD_NAME: Record<TimingField, string> = {
+  green: 'Fixed green',
+  minGreen: 'Shortest green',
+  maxGreen: 'Longest green',
+};
+
+/** The first step of a change, which is all an approval applies at once. */
+function firstStep(from: number, target: number, stepPct: number): { now: number; more: number } {
+  const steps = planSteps(from, target, stepPct);
+  if (steps.length === 0) return { now: from, more: 0 };
+  return { now: Math.round(steps[0] * 10) / 10, more: steps.length - 1 };
+}
 
 const setTimingAction: ActionDefinition<typeof setTimingSchema> = {
   kind: 'set_timing',
   level: 1,
   description:
-    'Changes a junction’s signal timing within the safety limits: the through and left-turn greens, and the shortest and longest green the controller may give. A large change is applied in steps, the first now and the rest after the cooldown.',
+    'Changes a junction’s timing plan within the safety limits: each phase’s fixed green, and the shortest and longest green adaptive control may give it. Yellow and all-red are per junction. A large change is applied in steps, the first now and the rest after the cooldown.',
   schema: setTimingSchema,
   parameters: objectSchema(
     {
       code: { type: 'string', description: 'Junction code, for example T14.' },
-      thru: { type: 'number', description: 'Seconds of green for a through phase.' },
-      left: { type: 'number', description: 'Seconds of green for a left-turn phase.' },
-      minGreen: { type: 'number', description: 'Shortest green the controller may give.' },
-      maxGreen: { type: 'number', description: 'Longest green the controller may give.' },
+      yellow: { type: 'number', description: 'Seconds of yellow after every green, 3–6.' },
+      allred: { type: 'number', description: 'Seconds of all-red before the next phase, 1–4.' },
+      phases: {
+        type: 'array',
+        description: 'The phases this change names, by index.',
+        items: {
+          type: 'object',
+          properties: {
+            idx: { type: 'number', description: 'Phase index, starting at 0.' },
+            green: { type: 'number', description: 'Fixed-mode green in seconds.' },
+            minGreen: { type: 'number', description: 'Shortest green adaptive control may give.' },
+            maxGreen: { type: 'number', description: 'Longest green adaptive control may give.' },
+          },
+          required: ['idx'],
+        },
+      },
     },
     ['code']
   ),
-  keywords: ['timing', 'green', 'thru', 'left', 'seconds', 'max green', 'min green', 'cycle'],
+  keywords: ['timing', 'green', 'phase', 'seconds', 'max green', 'min green', 'cycle', 'plan'],
   allowed: adminOnly,
 
   async preview(ctx, params): Promise<ActionPreview> {
@@ -295,87 +331,108 @@ const setTimingAction: ActionDefinition<typeof setTimingSchema> = {
     }
 
     const limits = ctx.config.limits;
-    const bounds = boundsFromLimits(limits);
-    const plan = await readJunctionPlanById(junction.id);
-    const greens = simServer.greenBounds(junction.id);
-    const current: Record<TimingParam, number> = {
-      thru: plan.thru,
-      left: plan.left,
-      minGreen: greens?.minGreen ?? bounds.minGreenFloor,
-      maxGreen: greens?.maxGreen ?? bounds.maxGreenCeiling,
-    };
+    const live = simServer.plan(junction.id);
+    const plan = live ?? (await readJunctionPlanById(junction.id));
+    const kinds = await junctionPhaseKinds(junction.id);
 
     const rows: DiffRow[] = [];
     const checks: Check[] = [];
     let stepped = false;
 
-    for (const param of TIMING_PARAMS) {
-      const target = params[param];
-      if (target === undefined) continue;
-      const from = current[param];
-      const range =
-        param === 'thru'
-          ? bounds.thruRange
-          : param === 'left'
-            ? bounds.leftRange
-            : [bounds.minGreenFloor, bounds.maxGreenCeiling];
-      const name =
-        param === 'thru'
-          ? 'Through green'
-          : param === 'left'
-            ? 'Left-turn green'
-            : param === 'minGreen'
-              ? 'Shortest green'
-              : 'Longest green';
-      const label = text(KEYS.row.timing, name, { param });
+    for (const phase of params.phases ?? []) {
+      const kind = kinds[phase.idx];
+      if (!kind) {
+        checks.push({
+          level: 'bad',
+          text: text(KEYS.check.noPhase, `${junction.code} has no phase ${phase.idx + 1}.`, {
+            code: junction.code,
+            phase: phase.idx + 1,
+          }),
+        });
+        continue;
+      }
+      for (const field of TIMING_FIELDS) {
+        const target = phase[field];
+        if (target === undefined) continue;
+        const from =
+          field === 'green'
+            ? plan.greens[phase.idx]
+            : field === 'minGreen'
+              ? plan.minGreens[phase.idx]
+              : plan.maxGreens[phase.idx];
+        const range =
+          field === 'green'
+            ? [TIMING_LIMITS[kind].min, TIMING_LIMITS[kind].max]
+            : [TIMING_LIMITS.range.min, TIMING_LIMITS.range.max];
+        const name = `${FIELD_NAME[field]}, P${phase.idx + 1}`;
+        const label = text(KEYS.row.timing, name, { param: `${field}:${phase.idx}` });
 
-      if (target < range[0] || target > range[1]) {
+        if (target < range[0] || target > range[1]) {
+          checks.push({
+            level: 'bad',
+            text: text(
+              KEYS.check.outsideLimits,
+              `${name} ${target} s is outside the safety limits (${range[0]}–${range[1]} s).`,
+              { param: field, seconds: target, min: range[0], max: range[1] }
+            ),
+          });
+          rows.push({ label, before: secondsValue(from), after: secondsValue(target) });
+          continue;
+        }
+
+        const step = firstStep(from, target, limits.stepPct);
+        if (step.more > 0) stepped = true;
+        rows.push({
+          label,
+          before: secondsValue(from),
+          after:
+            step.more > 0
+              ? text(
+                  KEYS.value.secondsSteps,
+                  `${step.now} s now, then ${step.more} more step${step.more === 1 ? '' : 's'}`,
+                  { seconds: step.now, count: step.more }
+                )
+              : secondsValue(target),
+        });
+      }
+
+      const min = phase.minGreen ?? plan.minGreens[phase.idx];
+      const max = phase.maxGreen ?? plan.maxGreens[phase.idx];
+      if (min >= max) {
+        checks.push({
+          level: 'bad',
+          text: text(
+            KEYS.check.shortestLonger,
+            `P${phase.idx + 1}: the shortest green cannot be longer than the longest.`
+          ),
+        });
+      }
+    }
+
+    for (const field of ['yellow', 'allred'] as const) {
+      const target = params[field];
+      if (target === undefined) continue;
+      const from = plan[field];
+      const range = TIMING_LIMITS[field];
+      const name = field === 'yellow' ? 'Yellow' : 'All-red';
+      const label = text(KEYS.row.timing, name, { param: field });
+      if (target < range.min || target > range.max) {
         checks.push({
           level: 'bad',
           text: text(
             KEYS.check.outsideLimits,
-            `${name} ${target} s is outside the safety limits (${range[0]}–${range[1]} s).`,
-            { param, seconds: target, min: range[0], max: range[1] }
+            `${name} ${target} s is outside the safety limits (${range.min}–${range.max} s).`,
+            { param: field, seconds: target, min: range.min, max: range.max }
           ),
         });
-        rows.push({ label, before: secondsValue(from), after: secondsValue(target) });
-        continue;
       }
-
-      const steps = planSteps(from, target, limits.stepPct);
-      if (steps.length > 1) stepped = true;
-      const more = steps.length - 1;
-      rows.push({
-        label,
-        before: secondsValue(from),
-        after:
-          steps.length > 1
-            ? text(
-                KEYS.value.secondsSteps,
-                `${steps[0]} s now, then ${more} more step${more === 1 ? '' : 's'}`,
-                { seconds: steps[0], count: more }
-              )
-            : secondsValue(target),
-      });
+      rows.push({ label, before: secondsValue(from), after: secondsValue(target) });
     }
 
     if (rows.length === 0) {
       checks.push({
         level: 'warn',
         text: text(KEYS.check.nothingChanges, 'Nothing would change.'),
-      });
-    }
-    if (
-      params.minGreen !== undefined &&
-      params.maxGreen !== undefined &&
-      params.minGreen > params.maxGreen
-    ) {
-      checks.push({
-        level: 'bad',
-        text: text(
-          KEYS.check.shortestLonger,
-          'The shortest green cannot be longer than the longest.'
-        ),
       });
     }
     if (stepped) {
@@ -418,7 +475,7 @@ const setTimingAction: ActionDefinition<typeof setTimingSchema> = {
       checks,
       undoable: true,
       doneNote: text(KEYS.done.recorded, 'Recorded in the audit log.'),
-      fingerprint: fingerprint({ junction: junction.id, current }),
+      fingerprint: fingerprint({ junction: junction.id, plan }),
     };
   },
 
@@ -427,46 +484,69 @@ const setTimingAction: ActionDefinition<typeof setTimingSchema> = {
     if (!junction) throw new Error(`No junction "${params.code}" is available to you.`);
 
     const limits = ctx.config.limits;
-    const plan = await readJunctionPlanById(junction.id);
-    const greens = simServer.greenBounds(junction.id);
-    const before: Record<TimingParam, number> = {
-      thru: plan.thru,
-      left: plan.left,
-      minGreen: greens?.minGreen ?? 0,
-      maxGreen: greens?.maxGreen ?? 0,
-    };
+    const plan = simServer.plan(junction.id) ?? (await readJunctionPlanById(junction.id));
 
     const wait = cooldownRemaining(await AiModel.lastAppliedAt(junction.id), limits.cooldownMin);
     if (wait > 0)
       throw new Error(`${junction.code} is still in its ${limits.cooldownMin} min cooldown.`);
 
     // Only the first step of each change is applied now.
-    const first: Partial<Record<TimingParam, number>> = {};
-    for (const param of TIMING_PARAMS) {
-      const target = params[param];
-      if (target === undefined) continue;
-      const steps = planSteps(before[param], target, limits.stepPct);
-      if (steps.length > 0) first[param] = Math.round(steps[0] * 10) / 10;
+    const phases: PhasePatch[] = [];
+    for (const phase of params.phases ?? []) {
+      const step: PhasePatch = { idx: phase.idx };
+      for (const field of TIMING_FIELDS) {
+        const target = phase[field];
+        if (target === undefined) continue;
+        const from =
+          field === 'green'
+            ? plan.greens[phase.idx]
+            : field === 'minGreen'
+              ? plan.minGreens[phase.idx]
+              : plan.maxGreens[phase.idx];
+        const first = firstStep(from, target, limits.stepPct);
+        if (first.now !== from) step[field] = first.now;
+      }
+      if (Object.keys(step).length > 1) phases.push(step);
     }
 
-    if (first.thru !== undefined || first.left !== undefined) {
-      const result = await executeCommand({
-        actorId: ctx.actor.id,
-        actorRole: ctx.actor.role,
-        junctionId: junction.id,
-        action: 'setTiming',
-        command: { kind: 'setTiming', thru: first.thru, left: first.left },
-        ...auditMeta(ctx),
-      });
-      if (!result.ok) throw new Error(result.reason);
+    const before = {
+      yellow: plan.yellow,
+      allred: plan.allred,
+      phases: (params.phases ?? []).map((phase) => ({
+        idx: phase.idx,
+        green: plan.greens[phase.idx],
+        minGreen: plan.minGreens[phase.idx],
+        maxGreen: plan.maxGreens[phase.idx],
+      })),
+    };
+
+    if (phases.length === 0 && params.yellow === undefined && params.allred === undefined) {
+      return {
+        result: { junction: junction.code, applied: {} },
+        undo: { code: junction.code, before },
+      };
     }
-    if (first.minGreen !== undefined)
-      simServer.setControllerParam(junction.id, 'minGreen', first.minGreen);
-    if (first.maxGreen !== undefined)
-      simServer.setControllerParam(junction.id, 'maxGreen', first.maxGreen);
+
+    const result = await executeCommand({
+      actorId: ctx.actor.id,
+      actorRole: ctx.actor.role,
+      junctionId: junction.id,
+      action: 'setTiming',
+      command: {
+        kind: 'setTiming',
+        ...(params.yellow !== undefined ? { yellow: params.yellow } : {}),
+        ...(params.allred !== undefined ? { allred: params.allred } : {}),
+        ...(phases.length > 0 ? { phases } : {}),
+      },
+      ...auditMeta(ctx),
+    });
+    if (!result.ok) throw new Error(result.reason);
 
     return {
-      result: { junction: junction.code, applied: first },
+      result: {
+        junction: junction.code,
+        applied: { phases, yellow: params.yellow, allred: params.allred },
+      },
       undo: { code: junction.code, before },
     };
   },
@@ -475,21 +555,28 @@ const setTimingAction: ActionDefinition<typeof setTimingSchema> = {
     if (typeof undo.code !== 'string') return;
     const junction = await junctionFor(ctx, undo.code);
     if (!junction) return;
-    const before = (undo.before ?? {}) as Partial<Record<TimingParam, number>>;
-    if (before.thru !== undefined || before.left !== undefined) {
-      await executeCommand({
-        actorId: ctx.actor.id,
-        actorRole: ctx.actor.role,
-        junctionId: junction.id,
-        action: 'setTiming',
-        command: { kind: 'setTiming', thru: before.thru, left: before.left },
-        ...auditMeta(ctx),
-      });
-    }
-    if (before.minGreen !== undefined)
-      simServer.setControllerParam(junction.id, 'minGreen', before.minGreen);
-    if (before.maxGreen !== undefined)
-      simServer.setControllerParam(junction.id, 'maxGreen', before.maxGreen);
+    const before = undo.before as
+      | {
+          yellow?: number;
+          allred?: number;
+          phases?: Array<{ idx: number; green?: number; minGreen?: number; maxGreen?: number }>;
+        }
+      | undefined;
+    if (!before) return;
+
+    await executeCommand({
+      actorId: ctx.actor.id,
+      actorRole: ctx.actor.role,
+      junctionId: junction.id,
+      action: 'setTiming',
+      command: {
+        kind: 'setTiming',
+        ...(before.yellow !== undefined ? { yellow: before.yellow } : {}),
+        ...(before.allred !== undefined ? { allred: before.allred } : {}),
+        ...(before.phases ? { phases: before.phases } : {}),
+      },
+      ...auditMeta(ctx),
+    });
   },
 };
 

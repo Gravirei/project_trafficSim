@@ -39,6 +39,7 @@ function junction(overrides: Partial<JunctionSample> = {}): JunctionSample {
     cycles: 40,
     maxOuts: 4,
     watchdogTrips: 0,
+    phases: [],
     ...overrides,
   };
 }
@@ -257,37 +258,60 @@ describe('mode mismatch', () => {
 });
 
 describe('max-out timing', () => {
-  it('proposes a longer maximum when half the greens max out', () => {
+  /** One phase that maxed out `maxOuts` times in `greens` greens. */
+  const phases = (greens: number, maxOuts: number, maxGreen = 60) => [
+    { name: 'N all movements', greens, maxOuts, maxGreen },
+  ];
+
+  it('proposes a longer limit when half a phase’s greens max out', () => {
     const [finding] = findMaxOuts({
       now: NOW,
       windowMinutes: 60,
-      junctions: [junction({ mode: 'ai', cycles: 40, maxOuts: 24 })],
-      currentMaxGreen: 60,
+      junctions: [junction({ mode: 'ai', phases: phases(40, 24) })],
       maxCeil: 90,
     });
 
     expect(finding.maxOutShare).toBe(0.6);
+    expect(finding.phaseIndex).toBe(0);
     expect(finding.proposedMaxGreen).toBe(70);
+  });
+
+  it('names the phase it is about, so two phases can each be raised', () => {
+    const findings = findMaxOuts({
+      now: NOW,
+      windowMinutes: 60,
+      junctions: [
+        junction({
+          mode: 'ai',
+          phases: [
+            { name: 'N all movements', greens: 40, maxOuts: 30, maxGreen: 60 },
+            { name: 'E all movements', greens: 40, maxOuts: 20, maxGreen: 60 },
+          ],
+        }),
+      ],
+      maxCeil: 90,
+    });
+
+    expect(findings.map((f) => f.phaseIndex)).toEqual([0, 1]);
+    expect(findings[0].title).toContain('P1');
   });
 
   it('never proposes beyond the configured ceiling', () => {
     const [finding] = findMaxOuts({
       now: NOW,
       windowMinutes: 60,
-      junctions: [junction({ mode: 'ai', cycles: 40, maxOuts: 30 })],
-      currentMaxGreen: 85,
+      junctions: [junction({ mode: 'ai', phases: phases(40, 30, 85) })],
       maxCeil: 90,
     });
     expect(finding.proposedMaxGreen).toBe(90);
   });
 
-  it('says nothing when the cap is already at the ceiling', () => {
+  it('says nothing when the limit is already at the ceiling', () => {
     expect(
       findMaxOuts({
         now: NOW,
         windowMinutes: 60,
-        junctions: [junction({ mode: 'ai', cycles: 40, maxOuts: 30 })],
-        currentMaxGreen: 90,
+        junctions: [junction({ mode: 'ai', phases: phases(40, 30, 90) })],
         maxCeil: 90,
       })
     ).toEqual([]);
@@ -298,20 +322,18 @@ describe('max-out timing', () => {
       findMaxOuts({
         now: NOW,
         windowMinutes: 60,
-        junctions: [junction({ mode: 'actuated', cycles: 40, maxOuts: 30 })],
-        currentMaxGreen: 60,
+        junctions: [junction({ mode: 'actuated', phases: phases(40, 30) })],
         maxCeil: 90,
       })
     ).toEqual([]);
   });
 
-  it('ignores too few cycles to mean anything', () => {
+  it('ignores too few greens to mean anything', () => {
     expect(
       findMaxOuts({
         now: NOW,
         windowMinutes: 60,
-        junctions: [junction({ mode: 'ai', cycles: 4, maxOuts: 4 })],
-        currentMaxGreen: 60,
+        junctions: [junction({ mode: 'ai', phases: phases(4, 4) })],
         maxCeil: 90,
       })
     ).toEqual([]);

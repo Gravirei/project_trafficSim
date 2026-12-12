@@ -18,7 +18,7 @@ import {
  * raw maximum or shorter is still served one row per snapshot.
  */
 
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
 
 const USERNAME = 'history-downsample-viewer';
 const EMAIL = 'history-downsample@example.com';

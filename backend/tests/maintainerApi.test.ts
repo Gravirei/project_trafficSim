@@ -11,7 +11,7 @@ import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
  * roster, coverage, the schedule rules and the activity feed.
  */
 
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
 
 const USERNAME = 'api-test-maintainer';
 const EMAIL = 'api-test-maintainer@example.com';

@@ -3,7 +3,7 @@ import { HistoryModel } from '../src/models/history.model';
 import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
 
 /** These suites write to the tables the inbox reads, so they take the lock too. */
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
 
 /**
  * The History queries against a real database. The merge of two very different

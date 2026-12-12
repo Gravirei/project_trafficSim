@@ -38,15 +38,20 @@ export async function revertApplied(
         command: { kind: 'setTiming', [row.param]: Number(row.before) },
         via,
       });
-    } else if (
-      row.param === 'minGreen' ||
-      row.param === 'maxGreen' ||
-      row.param === 'preferredPhase'
-    ) {
-      simServer.setControllerParam(
+    } else if (row.param === 'preferredPhase') {
+      await simServer.setControllerParam(
         row.junction_id,
-        row.param,
+        'preferredPhase',
         row.before === null ? null : Number(row.before)
+      );
+    } else if (row.param.startsWith('aiMin:') || row.param.startsWith('aiMax:')) {
+      // An applied AI range is named by the phase it belongs to.
+      const [kind, idx] = row.param.split(':');
+      await simServer.setControllerParam(
+        row.junction_id,
+        kind as 'aiMin' | 'aiMax',
+        row.before === null ? null : Number(row.before),
+        Number(idx)
       );
     }
   }

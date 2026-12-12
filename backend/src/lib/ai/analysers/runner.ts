@@ -3,7 +3,7 @@ import { AiModel } from '../../../models/ai.model';
 import { InboxModel } from '../../../models/inbox.model';
 import { ExperimentRunner, seedFrom } from '../../../engine/experimentRunner';
 import { simServer } from '../../../engine/simServer';
-import { boundsFromLimits, type Limits } from '../agentConfig';
+import type { Limits } from '../agentConfig';
 import { safetyCheck } from '../safety';
 import { logger } from '../../../config/logger';
 import { text } from '../../i18n/text';
@@ -142,6 +142,7 @@ async function fetchJunctions(from: Date): Promise<JunctionSample[]> {
   return result.rows.map((row) => {
     const junctionId = String(row.junction_id);
     const stats = simServer.controllerStats(junctionId);
+    const plan = simServer.plan(junctionId);
     return {
       junctionId,
       code: String(row.code),
@@ -153,6 +154,12 @@ async function fetchJunctions(from: Date): Promise<JunctionSample[]> {
       cycles: stats?.cycles ?? 0,
       maxOuts: stats?.maxOuts ?? 0,
       watchdogTrips: stats?.watchdogTrips ?? 0,
+      phases: (plan?.maxGreens ?? []).map((maxGreen, idx) => ({
+        name: simServer.phaseName(junctionId, idx) ?? `Phase ${idx + 1}`,
+        greens: stats?.greensByPhase[idx] ?? 0,
+        maxOuts: stats?.maxOutsByPhase[idx] ?? 0,
+        maxGreen,
+      })),
     };
   });
 }
@@ -368,13 +375,12 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
     now,
     windowMinutes: JUNCTION_WINDOW_MINUTES,
     junctions,
-    currentMaxGreen: boundsFromLimits(config.limits).maxGreenCeiling,
     maxCeil: config.limits.maxCeil,
   })) {
-    const action = { maxGreen: finding.proposedMaxGreen };
+    const action = { phases: [{ idx: finding.phaseIndex, maxGreen: finding.proposedMaxGreen }] };
     const why = [
-      `${Math.round(finding.maxOutShare * 100)}% of recent greens reached the maximum`,
-      `The cap is inside the configured ceiling of ${config.limits.maxCeil} s`,
+      `P${finding.phaseIndex + 1} ${finding.phaseName} reached its longest green in ${Math.round(finding.maxOutShare * 100)}% of recent greens`,
+      `The new limit stays inside the configured ceiling of ${config.limits.maxCeil} s`,
     ];
     await InboxModel.upsertSuggestion({
       key: finding.key,
@@ -447,24 +453,38 @@ async function findWaveSuggestions(limits: Limits, expiresAt: Date): Promise<num
       id: string;
       code: string;
       phases: JunctionPhase[];
-      thru: string;
-      left_phase: string;
+      phase_idx: number;
+      green: string;
     }>(
-      `SELECT j.id, j.code, j.phases, d.thru, d.left_phase
+      `SELECT j.id, j.code, j.phases, t.phase_idx, t.green
          FROM junction_def j
-         LEFT JOIN phase_durations d ON d.junction_id = j.id
-        WHERE j.id = ANY($1::text[])`,
+         LEFT JOIN phase_timing t ON t.junction_id = j.id
+        WHERE j.id = ANY($1::text[])
+        ORDER BY j.id, t.phase_idx`,
       [corridor.junctionIds]
     );
 
-    const plan = planWave(
-      corridor,
-      junctions.rows.map((row) => ({
-        junctionId: row.id,
+    const byJunction = new Map<
+      string,
+      { code: string; phases: JunctionPhase[]; greens: number[] }
+    >();
+    for (const row of junctions.rows) {
+      const entry = byJunction.get(row.id) ?? {
         code: row.code,
         phases: row.phases ?? [],
-        thru: Number(row.thru ?? 14),
-        left: Number(row.left_phase ?? 7),
+        greens: [],
+      };
+      entry.greens[row.phase_idx] = Number(row.green ?? 14);
+      byJunction.set(row.id, entry);
+    }
+
+    const plan = planWave(
+      corridor,
+      [...byJunction.entries()].map(([junctionId, entry]) => ({
+        junctionId,
+        code: entry.code,
+        phases: entry.phases,
+        greens: entry.greens,
       }))
     );
     if (!plan) continue;

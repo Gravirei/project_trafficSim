@@ -44,8 +44,8 @@ describe('penta junction (5-way)', () => {
   it('fixed mode cycles through all 5 phases in order', () => {
     const S = fresh();
     S.ctl.mode = 'fixed';
-    S.G.thru = 1.5;
-    S.G.left = 0.8;
+    S.G.greens = S.G.greens.map(() => 1.5);
+    S.G.greens = S.G.greens.map(() => 0.8);
     S.G.yellow = 0.3;
     S.G.allred = 0.3;
     const visited: number[] = [];

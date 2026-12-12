@@ -16,13 +16,13 @@ function fresh(): SimState {
 describe('planDur', () => {
   it('returns thru duration for thru phases', () => {
     const S = fresh();
-    S.G.thru = 20;
+    S.G.greens = S.G.greens.map(() => 20);
     S.ctl.phase = 0; // N–S THROUGH (thru)
     expect(planDur(S)).toBe(20);
   });
   it('returns left duration for left phases', () => {
     const S = fresh();
-    S.G.left = 8;
+    S.G.greens = S.G.greens.map(() => 8);
     S.ctl.phase = 1; // N–S LEFT (left)
     expect(planDur(S)).toBe(8);
   });
@@ -32,7 +32,7 @@ describe('fixed mode', () => {
   it('runs green to plan then transitions G→Y', () => {
     const S = fresh();
     S.ctl.mode = 'fixed';
-    S.G.thru = 5;
+    S.G.greens = S.G.greens.map(() => 5);
     S.G.yellow = 1;
     S.G.allred = 1;
     // Drain 5.5s of green (10 fixed-mode ticks of 0.5s)
@@ -44,7 +44,7 @@ describe('fixed mode', () => {
   it('transitions Y→R then R→G over time', () => {
     const S = fresh();
     S.ctl.mode = 'fixed';
-    S.G.thru = 5;
+    S.G.greens = S.G.greens.map(() => 5);
     S.G.yellow = 1;
     S.G.allred = 1;
     // 5s green (10 ticks) + 1s yellow (2 ticks) = 12 ticks; at tick 13 we're in R
@@ -93,7 +93,7 @@ describe('actuated mode', () => {
     const S = fresh();
     S.ctl.mode = 'actuated';
     S.ctl.phase = 0; // N–S THROUGH
-    S.G.thru = 30;
+    S.G.greens = S.G.greens.map(() => 30);
     S.ctl.t = 10; // past min green
     // Vehicle within the demand window (s < stopS and s > stopS - 230)
     const v = makeVeh(S, 2, 0, 'T', 'car');

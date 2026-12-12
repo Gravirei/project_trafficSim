@@ -2411,7 +2411,8 @@
         "noShiftBooked": "해당 날짜에 등록된 근무가 없습니다.",
         "suspendedCoversNothing": "{name}은(는) 정지 상태이며 아무것도 담당하지 않습니다.",
         "inviteNotAccepted": "{name}은(는) 아직 초대를 수락하지 않았습니다.",
-        "zoneCovers": "{zone}은(는) {count, plural, other {#개 교차로}}를 담당합니다: {codes}."
+        "zoneCovers": "{zone}은(는) {count, plural, other {#개 교차로}}를 담당합니다: {codes}.",
+        "noPhase": "{code}에 {phase}번 신호가 없습니다."
       },
       "fix": {
         "swap": "{w, select, mon { 월 {n}일} tue { 화 {n}일} wed { 수 {n}일} thu { 목 {n}일} fri { 금 {n}일} sat { 토 {n}일} sun { 일 {n}일} other {}}을(를) {name}과(와) 교환:{mine, select, M { 오전} E { 오후} N { 야간} other {}} ↔{theirs, select, M { 오전} E { 오후} N { 야간} other {}}"
@@ -2483,6 +2484,12 @@
       "manualIdle": {
         "title": "{code} 수동 모드로 남아 있음",
         "analysis": "{minutes}분 동안 운영자 명령이 없습니다. {revert}분이 지나면 적응형 제어로 돌아갑니다."
+      },
+      "widen": {
+        "title": "P{phase}의 최대 녹색 시간 한도를 {from}초에서 {to}초로 확대",
+        "whyShare": "P{phase}는 최근 {cycles}주기 중 {percent}%에서 최대 녹색 시간에 도달했습니다",
+        "whyQueue": "해당 접근로에 {queue}대가 대기 중이며 계속 유입되고 있습니다",
+        "whyAsks": "AI는 한도 안에서만 조정할 수 있어 허가를 요청합니다"
       }
     },
     "maintainers": {

@@ -18,7 +18,7 @@ import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
  * the preview, and a person approves it. Nothing is applied without that.
  */
 
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
 
 const ADMIN = 'ai-action-admin';
 const ALICE = 'ai-action-alice';
@@ -564,7 +564,7 @@ describe('every action kind', () => {
     expect(audit?.after.aiActionId).toBe(id);
 
     // set_timing
-    id = await approveKind('set_timing', { code: 'T01', thru: 42 });
+    id = await approveKind('set_timing', { code: 'T01', phases: [{ idx: 0, green: 42 }] });
     audit = await lastAudit('command.setTiming');
     expect(audit?.after.via).toBe('ai');
 

@@ -1,5 +1,4 @@
 import type { JunctionDef, Mode } from '../../engine/sim/types';
-import { modeIsAdaptive } from '../../engine/sim/controller';
 import { TIMING_LIMITS } from '../../engine/sim/constants';
 import { boundsFromLimits, planSteps, type Limits } from './agentConfig';
 
@@ -19,11 +18,22 @@ export type { Limits };
  * interval, or reach a phase the junction does not define.
  */
 
+/** One phase's part of a proposal: the box the AI wants to tune inside. */
+export interface AiPhaseProposal {
+  idx: number;
+  aiMinGreen?: number;
+  aiMaxGreen?: number;
+}
+
+/**
+ * What the AI layer may propose.
+ *
+ * It tunes inside the limits people set: a proposal moves the AI's own range
+ * for a phase, never the limits themselves and never a fixed green. To go
+ * further it has to ask, which is a suggestion for a person.
+ */
 export interface AiProposal {
-  thru?: number;
-  left?: number;
-  minGreen?: number;
-  maxGreen?: number;
+  phases?: AiPhaseProposal[];
   preferredPhase?: number;
   reasoning?: string;
 }
@@ -80,6 +90,23 @@ export function safetyCheck(
     notes.push(`${key} ${value} s`);
   }
 
+  // A suggestion may name the phases it changes rather than the whole plan.
+  const phaseList = Array.isArray(action.phases)
+    ? (action.phases as Array<Record<string, unknown>>)
+    : [];
+  for (const phase of phaseList) {
+    for (const key of ['green', 'minGreen', 'maxGreen'] as const) {
+      const value = phase[key];
+      if (value === undefined) continue;
+      const range =
+        key === 'green' ? bounds.thruRange : [bounds.minGreenFloor, bounds.maxGreenCeiling];
+      if (typeof value !== 'number' || value < range[0] || value > range[1]) {
+        return { ok: false, text: `${key} ${String(value)} is outside ${range[0]}–${range[1]} s` };
+      }
+      notes.push(`${key} ${value} s`);
+    }
+  }
+
   if (action.wave !== undefined) {
     return {
       ok: true,
@@ -108,14 +135,10 @@ export function safetyCheck(
 
 export type Validation = { ok: true; value: AiProposal } | { ok: false; reason: string };
 
-const ALLOWED_KEYS = new Set([
-  'thru',
-  'left',
-  'minGreen',
-  'maxGreen',
-  'preferredPhase',
-  'reasoning',
-]);
+const ALLOWED_KEYS = new Set(['phases', 'preferredPhase', 'reasoning']);
+
+/** What a proposal may never touch, whatever the autonomy level. */
+const HUMAN_FIELDS = new Set(['thru', 'left', 'green', 'minGreen', 'maxGreen', 'yellow', 'allred']);
 
 function inRange(value: unknown, range: [number, number]): value is number {
   return (
@@ -123,105 +146,122 @@ function inRange(value: unknown, range: [number, number]): value is number {
   );
 }
 
+export interface ValidationOptions {
+  bounds?: Bounds;
+  /** The mode the junction is in, for a proposal that depends on it. */
+  mode?: Mode;
+  /** The limits people set for each phase, so an AI range cannot leave them. */
+  phaseLimits?: ReadonlyArray<{ minGreen: number; maxGreen: number }>;
+}
+
 /**
  * Validates a model response against the junction it was asked about.
  * `def` is the junction definition, so a phase the junction does not define is
  * rejected rather than clamped into range.
- *
- * `mode` matters: under adaptive or AI control the green comes from the
- * measured flow and the fixed-time plan is only a fallback before any flow has
- * been measured, so a change to thru or left would be a change to nothing.
  */
 export function validateProposal(
   raw: unknown,
   def: JunctionDef,
-  bounds: Bounds = DEFAULT_BOUNDS,
-  mode?: Mode
+  options: ValidationOptions = {}
 ): Validation {
+  const bounds = options.bounds ?? DEFAULT_BOUNDS;
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return { ok: false, reason: 'proposal was not an object' };
   }
 
   const record = raw as Record<string, unknown>;
   for (const key of Object.keys(record)) {
+    if (HUMAN_FIELDS.has(key)) {
+      return {
+        ok: false,
+        reason: `"${key}" is set by people: the AI may only move its own range inside a phase's limits`,
+      };
+    }
     if (!ALLOWED_KEYS.has(key)) {
       return { ok: false, reason: `unknown field: ${key}` };
     }
   }
 
-  if (
-    mode !== undefined &&
-    modeIsAdaptive(mode) &&
-    (record.thru !== undefined || record.left !== undefined)
-  ) {
-    return {
-      ok: false,
-      reason:
-        'thru and left have no effect under adaptive or AI control; propose minGreen, maxGreen or preferredPhase instead',
-    };
-  }
-
   const value: AiProposal = {};
 
-  if (record.thru !== undefined) {
-    if (!inRange(record.thru, bounds.thruRange)) {
-      return { ok: false, reason: `thru outside ${bounds.thruRange[0]}-${bounds.thruRange[1]}` };
-    }
-    value.thru = record.thru;
-  }
+  if (record.phases !== undefined) {
+    if (!Array.isArray(record.phases)) return { ok: false, reason: 'phases was not a list' };
+    const phases: AiPhaseProposal[] = [];
+    for (const entry of record.phases) {
+      if (typeof entry !== 'object' || entry === null) {
+        return { ok: false, reason: 'a phase entry was not an object' };
+      }
+      const row = entry as Record<string, unknown>;
+      for (const key of Object.keys(row)) {
+        if (key === 'idx' || key === 'aiMinGreen' || key === 'aiMaxGreen') continue;
+        return {
+          ok: false,
+          reason: `"${key}" is set by people: a phase entry may only move the AI's own range`,
+        };
+      }
+      const idx = row.idx;
+      if (
+        typeof idx !== 'number' ||
+        !Number.isInteger(idx) ||
+        idx < 0 ||
+        idx >= def.phases.length
+      ) {
+        return { ok: false, reason: `phase ${String(idx)} is not one this junction defines` };
+      }
+      const limits = options.phaseLimits?.[idx];
+      const lo = limits?.minGreen ?? bounds.minGreenFloor;
+      const hi = limits?.maxGreen ?? bounds.maxGreenCeiling;
+      const phase: AiPhaseProposal = { idx };
 
-  if (record.left !== undefined) {
-    if (!inRange(record.left, bounds.leftRange)) {
-      return { ok: false, reason: `left outside ${bounds.leftRange[0]}-${bounds.leftRange[1]}` };
+      if (row.aiMinGreen !== undefined) {
+        if (!inRange(row.aiMinGreen, [lo, hi])) {
+          return {
+            ok: false,
+            reason: `phase ${idx + 1}: an AI range must sit inside the limits people set (${lo}–${hi} s)`,
+          };
+        }
+        phase.aiMinGreen = row.aiMinGreen;
+      }
+      if (row.aiMaxGreen !== undefined) {
+        if (!inRange(row.aiMaxGreen, [lo, hi])) {
+          return {
+            ok: false,
+            reason: `phase ${idx + 1}: an AI range must sit inside the limits people set (${lo}–${hi} s)`,
+          };
+        }
+        phase.aiMaxGreen = row.aiMaxGreen;
+      }
+      if (
+        phase.aiMinGreen !== undefined &&
+        phase.aiMaxGreen !== undefined &&
+        phase.aiMinGreen >= phase.aiMaxGreen
+      ) {
+        return { ok: false, reason: `phase ${idx + 1}: an AI range must be able to open` };
+      }
+      phases.push(phase);
     }
-    value.left = record.left;
-  }
-
-  if (record.minGreen !== undefined) {
-    if (!inRange(record.minGreen, [bounds.minGreenFloor, bounds.maxGreenCeiling])) {
-      return {
-        ok: false,
-        reason: `minGreen outside ${bounds.minGreenFloor}-${bounds.maxGreenCeiling}`,
-      };
-    }
-    value.minGreen = record.minGreen;
-  }
-
-  if (record.maxGreen !== undefined) {
-    if (!inRange(record.maxGreen, [bounds.minGreenFloor, bounds.maxGreenCeiling])) {
-      return {
-        ok: false,
-        reason: `maxGreen outside ${bounds.minGreenFloor}-${bounds.maxGreenCeiling}`,
-      };
-    }
-    value.maxGreen = record.maxGreen;
+    value.phases = phases;
   }
 
   // The model may prefer a phase, but only one this junction actually defines.
   if (record.preferredPhase !== undefined) {
     const phase = record.preferredPhase;
     if (
+      typeof phase !== 'number' ||
       !Number.isInteger(phase) ||
-      (phase as number) < 0 ||
-      (phase as number) >= def.phases.length
+      phase < 0 ||
+      phase >= def.phases.length
     ) {
-      return { ok: false, reason: `preferredPhase is not one of ${def.phases.length} phases` };
+      return { ok: false, reason: 'preferredPhase is not a phase this junction defines' };
     }
-    value.preferredPhase = phase as number;
+    value.preferredPhase = phase;
   }
 
   if (record.reasoning !== undefined) {
     if (typeof record.reasoning !== 'string') {
-      return { ok: false, reason: 'reasoning was not a string' };
+      return { ok: false, reason: 'reasoning was not text' };
     }
     value.reasoning = record.reasoning.slice(0, 2000);
-  }
-
-  // A minimum above the maximum would let the controller hold a phase forever.
-  const minGreen = value.minGreen ?? bounds.minGreenFloor;
-  const maxGreen = value.maxGreen ?? bounds.maxGreenCeiling;
-  if (minGreen > maxGreen) {
-    return { ok: false, reason: 'minGreen exceeds maxGreen' };
   }
 
   return { ok: true, value };

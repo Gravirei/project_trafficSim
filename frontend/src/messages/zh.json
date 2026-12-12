@@ -2411,7 +2411,8 @@
         "noShiftBooked": "这些日期没有排班。",
         "suspendedCoversNothing": "{name} 已被停用，不负责任何区域。",
         "inviteNotAccepted": "{name} 尚未接受邀请。",
-        "zoneCovers": "{zone} 负责 {count, plural, other {# 个路口}}：{codes}。"
+        "zoneCovers": "{zone} 负责 {count, plural, other {# 个路口}}：{codes}。",
+        "noPhase": "{code} 没有相位 {phase}。"
       },
       "fix": {
         "swap": "将{w, select, mon {周一 {n}日} tue {周二 {n}日} wed {周三 {n}日} thu {周四 {n}日} fri {周五 {n}日} sat {周六 {n}日} sun {周日 {n}日} other {}}与 {name} 调换：{mine, select, M {早班} E {晚班} N {夜班} other {}} ↔ {theirs, select, M {早班} E {晚班} N {夜班} other {}}"
@@ -2483,6 +2484,12 @@
       "manualIdle": {
         "title": "{code} 仍处于手动模式",
         "analysis": "已 {minutes} 分钟没有操作员指令，{revert} 分钟后该路口将恢复自适应控制。"
+      },
+      "widen": {
+        "title": "将 P{phase} 的最长绿灯上限从 {from} 秒放宽到 {to} 秒",
+        "whyShare": "P{phase} 在最近 {cycles} 个周期中有 {percent}% 达到了最长绿灯",
+        "whyQueue": "其进口道上仍有 {queue} 辆车排队，且车辆还在到达",
+        "whyAsks": "AI 只能在上限内调整，无法越过，因此提出申请"
       }
     },
     "maintainers": {

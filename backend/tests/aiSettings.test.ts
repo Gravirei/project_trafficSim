@@ -11,7 +11,7 @@ import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
  * because they touch nobody else and one press takes them back.
  */
 
-jest.setTimeout(60_000);
+jest.setTimeout(900_000);
 
 const USERNAME = 'settings-test-maintainer';
 

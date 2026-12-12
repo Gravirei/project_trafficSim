@@ -58,14 +58,14 @@ describe('adaptiveGreen', () => {
 
   it('falls back to the plan when nothing is waiting', () => {
     const S = makeState('cross', { seed: 7 });
-    S.G.thru = 14;
+    S.G.greens = S.G.greens.map(() => 14);
     expect(adaptiveGreen(S, 0)).toBe(14);
   });
 
   it('never returns a green outside the configured bounds', () => {
     const S = stateWithQueues([40, 0, 0, 0]);
-    S.G.minGreen = 6;
-    S.G.maxGreen = 22;
+    S.G.minGreens = S.G.minGreens.map(() => 6);
+    S.G.maxGreens = S.G.maxGreens.map(() => 22);
     for (let i = 0; i < S.J.phases.length; i++) {
       const green = adaptiveGreen(S, i);
       expect(green).toBeGreaterThanOrEqual(6);
@@ -75,7 +75,7 @@ describe('adaptiveGreen', () => {
 
   it('clamps a pathological queue rather than allocating unbounded green', () => {
     const S = stateWithQueues([60, 0, 0, 0]);
-    S.G.maxGreen = 60;
+    S.G.maxGreens = S.G.maxGreens.map(() => 60);
     expect(adaptiveGreen(S, 0)).toBeLessThanOrEqual(60);
   });
 });
@@ -98,10 +98,10 @@ describe('bounds hold under hostile configuration', () => {
   it('cannot produce a green shorter than the minimum', () => {
     const S = makeState('cross', { seed: 3 });
     S.ctl.mode = 'actuated';
-    S.G.minGreen = 5;
-    S.G.maxGreen = 60;
-    S.G.thru = 0.001;
-    S.G.left = 0.001;
+    S.G.minGreens = S.G.minGreens.map(() => 5);
+    S.G.maxGreens = S.G.maxGreens.map(() => 60);
+    S.G.greens = S.G.greens.map(() => 0.001);
+    S.G.greens = S.G.greens.map(() => 0.001);
     S.G.demand = S.J.legs.map(() => 90);
 
     let shortestGreen = Infinity;
@@ -119,7 +119,7 @@ describe('bounds hold under hostile configuration', () => {
 
     // Yellow and all-red are never shortened either, so the observed green
     // must still respect the floor.
-    expect(shortestGreen).toBeGreaterThanOrEqual(S.G.minGreen - 0.1);
+    expect(shortestGreen).toBeGreaterThanOrEqual(Math.min(...S.G.minGreens) - 0.1);
   });
 
   it('always passes through yellow and all-red between phases', () => {

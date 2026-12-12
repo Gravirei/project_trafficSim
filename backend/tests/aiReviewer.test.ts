@@ -5,6 +5,8 @@ import { reviewJunction } from '../src/lib/ai/reviewer';
 import { validateProposal } from '../src/lib/ai/safety';
 import { SimulatedController } from '../src/engine/simulatedController';
 import { createSimState } from '../src/engine/sim/state';
+import { step } from '../src/engine/sim/step';
+import { InboxModel as Inbox } from '../src/models/inbox.model';
 import { toSimDef } from '../src/engine/sim/defs';
 import { DEFAULT_DEMAND, DEFAULT_DURATIONS } from '../src/engine/sim/constants';
 import { chat } from '../src/lib/ai/provider';
@@ -21,7 +23,11 @@ import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
  * and the decision log says it is waiting rather than claiming a change.
  */
 
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
+
+// The sandbox comparison is the slow part of a review; a short one keeps this
+// suite inside the time the others can wait for the test database lock.
+process.env.REVIEW_TEST_SECONDS = '120';
 
 jest.mock('../src/lib/ai/provider', () => ({
   chat: jest.fn(),
@@ -38,6 +44,7 @@ jest.mock('../src/lib/ai/provider', () => ({
 const chatMock = chat as unknown as jest.Mock;
 
 let junctionId = '';
+let LIMITS: Array<{ minGreen: number; maxGreen: number }> = [];
 let def: ReturnType<typeof toSimDef>;
 let originalAutonomy = 'off';
 let originalPolicy: unknown = null;
@@ -72,6 +79,7 @@ beforeAll(async () => {
   const row = await pool.query<DbJunctionDef>('SELECT * FROM junction_def ORDER BY id LIMIT 1');
   junctionId = row.rows[0].id;
   def = toSimDef(row.rows[0]);
+  LIMITS = def.phases.map(() => ({ minGreen: 5, maxGreen: 60 }));
 
   const config = await AiModel.getConfig();
   originalAutonomy = config?.autonomy ?? 'off';
@@ -106,9 +114,18 @@ beforeEach(async () => {
 
 describe('a review the AI may not apply', () => {
   it('puts exactly one suggestion in the inbox and changes nothing', async () => {
-    answerWith({ maxGreen: 45, reasoning: 'The phase keeps reaching its maximum.' });
-    const S = stateIn('fixed');
-    const before = { ...S.G };
+    answerWith({
+      phases: [{ idx: 0, aiMaxGreen: 45 }],
+      reasoning: 'The phase keeps reaching its maximum.',
+    });
+    const S = stateIn('ai');
+    const before = {
+      greens: [...S.G.greens],
+      minGreens: [...S.G.minGreens],
+      maxGreens: [...S.G.maxGreens],
+      aiMin: [...S.G.aiMin],
+      aiMax: [...S.G.aiMax],
+    };
 
     const outcome = await reviewJunction(S, new SimulatedController(junctionId, S));
 
@@ -121,7 +138,7 @@ describe('a review the AI may not apply', () => {
     const mine = rows.filter((row) => row.source === 'review');
     expect(mine).toHaveLength(1);
     expect(mine[0].id).toBe(outcome.suggestionId);
-    expect(mine[0].action).toEqual({ maxGreen: 45 });
+    expect(mine[0].action).toEqual({ phases: [{ idx: 0, aiMaxGreen: 45 }] });
     expect(mine[0].status).toBe('pending');
     // The evidence, the sandbox comparison and the safety check all travel.
     expect(mine[0].why.length).toBeGreaterThanOrEqual(2);
@@ -130,16 +147,12 @@ describe('a review the AI may not apply', () => {
 
     // The controller kept the parameters it had.
     expect({
-      thru: S.G.thru,
-      left: S.G.left,
-      minGreen: S.G.minGreen,
-      maxGreen: S.G.maxGreen,
-    }).toEqual({
-      thru: before.thru,
-      left: before.left,
-      minGreen: before.minGreen,
-      maxGreen: before.maxGreen,
-    });
+      greens: S.G.greens,
+      minGreens: S.G.minGreens,
+      maxGreens: S.G.maxGreens,
+      aiMin: S.G.aiMin,
+      aiMax: S.G.aiMax,
+    }).toEqual(before);
 
     // And the decision log says it is waiting, not that something changed.
     const decision = await pool.query<{ accepted: boolean; reject_reason: string | null }>(
@@ -164,57 +177,68 @@ describe('a review the AI may not apply', () => {
     expect(mine[0].action).toEqual({ preferredPhase: 1 });
   });
 
-  it('says why there is no simulator comparison when the sandbox cannot run it', async () => {
-    answerWith({ maxGreen: 45, reasoning: 'The phase keeps reaching its maximum.' });
+  it('compares an AI junction in the sandbox as the adaptive control it would run', async () => {
+    answerWith({
+      phases: [{ idx: 0, aiMaxGreen: 45 }],
+      reasoning: 'The phase keeps reaching its maximum.',
+    });
     const S = stateIn('ai');
     const outcome = await reviewJunction(S, new SimulatedController(junctionId, S));
 
     expect(outcome.suggestionId).toBeDefined();
     const row = await InboxModel.getSuggestion(outcome.suggestionId!);
+    expect(row?.test).not.toBeNull();
+    expect(row?.test_reason).toBeNull();
+  });
+
+  it('says why there is no comparison when the junction is held in manual', async () => {
+    answerWith({ phases: [{ idx: 0, aiMaxGreen: 45 }] });
+    const S = stateIn('manual');
+    const outcome = await reviewJunction(S, new SimulatedController(junctionId, S));
+
+    const row = await InboxModel.getSuggestion(outcome.suggestionId!);
     expect(row?.test).toBeNull();
-    expect(row?.test_reason).toContain('AI mode');
+    expect(row?.test_reason).toContain('manual');
   });
 });
 
-describe('what a junction under adaptive control may be asked to change', () => {
-  it('refuses thru and left in AI mode, with a reason that says what to propose', () => {
-    for (const mode of ['ai', 'actuated'] as const) {
-      for (const proposal of [{ thru: 30 }, { left: 12 }, { thru: 30, left: 12 }]) {
-        const result = validateProposal(proposal, def, undefined, mode);
-        expect(result.ok).toBe(false);
-        if (!result.ok) {
-          expect(result.reason).toContain('no effect');
-          expect(result.reason).toContain('minGreen');
-        }
-      }
+describe('what the AI may never change', () => {
+  it('refuses the limits and the fixed greens, and says they are set by people', () => {
+    for (const proposal of [{ thru: 30 }, { left: 12 }, { minGreen: 8 }, { maxGreen: 45 }]) {
+      const result = validateProposal(proposal, def, { phaseLimits: LIMITS });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.reason).toContain('set by people');
     }
   });
 
-  it('still takes the green bounds and a phase preference there', () => {
+  it('refuses an AI range that would leave a phase’s limits', () => {
+    const result = validateProposal({ phases: [{ idx: 0, aiMaxGreen: 61 }] }, def, {
+      phaseLimits: LIMITS,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toContain('limits');
+  });
+
+  it('takes an AI range inside the limits, and a phase preference', () => {
     const result = validateProposal(
-      { minGreen: 8, maxGreen: 45, preferredPhase: 0 },
+      { phases: [{ idx: 0, aiMinGreen: 8, aiMaxGreen: 45 }], preferredPhase: 0 },
       def,
-      undefined,
-      'ai'
+      { phaseLimits: LIMITS }
     );
     expect(result.ok).toBe(true);
   });
 
-  it('takes thru and left on a fixed-time junction', () => {
-    expect(validateProposal({ thru: 30, left: 12 }, def, undefined, 'fixed').ok).toBe(true);
-  });
-
   it('records the refusal rather than proposing it', async () => {
-    answerWith({ thru: 30, reasoning: 'A longer through green would help.' });
+    answerWith({ maxGreen: 45, reasoning: 'A longer green would help.' });
     const S = stateIn('ai');
-    const before = { ...S.G };
+    const before = [...S.G.maxGreens];
 
     const outcome = await reviewJunction(S, new SimulatedController(junctionId, S));
 
     expect(outcome.accepted).toBe(false);
     expect(outcome.suggestionId).toBeUndefined();
-    expect(outcome.reason).toContain('no effect');
-    expect(S.G.thru).toBe(before.thru);
+    expect(outcome.reason).toContain('set by people');
+    expect(S.G.maxGreens).toEqual(before);
 
     const decision = await pool.query<{ accepted: boolean; reject_reason: string | null }>(
       `SELECT accepted, reject_reason FROM ai_decision
@@ -222,6 +246,56 @@ describe('what a junction under adaptive control may be asked to change', () => 
       [junctionId]
     );
     expect(decision.rows[0].accepted).toBe(false);
-    expect(decision.rows[0].reject_reason).toContain('no effect');
+    expect(decision.rows[0].reject_reason).toContain('set by people');
+  });
+});
+
+describe('asking a person to widen a limit', () => {
+  /** A junction whose phases keep hitting a limit that is too tight. */
+  function starved(): ReturnType<typeof stateIn> {
+    const S = stateIn('ai');
+    S.G.maxGreens = S.G.maxGreens.map(() => 6);
+    // Five simulated minutes is enough for several greens per phase.
+    for (let t = 0; t < 180; t += 1 / 30) step(S, 1 / 30);
+    return S;
+  }
+
+  it('raises a request when a phase keeps maxing out with a queue behind it', async () => {
+    answerWith({});
+    const S = starved();
+    const before = [...S.G.maxGreens];
+
+    await reviewJunction(S, new SimulatedController(junctionId, S));
+
+    const rows = await Inbox.listSuggestions([junctionId], 50);
+    const ask = rows.find((row) => row.key.startsWith('widen:'));
+    expect(ask).toBeDefined();
+    expect(ask!.status).toBe('pending');
+    expect(ask!.title).toContain('Widen P');
+    expect(ask!.why.length).toBeGreaterThanOrEqual(3);
+    expect(ask!.test).not.toBeNull();
+    // It is a request: the limit itself has not moved.
+    expect(S.G.maxGreens).toEqual(before);
+  });
+
+  it('does not ask again for a phase a person declined', async () => {
+    answerWith({});
+    const S = starved();
+    await reviewJunction(S, new SimulatedController(junctionId, S));
+
+    const rows = await Inbox.listSuggestions([junctionId], 50);
+    const ask = rows.find((row) => row.key.startsWith('widen:'));
+    expect(ask).toBeDefined();
+    const key = ask!.key;
+    await Inbox.decideSuggestion(ask!.id, 'rejected', null, 'Not now');
+
+    const again = starved();
+    await reviewJunction(again, new SimulatedController(junctionId, again));
+
+    // The phase that was declined is left alone; another phase may still ask.
+    const open = (await Inbox.listSuggestions([junctionId], 50)).filter(
+      (row) => row.key === key && row.status === 'pending'
+    );
+    expect(open).toHaveLength(0);
   });
 });

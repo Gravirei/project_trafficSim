@@ -17,7 +17,7 @@ import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
  * to a token when the account is suspended.
  */
 
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
 
 const USERNAME = 'perm-test-maintainer';
 const EMAIL = 'perm-test@example.com';
@@ -26,6 +26,7 @@ let maintainerId = 0;
 let adminToken = '';
 let junctionId = '';
 let server: http.Server;
+let io: ReturnType<typeof initializeWebSocket>;
 let port = 0;
 
 const tokenFor = (id: number, username: string, role: string, tv = 0): string =>
@@ -59,7 +60,7 @@ beforeAll(async () => {
 
   await simServer.initialize();
   server = http.createServer(app);
-  initializeWebSocket(server, '*');
+  io = initializeWebSocket(server, '*');
   await new Promise<void>((resolve) => server.listen(0, resolve));
   port = (server.address() as AddressInfo).port;
 });
@@ -67,6 +68,11 @@ beforeAll(async () => {
 afterAll(async () => {
   await pool.query('DELETE FROM users WHERE username = $1', [USERNAME]);
   simServer.stop();
+  // A socket whose handshake was refused can still be holding its transport
+  // open, and server.close() waits for every connection. Closing the socket
+  // server drops them all, and the http server then closes at once.
+  io.close();
+  server.closeAllConnections();
   await new Promise<void>((resolve) => server.close(() => resolve()));
   releaseDbLock();
   await pool.end();

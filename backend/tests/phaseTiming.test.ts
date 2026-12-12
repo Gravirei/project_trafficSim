@@ -22,7 +22,7 @@ import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
  * greens it planned from the two per-kind columns.
  */
 
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
 
 beforeAll(async () => {
   await acquireDbLock();
@@ -45,28 +45,25 @@ describe('the seeded plan', () => {
     for (const row of counts.rows) expect(row.n).toBe(row.phases);
   });
 
-  it('copies each junction’s own through and left green onto the phases of that kind', async () => {
+  it('keeps every phase inside the limits for its kind', async () => {
     const rows = await pool.query<{
       id: string;
       dur: string;
       green: string;
-      thru: string | null;
-      left_phase: string | null;
+      min_green: string;
+      max_green: string;
     }>(
-      `SELECT j.id, phase.value->>'dur' AS dur, t.green, d.thru, d.left_phase
+      `SELECT j.id, phase.value->>'dur' AS dur, t.green, t.min_green, t.max_green
          FROM junction_def j
          CROSS JOIN LATERAL jsonb_array_elements(j.phases) WITH ORDINALITY AS phase(value, ord)
-         JOIN phase_timing t ON t.junction_id = j.id AND t.phase_idx = phase.ord - 1
-         LEFT JOIN phase_durations d ON d.junction_id = j.id`
+         JOIN phase_timing t ON t.junction_id = j.id AND t.phase_idx = phase.ord - 1`
     );
     expect(rows.rows.length).toBeGreaterThan(0);
     for (const row of rows.rows) {
-      const expected = row.dur === 'left' ? row.left_phase : row.thru;
-      expect([row.id, row.dur, Number(row.green)]).toEqual([
-        row.id,
-        row.dur,
-        Number(expected ?? (row.dur === 'left' ? DEFAULT_DURATIONS.left : DEFAULT_DURATIONS.thru)),
-      ]);
+      const { min, max } = row.dur === 'left' ? TIMING_LIMITS.left : TIMING_LIMITS.thru;
+      const green = Number(row.green);
+      expect([row.id, row.dur, green >= min && green <= max]).toEqual([row.id, row.dur, true]);
+      expect(Number(row.min_green)).toBeLessThan(Number(row.max_green));
     }
   });
 
@@ -83,68 +80,55 @@ describe('the seeded plan', () => {
 });
 
 describe('a plan read from the new table', () => {
-  it('plans the same greens as the two per-kind columns did', async () => {
-    const junctions = await JunctionModel.getAll();
-    const legacy = await pool.query<{ junction_id: string; thru: string; left_phase: string }>(
-      'SELECT junction_id, thru, left_phase FROM phase_durations'
-    );
-    const stored = new Map(legacy.rows.map((row) => [row.junction_id, row]));
-
-    for (const junction of junctions.slice(0, 8)) {
-      const def = toSimDef(junction);
-      const plan = await readJunctionPlan(def);
-      const durations = stored.get(junction.id);
-      const kinds = def.phases.map((phase) => phase.dur);
-      // Only the kinds this junction actually has are compared: a stored left
-      // on a junction with no left phase was never used by anything.
-      if (kinds.includes('thru')) expect(plan.thru).toBe(Number(durations?.thru));
-      if (kinds.includes('left')) expect(plan.left).toBe(Number(durations?.left_phase));
-      expect(plan.timings).toHaveLength(def.phases.length);
-    }
-  });
-
-  it('runs a junction to the same phase timings either way', async () => {
+  it('gives every phase its own green, range and AI range', async () => {
     const junction = (await JunctionModel.getAll())[0];
     const def = toSimDef(junction);
     const plan = await readJunctionPlan(def);
-    const durations = await pool.query<{
-      thru: string;
-      left_phase: string;
-      yellow: string;
-      allred: string;
-      truck_share: string;
-    }>(
-      'SELECT thru, left_phase, yellow, allred, truck_share FROM phase_durations WHERE junction_id = $1',
-      [junction.id]
-    );
 
-    const options = {
+    expect(plan.timings).toHaveLength(def.phases.length);
+    expect(plan.greens).toHaveLength(def.phases.length);
+    expect(plan.minGreens).toHaveLength(def.phases.length);
+    expect(plan.maxGreens).toHaveLength(def.phases.length);
+    expect(plan.aiMin).toHaveLength(def.phases.length);
+    expect(plan.aiMax).toHaveLength(def.phases.length);
+
+    // What the reader returns is what the rows hold, phase by phase.
+    plan.timings.forEach((row, idx) => {
+      expect([idx, plan.greens[idx], plan.minGreens[idx], plan.maxGreens[idx]]).toEqual([
+        idx,
+        row.green,
+        row.min_green,
+        row.max_green,
+      ]);
+    });
+  });
+
+  it('runs a junction from the plan it reads', async () => {
+    const junction = (await JunctionModel.getAll())[0];
+    const def = toSimDef(junction);
+    const plan = await readJunctionPlan(def);
+
+    const S = createSimState(def, {
+      greens: plan.greens,
+      minGreens: plan.minGreens,
+      maxGreens: plan.maxGreens,
+      aiMin: plan.aiMin,
+      aiMax: plan.aiMax,
       yellow: plan.yellow,
       allred: plan.allred,
       truck: plan.truck,
       demand: [],
       seed: 11,
-    };
-    const fromPlan = createSimState(def, { ...options, thru: plan.thru, left: plan.left });
-    const fromColumns = createSimState(def, {
-      ...options,
-      thru: Number(durations.rows[0].thru),
-      left: Number(durations.rows[0].left_phase),
     });
 
-    // Fixed mode plans from the greens alone, so the two must agree exactly.
-    fromPlan.ctl.mode = 'fixed';
-    fromColumns.ctl.mode = 'fixed';
-    for (let t = 0; t < 120; t += 1 / 30) {
-      step(fromPlan, 1 / 30);
-      step(fromColumns, 1 / 30);
-    }
+    // Fixed mode plans from the greens alone, and each phase gets its own.
+    S.ctl.mode = 'fixed';
+    for (let t = 0; t < 120; t += 1 / 30) step(S, 1 / 30);
 
     for (let phase = 0; phase < def.phases.length; phase += 1) {
-      expect(planDur(fromPlan, phase)).toBe(planDur(fromColumns, phase));
+      expect(planDur(S, phase)).toBe(plan.greens[phase]);
     }
-    expect(fromPlan.stats.served).toBe(fromColumns.stats.served);
-    expect(fromPlan.stats.waitSum).toBe(fromColumns.stats.waitSum);
+    expect(S.stats.served).toBeGreaterThan(0);
   });
 });
 

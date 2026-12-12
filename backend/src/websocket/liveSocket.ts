@@ -241,9 +241,9 @@ export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string):
       if (!simServer.has(id)) return;
 
       const refuse = async (reason: string) => {
-        socket.emit('junction:error', { id, error: reason });
         // A refused command is worth recording: it is how an operator finds out
-        // someone tried to act on a junction they do not control.
+        // someone tried to act on a junction they do not control. It is
+        // recorded before the person is told, so the log never lags the answer.
         await AuditModel.append({
           actorId: user.id,
           actorRole: user.role,
@@ -251,6 +251,7 @@ export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string):
           action: 'command.refused',
           after: { reason },
         });
+        socket.emit('junction:error', { id, error: reason });
       };
 
       const parsed = commandSchema.safeParse(payload?.command);
@@ -284,7 +285,7 @@ export function initializeWebSocket(httpServer: HttpServer, corsOrigin: string):
       }
 
       const before = simServer.snapshot(id);
-      const result = simServer.apply(id, command);
+      const result = await simServer.apply(id, command);
       if (!result.ok) {
         await refuse(result.reason);
         return;

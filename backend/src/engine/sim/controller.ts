@@ -1,3 +1,6 @@
+/** How long the max-out share is measured over, in simulated seconds. */
+export const WINDOW_SECONDS = 1800;
+
 /**
  * Signal controller.
  *
@@ -38,7 +41,39 @@ import type { LogEntry, LogTag, Mode, Move, Phase, SimState } from './types';
 
 /** The fixed plan for a phase: the "thru" or "left" timing from the database. */
 export function planDur(S: SimState, pIdx: number = S.ctl.phase): number {
-  return S.J.phases[pIdx].dur === 'thru' ? S.G.thru : S.G.left;
+  return S.G.greens[pIdx];
+}
+
+/**
+ * The green a phase may be given in the mode the junction is in.
+ *
+ * Adaptive control works inside the limits people set. In AI mode the AI's own
+ * range narrows that further, and it can never reach past the limits: the
+ * intersection is what the controller sizes a green in.
+ */
+export function greenBoundsFor(S: SimState, pi: number): [number, number] {
+  const lo = S.G.minGreens[pi];
+  const hi = S.G.maxGreens[pi];
+  if (S.ctl.mode !== 'ai') return [lo, hi];
+  const aiLo = Math.max(lo, S.G.aiMin[pi] ?? lo);
+  const aiHi = Math.min(hi, S.G.aiMax[pi] ?? hi);
+  return aiLo < aiHi ? [aiLo, aiHi] : [lo, hi];
+}
+
+/** Swaps in a plan saved since the last cycle, at the start of the next one. */
+export function applyPendingPlan(S: SimState): boolean {
+  const next = S.G.pending;
+  if (!next) return false;
+  S.G.yellow = next.yellow;
+  S.G.allred = next.allred;
+  S.G.greens = next.greens;
+  S.G.minGreens = next.minGreens;
+  S.G.maxGreens = next.maxGreens;
+  S.G.aiMin = next.aiMin;
+  S.G.aiMax = next.aiMax;
+  S.G.pending = null;
+  pushLog(S, 'sys', 'TIMING PLAN IN FORCE — NEW CYCLE');
+  return true;
 }
 
 /** The controller adapts in both adaptive modes; `ai` only changes its inputs. */
@@ -113,7 +148,7 @@ export function cycleLength(S: SimState): number {
   for (let i = 0; i < n; i++) Y += flowRatio(S, i);
   Y = Math.min(Y, CONTROL.maxFlowRatio);
   // Never shorter than every phase's lost time plus its minimum green.
-  const floor = Math.max(CONTROL.cycleMin, lost + n * S.G.minGreen);
+  const floor = Math.max(CONTROL.cycleMin, lost + S.G.minGreens.reduce((a, b) => a + b, 0));
   return clamp((1.5 * lost + 5) / (1 - Y), floor, Math.max(floor, CONTROL.cycleMax));
 }
 
@@ -138,7 +173,8 @@ function computePlan(S: SimState, pi: number): number {
 
   let green = Math.max(split, queueNeed);
   if (S.ctl.mode === 'ai' && S.G.preferredPhase === pi) green *= CONTROL.preferWeight;
-  return clamp(green, S.G.minGreen, S.G.maxGreen);
+  const [lo, hi] = greenBoundsFor(S, pi);
+  return clamp(green, lo, hi);
 }
 
 /**
@@ -192,7 +228,7 @@ function conflictingCall(S: SimState): boolean {
  * acts beyond this, so in normal operation it never does.
  */
 export function maxWait(S: SimState): number {
-  const perPhase = S.G.maxGreen + S.G.yellow + S.G.allred + 3;
+  const perPhase = Math.max(...S.G.maxGreens) + S.G.yellow + S.G.allred + 3;
   return S.J.phases.length * perPhase + S.ctl.pedDur + 5;
 }
 
@@ -236,6 +272,13 @@ function nextInRing(S: SimState): number {
 
 export function nextPhase(S: SimState): void {
   S.ctl.cycles++;
+  // The window the "widen a limit" request is judged over rolls every half hour.
+  if (S.simT - S.ctl.windowStart >= WINDOW_SECONDS) {
+    S.ctl.windowStart = S.simT;
+    S.ctl.maxOutsByPhase = S.ctl.maxOutsByPhase.map(() => 0);
+    S.ctl.greensByPhase = S.ctl.greensByPhase.map(() => 0);
+  }
+  S.ctl.greensByPhase[S.ctl.phase]++;
   const ctl = S.ctl;
   const n = S.J.phases.length;
   ctl.pedActive = false;
@@ -260,6 +303,9 @@ export function nextPhase(S: SimState): void {
     p = (ctl.phase + 1) % n;
   }
   ctl.request = null;
+  // The ring has wrapped, so a new cycle starts here: a plan saved since the
+  // last one takes effect now, after the phase that was running cleared.
+  if (p <= ctl.phase) applyPendingPlan(S);
   ctl.phase = p;
   ctl.interval = 'G';
   ctl.t = 0;
@@ -376,7 +422,7 @@ export function stepController(S: SimState, dt: number): void {
       if (ctl.t >= planDur(S)) termGreen(S);
     } else {
       const plan = ctl.plan;
-      const minG = Math.min(S.G.minGreen, plan);
+      const minG = Math.min(S.G.minGreens[ctl.phase], plan);
       const call = demandForPhase(S, ctl.phase);
       ctl.gap = call ? 0 : ctl.gap + dt;
       const conflicting = conflictingCall(S);
@@ -404,6 +450,9 @@ export function stepController(S: SimState, dt: number): void {
           termGreen(S);
         } else if (ctl.t >= plan) {
           ctl.maxOuts++;
+          // A green that reached its limit while the phase still had a queue
+          // is the evidence behind "this limit is too tight for the traffic".
+          if (demandForPhase(S, ctl.phase)) ctl.maxOutsByPhase[ctl.phase]++;
           pushLog(S, 'phase', 'MAX-OUT — GREEN LIMIT REACHED');
           termGreen(S);
         }

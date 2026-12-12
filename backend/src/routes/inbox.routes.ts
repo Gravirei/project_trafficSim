@@ -184,27 +184,89 @@ async function applyAction(
     });
   }
 
-  const timing: Record<string, number> = {};
-  for (const key of ['thru', 'left'] as const) {
-    if (typeof action[key] === 'number') timing[key] = action[key] as number;
-  }
-  if (Object.keys(timing).length > 0) {
-    const before = simServer.snapshot(junctionId);
+  // A suggestion names the phases it changes; the greens and the limits go
+  // through the command path, and an AI range through the parameter the AI
+  // layer owns.
+  const phases = Array.isArray(action.phases)
+    ? (action.phases as Array<Record<string, unknown>>)
+    : [];
+  const planPhases = phases
+    .filter(
+      (phase) =>
+        typeof phase.idx === 'number' &&
+        (typeof phase.green === 'number' ||
+          typeof phase.minGreen === 'number' ||
+          typeof phase.maxGreen === 'number')
+    )
+    .map((phase) => ({
+      idx: phase.idx as number,
+      ...(typeof phase.green === 'number' ? { green: phase.green } : {}),
+      ...(typeof phase.minGreen === 'number' ? { minGreen: phase.minGreen } : {}),
+      ...(typeof phase.maxGreen === 'number' ? { maxGreen: phase.maxGreen } : {}),
+    }));
+  const clearance: { yellow?: number; allred?: number } = {};
+  if (typeof action.yellow === 'number') clearance.yellow = action.yellow;
+  if (typeof action.allred === 'number') clearance.allred = action.allred;
+
+  if (planPhases.length > 0 || Object.keys(clearance).length > 0) {
+    const before = simServer.plan(junctionId);
     const result = await executeCommand({
       actorId: actor.id,
       actorRole: actor.role,
       junctionId,
       action: 'setTiming',
-      command: { kind: 'setTiming', ...timing },
+      command: {
+        kind: 'setTiming',
+        ...clearance,
+        ...(planPhases.length > 0 ? { phases: planPhases } : {}),
+      },
       via: `suggestion:${suggestion.id}`,
     });
     if (!result.ok) return { ok: false, reason: result.reason };
-    for (const [param, value] of Object.entries(timing)) {
-      applied[param] = value;
+    for (const phase of planPhases) {
+      for (const field of ['green', 'minGreen', 'maxGreen'] as const) {
+        const value = phase[field];
+        if (value === undefined) continue;
+        applied[`${field}:${phase.idx}`] = value;
+        await AiModel.recordApplied({
+          junctionId,
+          param: `${field}:${phase.idx}`,
+          before:
+            before &&
+            (field === 'green'
+              ? before.greens[phase.idx]
+              : field === 'minGreen'
+                ? before.minGreens[phase.idx]
+                : before.maxGreens[phase.idx]),
+          after: value,
+          decisionId,
+          suggestionId: suggestion.id,
+        });
+      }
+    }
+  }
+
+  for (const phase of phases) {
+    if (typeof phase.idx !== 'number') continue;
+    for (const [field, param] of [
+      ['aiMinGreen', 'aiMin'],
+      ['aiMaxGreen', 'aiMax'],
+    ] as const) {
+      const value = phase[field];
+      if (typeof value !== 'number') continue;
+      const live = simServer.plan(junctionId);
+      const current = live
+        ? param === 'aiMin'
+          ? live.aiMin[phase.idx]
+          : live.aiMax[phase.idx]
+        : null;
+      const result = await simServer.setControllerParam(junctionId, param, value, phase.idx);
+      if (!result.ok) return { ok: false, reason: result.reason };
+      applied[`${param}:${phase.idx}`] = value;
       await AiModel.recordApplied({
         junctionId,
-        param,
-        before: before && (before as unknown as Record<string, unknown>)[param],
+        param: `${param}:${phase.idx}`,
+        before: current,
         after: value,
         decisionId,
         suggestionId: suggestion.id,
@@ -212,19 +274,15 @@ async function applyAction(
     }
   }
 
-  for (const param of ['minGreen', 'maxGreen', 'preferredPhase'] as const) {
-    const value = action[param];
-    if (typeof value !== 'number') continue;
-    const current = simServer.greenBounds(junctionId)?.[param] ?? null;
-    if (!simServer.setControllerParam(junctionId, param, value)) {
-      return { ok: false, reason: 'junction not found' };
-    }
-    applied[param] = value;
+  if (typeof action.preferredPhase === 'number') {
+    const current = simServer.preferredPhase(junctionId);
+    await simServer.setControllerParam(junctionId, 'preferredPhase', action.preferredPhase);
+    applied.preferredPhase = action.preferredPhase;
     await AiModel.recordApplied({
       junctionId,
-      param,
+      param: 'preferredPhase',
       before: current,
-      after: value,
+      after: action.preferredPhase,
       decisionId,
       suggestionId: suggestion.id,
     });

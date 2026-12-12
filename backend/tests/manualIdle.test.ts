@@ -18,7 +18,7 @@ import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
  * path an operator would use.
  */
 
-jest.setTimeout(60_000);
+jest.setTimeout(900_000);
 
 const T0 = new Date('2026-12-12T10:00:00Z').getTime();
 const MIN = 60_000;
@@ -72,7 +72,7 @@ beforeEach(async () => {
   await pool.query("DELETE FROM audit_log WHERE after->>'via' = 'system: manual timeout'");
   jest.useFakeTimers({ doNotFake: [...FAKE.doNotFake] });
   jest.setSystemTime(T0);
-  simServer.apply(junctionId, { kind: 'setMode', mode: 'actuated' });
+  await simServer.apply(junctionId, { kind: 'setMode', mode: 'actuated' });
 });
 
 afterEach(() => {
@@ -81,7 +81,7 @@ afterEach(() => {
 
 describe('a junction left in manual mode', () => {
   it('says nothing before the warning time', async () => {
-    simServer.apply(junctionId, { kind: 'setMode', mode: 'manual' });
+    await simServer.apply(junctionId, { kind: 'setMode', mode: 'manual' });
     jest.setSystemTime(T0 + (MANUAL_IDLE_WARN_MIN - 1) * MIN);
 
     await manualIdleWatch.check();
@@ -91,7 +91,7 @@ describe('a junction left in manual mode', () => {
   });
 
   it('puts one item in the inbox after the warning time, and leaves the junction alone', async () => {
-    simServer.apply(junctionId, { kind: 'setMode', mode: 'manual' });
+    await simServer.apply(junctionId, { kind: 'setMode', mode: 'manual' });
     jest.setSystemTime(T0 + (MANUAL_IDLE_WARN_MIN + 1) * MIN);
 
     await manualIdleWatch.check();
@@ -105,7 +105,7 @@ describe('a junction left in manual mode', () => {
   });
 
   it('hands it back to adaptive control after the revert time, and says so in the audit log', async () => {
-    simServer.apply(junctionId, { kind: 'setMode', mode: 'manual' });
+    await simServer.apply(junctionId, { kind: 'setMode', mode: 'manual' });
     jest.setSystemTime(T0 + (MANUAL_IDLE_WARN_MIN + 1) * MIN);
     await manualIdleWatch.check();
     expect((await incidents()).rows).toHaveLength(1);
@@ -133,9 +133,9 @@ describe('a junction left in manual mode', () => {
   });
 
   it('starts the clock again when an operator commands the junction', async () => {
-    simServer.apply(junctionId, { kind: 'setMode', mode: 'manual' });
+    await simServer.apply(junctionId, { kind: 'setMode', mode: 'manual' });
     jest.setSystemTime(T0 + (MANUAL_IDLE_WARN_MIN - 1) * MIN);
-    simServer.apply(junctionId, { kind: 'advancePhase' });
+    await simServer.apply(junctionId, { kind: 'advancePhase' });
 
     // Four minutes after the command, and well past the manual start.
     jest.setSystemTime(T0 + (MANUAL_IDLE_WARN_MIN + 3) * MIN);
@@ -149,9 +149,9 @@ describe('a junction left in manual mode', () => {
   });
 
   it('stops tracking a junction that leaves manual mode', async () => {
-    simServer.apply(junctionId, { kind: 'setMode', mode: 'manual' });
+    await simServer.apply(junctionId, { kind: 'setMode', mode: 'manual' });
     jest.setSystemTime(T0 + 2 * MIN);
-    simServer.apply(junctionId, { kind: 'setMode', mode: 'actuated' });
+    await simServer.apply(junctionId, { kind: 'setMode', mode: 'actuated' });
     jest.setSystemTime(T0 + (MANUAL_IDLE_REVERT_MIN + 5) * MIN);
 
     await manualIdleWatch.check();

@@ -88,7 +88,13 @@ async function main(): Promise<void> {
   let failed = false;
   for (const scale of SCALES) {
     const results = rows.map((row) => {
-      const S = createSimState(toSimDef(row), { ...DEFAULT_DURATIONS, demand: [], seed: 11 });
+      const S = createSimState(toSimDef(row), {
+        yellow: DEFAULT_DURATIONS.yellow,
+        allred: DEFAULT_DURATIONS.allred,
+        truck: DEFAULT_DURATIONS.truck,
+        demand: [],
+        seed: 11,
+      });
       S.ctl.mode = MODE;
       S.G.demand = S.G.demand.map((d) => d * scale);
       return soak(row.code, S);

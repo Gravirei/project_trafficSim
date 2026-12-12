@@ -9,7 +9,7 @@ import { InboxListModel } from '../src/models/inboxList.model';
 import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
 
 /** The suites that share the database take a lock, so a hook may wait for another suite. */
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
 
 /**
  * The Agent inbox against a real database: the merged list, the folder counts,

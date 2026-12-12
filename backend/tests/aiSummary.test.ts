@@ -11,7 +11,7 @@ import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
  * longer than the data says so, and switching period costs no model call.
  */
 
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
 
 const DAY = '2026-12-08';
 const LATER = '2026-12-09';

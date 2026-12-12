@@ -1,6 +1,6 @@
-import type { JunctionDef, Mode, SimState } from './sim/types';
+import type { JunctionDef, Mode, SimState, TimingPlan } from './sim/types';
 import { logEvent, preemptFor, requestPhase, termGreen } from './sim/controller';
-import { timingRefusal } from './sim/constants';
+import { planRefusal } from './sim/constants';
 import type { ControllerAdapter, ControllerState, TimingPatch } from './controllerAdapter';
 
 /**
@@ -59,18 +59,75 @@ export class SimulatedController implements ControllerAdapter {
     return { ok: true };
   }
 
-  setTimings(patch: TimingPatch): { ok: true } | { ok: false; reason: string } {
-    // The one place a timing plan is written, so no caller — REST, the socket,
-    // the desk or the AI — can put a value the controller would refuse.
-    const refusal = timingRefusal(patch);
+  setTimings(patch: TimingPatch): { ok: true; plan: TimingPlan } | { ok: false; reason: string } {
+    // The one place a plan is built, so no caller — REST, the socket, the desk
+    // or the AI — can put a value the controller would refuse.
+    const S = this.state;
+    const G = S.G;
+    const kinds = S.J.phases.map((phase) => phase.dur);
+
+    const next: TimingPlan = {
+      yellow: patch.yellow ?? G.yellow,
+      allred: patch.allred ?? G.allred,
+      greens: [...G.greens],
+      minGreens: [...G.minGreens],
+      maxGreens: [...G.maxGreens],
+      aiMin: [...G.aiMin],
+      aiMax: [...G.aiMax],
+    };
+
+    // The deprecated per-kind greens mean every phase of that kind, and a
+    // junction with no phase of that kind is told rather than silently
+    // changing nothing.
+    for (const kind of ['thru', 'left'] as const) {
+      const value = patch[kind];
+      if (value === undefined) continue;
+      const indices = kinds
+        .map((phaseKind, idx) => (phaseKind === kind ? idx : -1))
+        .filter((idx) => idx >= 0);
+      if (indices.length === 0) {
+        return { ok: false, reason: `this junction has no ${kind} phase` };
+      }
+      for (const idx of indices) next.greens[idx] = value;
+    }
+    for (const phase of patch.phases ?? []) {
+      if (!Number.isInteger(phase.idx) || phase.idx < 0 || phase.idx >= kinds.length) {
+        return { ok: false, reason: `this junction has no phase ${phase.idx + 1}` };
+      }
+      if (phase.green !== undefined) next.greens[phase.idx] = phase.green;
+      if (phase.minGreen !== undefined) next.minGreens[phase.idx] = phase.minGreen;
+      if (phase.maxGreen !== undefined) next.maxGreens[phase.idx] = phase.maxGreen;
+    }
+
+    // The whole resulting plan is checked, not just what the command named.
+    const refusal = planRefusal(
+      {
+        yellow: next.yellow,
+        allred: next.allred,
+        phases: kinds.map((_, idx) => ({
+          idx,
+          green: next.greens[idx],
+          minGreen: next.minGreens[idx],
+          maxGreen: next.maxGreens[idx],
+        })),
+      },
+      kinds
+    );
     if (refusal) return { ok: false, reason: refusal };
 
-    const G = this.state.G;
-    if (patch.thru !== undefined) G.thru = patch.thru;
-    if (patch.left !== undefined) G.left = patch.left;
-    if (patch.yellow !== undefined) G.yellow = patch.yellow;
-    if (patch.allred !== undefined) G.allred = patch.allred;
-    return { ok: true };
+    // A limit narrowed past the AI's range pulls it inside, from the next cycle.
+    for (const [idx] of kinds.entries()) {
+      const lo = next.aiMin[idx];
+      const hi = next.aiMax[idx];
+      if (lo === null || hi === null) continue;
+      const pulledLo = Math.max(lo, next.minGreens[idx]);
+      const pulledHi = Math.min(hi, next.maxGreens[idx]);
+      next.aiMin[idx] = pulledLo < pulledHi ? pulledLo : next.minGreens[idx];
+      next.aiMax[idx] = pulledLo < pulledHi ? pulledHi : next.maxGreens[idx];
+    }
+
+    G.pending = next;
+    return { ok: true, plan: next };
   }
 
   preempt(leg: number): { ok: true } | { ok: false; reason: string } {

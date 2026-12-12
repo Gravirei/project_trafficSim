@@ -31,6 +31,8 @@ export interface JunctionSample {
   cycles: number;
   maxOuts: number;
   watchdogTrips: number;
+  /** Per phase, over the controller's window: greens served, greens that maxed out, and the limit. */
+  phases: Array<{ name: string; greens: number; maxOuts: number; maxGreen: number }>;
 }
 
 export interface CommandSample {

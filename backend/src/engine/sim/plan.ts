@@ -3,24 +3,24 @@ import { PhaseTimingModel, type PhaseTiming } from '../../models/phaseTiming.mod
 import { JunctionModel } from '../../models/junction.model';
 import { DEFAULT_DURATIONS, type PhaseKind } from './constants';
 import { toSimDef } from './defs';
-import type { JunctionDef } from './types';
+import type { JunctionDef, TimingPlan } from './types';
 
 /**
  * A junction's timing plan, read from the database.
  *
  * Every phase carries its own green and range in `phase_timing`; yellow,
- * all-red and the truck share stay per junction in `phase_durations`. The
- * engine still takes one through and one left green, so those two are taken
- * from the phases of that kind — which is exact while every phase of a kind
- * shares a green, and is what the per-phase controller replaces.
+ * all-red and the truck share stay per junction in `phase_durations`.
  */
-export interface JunctionPlan {
+export interface JunctionPlan extends TimingPlan {
+  /** The rows the plan came from, in phase order. */
   timings: PhaseTiming[];
-  thru: number;
-  left: number;
-  yellow: number;
-  allred: number;
   truck: number;
+}
+
+/** The kinds of a junction's phases, in order. */
+export async function junctionPhaseKinds(junctionId: string): Promise<PhaseKind[]> {
+  const row = await JunctionModel.getById(junctionId);
+  return (row?.phases ?? []).map((phase) => phase.dur as PhaseKind);
 }
 
 export async function readJunctionPlan(def: JunctionDef): Promise<JunctionPlan> {
@@ -29,15 +29,28 @@ export async function readJunctionPlan(def: JunctionDef): Promise<JunctionPlan> 
     PhaseTimingModel.list(def.id),
   ]);
 
-  const kindOf = (phaseIdx: number): PhaseKind | undefined =>
-    def.phases[phaseIdx]?.dur as PhaseKind | undefined;
-  const greenOf = (kind: PhaseKind): number | undefined =>
-    timings.find((row) => kindOf(row.phase_idx) === kind)?.green;
+  const greenOf = (phaseIdx: number): number => {
+    const kind = def.phases[phaseIdx]?.dur;
+    const row = timings.find((entry) => entry.phase_idx === phaseIdx);
+    if (row) return row.green;
+    return kind === 'left' ? DEFAULT_DURATIONS.left : DEFAULT_DURATIONS.thru;
+  };
 
   return {
     timings,
-    thru: greenOf('thru') ?? DEFAULT_DURATIONS.thru,
-    left: greenOf('left') ?? DEFAULT_DURATIONS.left,
+    greens: def.phases.map((_, idx) => greenOf(idx)),
+    minGreens: def.phases.map(
+      (_, idx) => timings.find((row) => row.phase_idx === idx)?.min_green ?? 5
+    ),
+    maxGreens: def.phases.map(
+      (_, idx) => timings.find((row) => row.phase_idx === idx)?.max_green ?? 60
+    ),
+    aiMin: def.phases.map(
+      (_, idx) => timings.find((row) => row.phase_idx === idx)?.ai_min_green ?? null
+    ),
+    aiMax: def.phases.map(
+      (_, idx) => timings.find((row) => row.phase_idx === idx)?.ai_max_green ?? null
+    ),
     yellow: durations?.yellow ?? DEFAULT_DURATIONS.yellow,
     allred: durations?.allred ?? DEFAULT_DURATIONS.allred,
     // The column is a 0-1 fraction; the engine works in percent.

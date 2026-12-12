@@ -9,3 +9,10 @@
  */
 process.env.NODE_ENV = 'test';
 process.env.DB_NAME = process.env.TEST_DB_NAME ?? 'mydb_test';
+
+/**
+ * Several suites take the same database lock and run one after another, so a
+ * suite can spend minutes waiting for its turn before its first hook runs.
+ * Sixty seconds is not that wait.
+ */
+jest.setTimeout(900_000);

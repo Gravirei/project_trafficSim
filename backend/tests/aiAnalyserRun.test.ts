@@ -6,7 +6,7 @@ import { simServer } from '../src/engine/simServer';
 import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
 
 /** The suites that share the database take a lock, so a hook may wait for another suite. */
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
 
 /**
  * The analyser sweep against a real database, because the things that matter —

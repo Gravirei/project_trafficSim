@@ -51,6 +51,13 @@ export const KEYS = {
     title: 'server.inbox.workOrder.title',
     why: 'server.inbox.workOrder.why',
   },
+  /** The request to widen a limit the AI keeps hitting. */
+  widen: {
+    title: 'server.inbox.widen.title',
+    whyShare: 'server.inbox.widen.whyShare',
+    whyQueue: 'server.inbox.widen.whyQueue',
+    whyAsks: 'server.inbox.widen.whyAsks',
+  },
   /** The suggestion an AI review left for a person to approve. */
   review: {
     title: 'server.inbox.review.title',

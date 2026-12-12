@@ -283,12 +283,31 @@ jest.mock('../src/models/user.model', () => ({
           token_version: 0,
         };
       }
+      if (id === 3) {
+        return {
+          id: 3,
+          username: 'testtiming',
+          email: 'timing@test.local',
+          password_hash: 'x',
+          role: 'MAINTAINER',
+          must_change_password: false,
+          created_at: new Date(0),
+          status: 'active',
+          token_version: 0,
+        };
+      }
       return null;
     }),
     subsystemIds: jest.fn().mockResolvedValue([]),
-    // Every permission, so this suite is about junction scope rather than
-    // about what the maintainer is allowed to do.
-    permissions: jest.fn().mockResolvedValue(['control', 'mode', 'manual', 'preempt']),
+    // Everything but timing for the first maintainer, so this suite is about
+    // junction scope; the third account holds the timing permission too.
+    permissions: jest
+      .fn()
+      .mockImplementation(async (userId: number) =>
+        userId === 3
+          ? ['control', 'mode', 'manual', 'preempt', 'timing']
+          : ['control', 'mode', 'manual', 'preempt']
+      ),
   },
 }));
 
@@ -324,6 +343,7 @@ function makeToken(id: number, username: string, role: string): string {
 }
 const adminToken = makeToken(1, 'testadmin', 'ADMIN');
 const maintainerToken = makeToken(2, 'testmaint', 'MAINTAINER');
+const maintainerWithTiming = makeToken(3, 'testtiming', 'MAINTAINER');
 const auth = (token: string) => `Bearer ${token}`;
 
 beforeAll(async () => {
@@ -369,10 +389,19 @@ describe('PUT /api/junctions/:id/durations', () => {
     expect(res.status).toBe(401);
   });
 
-  it('returns 200 for a maintainer assigned to the junction', async () => {
+  it('refuses a maintainer without the timing permission', async () => {
     const res = await request(app)
       .put('/api/junctions/cross/durations')
       .set('Authorization', auth(maintainerToken))
+      .send({ thru: 20 });
+    expect(res.status).toBe(403);
+    expect(res.body.reason).toContain('timing');
+  });
+
+  it('returns 200 for a maintainer assigned to the junction who holds it', async () => {
+    const res = await request(app)
+      .put('/api/junctions/cross/durations')
+      .set('Authorization', auth(maintainerWithTiming))
       .send({ thru: 20 });
     expect(res.status).toBe(200);
   });

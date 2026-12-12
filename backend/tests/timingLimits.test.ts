@@ -22,7 +22,7 @@ import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
  * way round it.
  */
 
-jest.setTimeout(60_000);
+jest.setTimeout(900_000);
 
 const KEYS = ['thru', 'left', 'yellow', 'allred'] as const;
 type Key = (typeof KEYS)[number];
@@ -43,9 +43,8 @@ beforeAll(async () => {
     { expiresIn: '1h' }
   );
   await simServer.initialize();
-  const seeded = await pool.query<{ id: string }>(
-    'SELECT id FROM junction_def ORDER BY id LIMIT 1'
-  );
+  // T01 has through and right-turn phases, so both kinds can be tested.
+  const seeded = await pool.query<{ id: string }>("SELECT id FROM junction_def WHERE code = 'T01'");
   junctionId = seeded.rows[0].id;
 });
 
@@ -87,32 +86,33 @@ describe('the controller', () => {
 
   it('leaves the plan untouched when one value of a patch is out of range', () => {
     const S = makeState('cross');
-    const before = { ...S.G };
+    const before = { greens: [...S.G.greens], yellow: S.G.yellow, allred: S.G.allred };
     const adapter = new SimulatedController('cross', S);
     expect(adapter.setTimings({ thru: 20, yellow: 1 }).ok).toBe(false);
-    expect({ thru: S.G.thru, left: S.G.left, yellow: S.G.yellow, allred: S.G.allred }).toEqual({
-      thru: before.thru,
-      left: before.left,
-      yellow: before.yellow,
-      allred: before.allred,
-    });
+    expect({ greens: S.G.greens, yellow: S.G.yellow, allred: S.G.allred }).toEqual(before);
+    // Nothing was staged for the next cycle either.
+    expect(S.G.pending).toBeNull();
   });
 });
 
 describe('the simulator command path', () => {
-  it('refuses a value outside the limits and keeps the plan', () => {
-    const before = simServer.apply(junctionId, { kind: 'setTiming', thru: 20 });
-    expect(before.ok).toBe(true);
+  it('refuses a value outside the limits and keeps the plan', async () => {
+    const live = simServer.plan(junctionId);
+    expect(live).not.toBeNull();
 
     for (const key of KEYS) {
       const { min, max } = BOUNDS[key];
       for (const value of [min - 1, max + 1]) {
-        const refused = simServer.apply(junctionId, { kind: 'setTiming', [key]: value });
+        const refused = await simServer.apply(junctionId, { kind: 'setTiming', [key]: value });
         expect([key, value, refused.ok]).toEqual([key, value, false]);
       }
-      const accepted = simServer.apply(junctionId, { kind: 'setTiming', [key]: min });
+      const accepted = await simServer.apply(junctionId, { kind: 'setTiming', [key]: min });
       expect(accepted.ok).toBe(true);
     }
+
+    // A refused command changes nothing; an accepted one is staged for the
+    // next cycle, so the plan in force is still what it was.
+    expect(simServer.plan(junctionId)).toEqual(live);
   });
 });
 
@@ -140,12 +140,29 @@ describe('the schemas in front of it', () => {
   it('the AI action schema refuses a plan the controller would not take', () => {
     const action = actionByKind('set_timing');
     expect(action).not.toBeNull();
-    for (const key of ['thru', 'left'] as const) {
-      const { min, max } = BOUNDS[key];
-      expect(action!.schema.safeParse({ code: 'T01', [key]: min }).success).toBe(true);
-      expect(action!.schema.safeParse({ code: 'T01', [key]: max }).success).toBe(true);
-      expect(action!.schema.safeParse({ code: 'T01', [key]: min - 1 }).success).toBe(false);
-      expect(action!.schema.safeParse({ code: 'T01', [key]: max + 1 }).success).toBe(false);
+    // The action names phases and carries the outer bound; the limit for the
+    // kind of phase is the controller's, which the tests above cover.
+    const outer = {
+      green: { min: TIMING_LIMITS.range.min, max: TIMING_LIMITS.thru.max },
+      minGreen: TIMING_LIMITS.range,
+      maxGreen: TIMING_LIMITS.range,
+    };
+    for (const field of ['green', 'minGreen', 'maxGreen'] as const) {
+      const range = outer[field];
+      expect(
+        action!.schema.safeParse({ code: 'T01', phases: [{ idx: 0, [field]: range.min }] }).success
+      ).toBe(true);
+      expect(
+        action!.schema.safeParse({ code: 'T01', phases: [{ idx: 0, [field]: range.max }] }).success
+      ).toBe(true);
+      expect(
+        action!.schema.safeParse({ code: 'T01', phases: [{ idx: 0, [field]: range.min - 1 }] })
+          .success
+      ).toBe(false);
+      expect(
+        action!.schema.safeParse({ code: 'T01', phases: [{ idx: 0, [field]: range.max + 1 }] })
+          .success
+      ).toBe(false);
     }
   });
 });
@@ -165,8 +182,8 @@ describe('PUT /api/junctions/:id/durations', () => {
   });
 
   it('refuses just below and just above, and stores nothing', async () => {
-    const before = await pool.query<{ thru: number; left_phase: number }>(
-      'SELECT thru, left_phase FROM phase_durations WHERE junction_id = $1',
+    const before = await pool.query<{ green: string }>(
+      'SELECT green FROM phase_timing WHERE junction_id = $1 ORDER BY phase_idx',
       [junctionId]
     );
 
@@ -181,10 +198,10 @@ describe('PUT /api/junctions/:id/durations', () => {
       }
     }
 
-    const after = await pool.query<{ thru: number; left_phase: number }>(
-      'SELECT thru, left_phase FROM phase_durations WHERE junction_id = $1',
+    const after = await pool.query<{ green: string }>(
+      'SELECT green FROM phase_timing WHERE junction_id = $1 ORDER BY phase_idx',
       [junctionId]
     );
-    expect(after.rows[0]).toEqual(before.rows[0]);
+    expect(after.rows).toEqual(before.rows);
   });
 });

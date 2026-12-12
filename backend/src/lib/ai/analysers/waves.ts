@@ -164,8 +164,8 @@ export function planWave(
     junctionId: string;
     code: string;
     phases: JunctionPhase[];
-    thru: number;
-    left: number;
+    /** Fixed-mode green per phase, in phase order. */
+    greens: number[];
   }>,
   opts: { speedKmh?: number; cycleS?: number } = {}
 ): WavePlan | null {
@@ -195,7 +195,7 @@ export function planWave(
       phaseIndex: found.index,
       phaseName: found.phase.name,
       offsetS: round(distance / speedMs, 1),
-      greenS: found.phase.dur === 'thru' ? junction.thru : junction.left,
+      greenS: junction.greens[found.index],
       distanceM: distance,
     });
   }

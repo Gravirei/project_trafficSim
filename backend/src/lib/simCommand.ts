@@ -20,10 +20,32 @@ export const commandSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('setTiming'),
-      thru: z.number().min(TIMING_LIMITS.thru.min).max(TIMING_LIMITS.thru.max).optional(),
-      left: z.number().min(TIMING_LIMITS.left.min).max(TIMING_LIMITS.left.max).optional(),
       yellow: z.number().min(TIMING_LIMITS.yellow.min).max(TIMING_LIMITS.yellow.max).optional(),
       allred: z.number().min(TIMING_LIMITS.allred.min).max(TIMING_LIMITS.allred.max).optional(),
+      phases: z
+        .array(
+          z
+            .object({
+              idx: z.number().int().min(0).max(15),
+              green: z.number().min(TIMING_LIMITS.range.min).max(TIMING_LIMITS.thru.max).optional(),
+              minGreen: z
+                .number()
+                .min(TIMING_LIMITS.range.min)
+                .max(TIMING_LIMITS.range.max)
+                .optional(),
+              maxGreen: z
+                .number()
+                .min(TIMING_LIMITS.range.min)
+                .max(TIMING_LIMITS.range.max)
+                .optional(),
+            })
+            .strict()
+        )
+        .max(8)
+        .optional(),
+      /** Deprecated: a through or left green still means every phase of that kind. */
+      thru: z.number().min(TIMING_LIMITS.thru.min).max(TIMING_LIMITS.thru.max).optional(),
+      left: z.number().min(TIMING_LIMITS.left.min).max(TIMING_LIMITS.left.max).optional(),
     })
     .strict(),
   z

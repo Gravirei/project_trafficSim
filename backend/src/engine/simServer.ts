@@ -1,6 +1,7 @@
 import { JunctionModel } from '../models/junction.model';
 import { readJunctionPlan } from './sim/plan';
 import { MetricsModel } from '../models/metrics.model';
+import { PhaseTimingModel } from '../models/phaseTiming.model';
 import { AiModel } from '../models/ai.model';
 import { alertEngine } from './alertEngine';
 import { deviceSimulator } from './deviceSimulator';
@@ -17,9 +18,8 @@ import { SimulatedController } from './simulatedController';
 import { EventWriter } from './eventWriter';
 import { EventLogModel } from '../models/eventLog.model';
 import { windowedDelta, type CounterSample } from './sim/windowed';
-import type { ControllerAdapter } from './controllerAdapter';
-import { DEFAULT_GREEN_BOUNDS } from './sim/constants';
-import type { JunctionDef, Mode, SimState } from './sim/types';
+import type { ControllerAdapter, PhasePatch } from './controllerAdapter';
+import type { JunctionDef, Mode, SimState, TimingPlan } from './sim/types';
 import { logger } from '../config/logger';
 
 /** Simulation step. 30 Hz is fast enough for car-following to stay stable. */
@@ -37,7 +37,15 @@ export type SimCommand =
   | { kind: 'pedCall'; side: number }
   | { kind: 'preempt'; leg: number }
   | { kind: 'reset' }
-  | { kind: 'setTiming'; thru?: number; left?: number; yellow?: number; allred?: number }
+  | {
+      kind: 'setTiming';
+      yellow?: number;
+      allred?: number;
+      phases?: PhasePatch[];
+      /** Deprecated: expanded to every phase of that kind. */
+      thru?: number;
+      left?: number;
+    }
   | { kind: 'setDemand'; demand: number[] };
 
 export class SimServer {
@@ -79,8 +87,11 @@ export class SimServer {
       const plan = await readJunctionPlan(def);
       this.defs.set(row.id, def);
       const state = createSimState(def, {
-        thru: plan.thru,
-        left: plan.left,
+        greens: plan.timings.map((row) => row.green),
+        minGreens: plan.timings.map((row) => row.min_green),
+        maxGreens: plan.timings.map((row) => row.max_green),
+        aiMin: plan.timings.map((row) => row.ai_min_green),
+        aiMax: plan.timings.map((row) => row.ai_max_green),
         yellow: plan.yellow,
         allred: plan.allred,
         truck: plan.truck,
@@ -381,48 +392,155 @@ export class SimServer {
     });
   }
 
-  /** Sets one controller-wide parameter the AI layer may change. */
-  setControllerParam(
+  /**
+   * Sets one parameter the AI layer may change: a phase's AI range, which is
+   * always inside the limits people set, or the phase it favours.
+   *
+   * An AI range takes effect from the next cycle like any other plan change,
+   * and is persisted so a restart does not lose it.
+   */
+  async setControllerParam(
     id: string,
-    param: 'minGreen' | 'maxGreen' | 'preferredPhase',
-    value: number | null
-  ): boolean {
+    param: 'aiMin' | 'aiMax' | 'preferredPhase',
+    value: number | null,
+    phaseIdx = 0
+  ): Promise<{ ok: true } | { ok: false; reason: string }> {
     const S = this.states.get(id);
-    if (!S) return false;
-    if (param === 'minGreen' && typeof value === 'number') S.G.minGreen = value;
-    if (param === 'maxGreen' && typeof value === 'number') S.G.maxGreen = value;
-    if (param === 'preferredPhase') S.G.preferredPhase = value;
-    return true;
+    if (!S) return { ok: false, reason: 'junction not found' };
+
+    if (param === 'preferredPhase') {
+      S.G.preferredPhase = value;
+      return { ok: true };
+    }
+
+    if (typeof value !== 'number') return { ok: false, reason: 'an AI range needs a number' };
+    if (phaseIdx < 0 || phaseIdx >= S.J.phases.length) {
+      return { ok: false, reason: 'that phase does not exist' };
+    }
+    const lo = param === 'aiMin' ? value : (S.G.aiMin[phaseIdx] ?? S.G.minGreens[phaseIdx]);
+    const hi = param === 'aiMax' ? value : (S.G.aiMax[phaseIdx] ?? S.G.maxGreens[phaseIdx]);
+    if (lo < S.G.minGreens[phaseIdx] || hi > S.G.maxGreens[phaseIdx] || lo >= hi) {
+      return {
+        ok: false,
+        reason: `an AI range must sit inside this phase's limits ${S.G.minGreens[phaseIdx]}–${S.G.maxGreens[phaseIdx]} s`,
+      };
+    }
+
+    // The AI's own range takes effect at once: it only bounds the greens still
+    // to be planned, and the green already running was sized when it started.
+    S.G.aiMin[phaseIdx] = lo;
+    S.G.aiMax[phaseIdx] = hi;
+    await this.persistPlan(id, this.plan(id)!);
+    return { ok: true };
   }
 
   /** How the controller has been behaving, for the analysers. */
-  controllerStats(id: string): { cycles: number; maxOuts: number; watchdogTrips: number } | null {
+  controllerStats(id: string): {
+    cycles: number;
+    maxOuts: number;
+    watchdogTrips: number;
+    greensByPhase: number[];
+    maxOutsByPhase: number[];
+  } | null {
     const S = this.states.get(id);
     if (!S) return null;
-    return { cycles: S.ctl.cycles, maxOuts: S.ctl.maxOuts, watchdogTrips: S.ctl.watchdogTrips };
+    return {
+      cycles: S.ctl.cycles,
+      maxOuts: S.ctl.maxOuts,
+      watchdogTrips: S.ctl.watchdogTrips,
+      greensByPhase: [...S.ctl.greensByPhase],
+      maxOutsByPhase: [...S.ctl.maxOutsByPhase],
+    };
   }
 
-  /** The controller-wide green bounds as they stand, for display and tests. */
-  greenBounds(
-    id: string
-  ): { minGreen: number; maxGreen: number; preferredPhase: number | null } | null {
+  /** The plan in force, for display and for the AI layer's checks. */
+  plan(id: string): TimingPlan | null {
     const S = this.states.get(id);
     if (!S) return null;
-    return { minGreen: S.G.minGreen, maxGreen: S.G.maxGreen, preferredPhase: S.G.preferredPhase };
+    return {
+      yellow: S.G.yellow,
+      allred: S.G.allred,
+      greens: [...S.G.greens],
+      minGreens: [...S.G.minGreens],
+      maxGreens: [...S.G.maxGreens],
+      aiMin: [...S.G.aiMin],
+      aiMax: [...S.G.aiMax],
+    };
+  }
+
+  /** A phase's name, for a message about it. */
+  phaseName(id: string, phaseIdx: number): string | null {
+    return this.defs.get(id)?.phases[phaseIdx]?.name ?? null;
+  }
+
+  /** The phase the AI layer asked to favour, or null. */
+  preferredPhase(id: string): number | null {
+    return this.states.get(id)?.G.preferredPhase ?? null;
   }
 
   /**
-   * Puts the controller-wide green bounds back to their defaults. The bounds
-   * are a safety property rather than a protocol message, so nothing else can
-   * reset them; the emergency stop is the one caller.
+   * Clears what the AI layer set — every phase's AI range and the phase it
+   * favours — and leaves the limits people set alone. The emergency stop is
+   * the one caller.
    */
-  resetGreenBounds(id: string): boolean {
+  async resetGreenBounds(id: string): Promise<boolean> {
     const S = this.states.get(id);
     if (!S) return false;
-    S.G.minGreen = DEFAULT_GREEN_BOUNDS.minGreen;
-    S.G.maxGreen = DEFAULT_GREEN_BOUNDS.maxGreen;
     S.G.preferredPhase = null;
+    S.G.aiMin = S.G.aiMin.map(() => null);
+    S.G.aiMax = S.G.aiMax.map(() => null);
+    await this.persistPlan(id, this.plan(id)!);
     return true;
+  }
+
+  /**
+   * Writes a plan to the database, so a restart finds the junction running
+   * what the last operator or the last AI decision left.
+   *
+   * The AI's range is stamped only when it actually changed, so a person
+   * editing the limits does not make the AI look like it just acted.
+   */
+  private async persistPlan(id: string, plan: TimingPlan): Promise<void> {
+    const stored = await PhaseTimingModel.list(id);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const [idx, green] of plan.greens.entries()) {
+        const before = stored.find((row) => row.phase_idx === idx);
+        const aiChanged =
+          !before ||
+          before.ai_min_green !== plan.aiMin[idx] ||
+          before.ai_max_green !== plan.aiMax[idx];
+        await client.query(
+          `UPDATE phase_timing
+              SET green = $3, min_green = $4, max_green = $5,
+                  ai_min_green = $6, ai_max_green = $7,
+                  ai_set_at = CASE WHEN $8 THEN NOW() ELSE ai_set_at END,
+                  updated_at = NOW()
+            WHERE junction_id = $1 AND phase_idx = $2`,
+          [
+            id,
+            idx,
+            green,
+            plan.minGreens[idx],
+            plan.maxGreens[idx],
+            plan.aiMin[idx],
+            plan.aiMax[idx],
+            aiChanged,
+          ]
+        );
+      }
+      await client.query(
+        'UPDATE phase_durations SET yellow = $2, allred = $3, updated_at = NOW() WHERE junction_id = $1',
+        [id, plan.yellow, plan.allred]
+      );
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   /** Sets the simulation clock rate. 1 is real time; 300 is five minutes a second. */
@@ -498,11 +616,11 @@ export class SimServer {
    * Applies an operator command. Returns null when the junction is unknown or
    * the command does not apply; the caller decides the HTTP or socket status.
    */
-  apply(
+  async apply(
     id: string,
     command: SimCommand
-  ): { ok: true; status: unknown } | { ok: false; reason: string } {
-    const result = this.applyCommand(id, command);
+  ): Promise<{ ok: true; status: unknown } | { ok: false; reason: string }> {
+    const result = await this.applyCommand(id, command);
     // Whoever sent it was at the junction: that is what restarts the clock on
     // a junction left in manual mode.
     if (result.ok) this.noteCommand(id);
@@ -539,10 +657,10 @@ export class SimServer {
     else this.manualIdle.set(id, { since: now, lastCommandAt: now });
   }
 
-  private applyCommand(
+  private async applyCommand(
     id: string,
     command: SimCommand
-  ): { ok: true; status: unknown } | { ok: false; reason: string } {
+  ): Promise<{ ok: true; status: unknown } | { ok: false; reason: string }> {
     const S = this.states.get(id);
     if (!S) return { ok: false, reason: `unknown junction: ${id}` };
 
@@ -577,8 +695,11 @@ export class SimServer {
 
       case 'reset': {
         const fresh = createSimState(S.J, {
-          thru: S.G.thru,
-          left: S.G.left,
+          greens: S.G.greens,
+          minGreens: S.G.minGreens,
+          maxGreens: S.G.maxGreens,
+          aiMin: S.G.aiMin,
+          aiMax: S.G.aiMax,
           yellow: S.G.yellow,
           allred: S.G.allred,
           truck: S.G.truck,
@@ -597,16 +718,21 @@ export class SimServer {
       case 'setTiming': {
         // Through the adapter, so the controller's own bounds decide — a
         // command that reached here is not exempt from them.
-        const result = adapter.setTimings({
-          ...(command.thru !== undefined ? { thru: command.thru } : {}),
-          ...(command.left !== undefined ? { left: command.left } : {}),
-          ...(command.yellow !== undefined ? { yellow: command.yellow } : {}),
-          ...(command.allred !== undefined ? { allred: command.allred } : {}),
-        });
+        const result = adapter.setTimings(command);
         if (!result.ok) return result;
+        await this.persistPlan(id, result.plan);
         return {
           ok: true,
-          status: { thru: S.G.thru, left: S.G.left, yellow: S.G.yellow, allred: S.G.allred },
+          status: {
+            yellow: result.plan.yellow,
+            allred: result.plan.allred,
+            phases: result.plan.greens.map((green, idx) => ({
+              phaseIdx: idx,
+              green,
+              minGreen: result.plan.minGreens[idx],
+              maxGreen: result.plan.maxGreens[idx],
+            })),
+          },
         };
       }
 

@@ -53,7 +53,16 @@ export type DeskCommand =
   | { kind: 'pedCall'; side: number }
   | { kind: 'preempt'; leg: number }
   | { kind: 'reset' }
-  | { kind: 'setTiming'; thru?: number; left?: number; yellow?: number; allred?: number }
+  | {
+      kind: 'setTiming';
+      yellow?: number;
+      allred?: number;
+      /** The phases this change names; every other phase keeps its values. */
+      phases?: Array<{ idx: number; green?: number; minGreen?: number; maxGreen?: number }>;
+      /** Deprecated: a through or left green still means every phase of that kind. */
+      thru?: number;
+      left?: number;
+    }
   | { kind: 'setDemand'; demand: number[] };
 
 const BASE_URL = process.env.NEXT_PUBLIC_WS_URL ?? 'http://localhost:3001';

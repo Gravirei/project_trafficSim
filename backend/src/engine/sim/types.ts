@@ -140,6 +140,11 @@ export interface ControllerState {
   cycles: number;
   /** Greens that ended because they reached the planned maximum. */
   maxOuts: number;
+  /** Per phase, over the current window: greens served and greens that maxed out. */
+  greensByPhase: number[];
+  maxOutsByPhase: number[];
+  /** Simulated time the current window started at. */
+  windowStart: number;
 }
 
 export interface SimStats {
@@ -148,19 +153,28 @@ export interface SimStats {
   waitMax: number;
 }
 
-export interface SimGlobals {
-  thru: number;
-  left: number;
+/** A timing plan: what every phase gets, and the clearance between them. */
+export interface TimingPlan {
   yellow: number;
   allred: number;
+  /** Fixed-mode green per phase, in phase order. */
+  greens: number[];
+  /** Shortest and longest green adaptive control may give each phase. */
+  minGreens: number[];
+  maxGreens: number[];
+  /** The range the AI tunes inside, per phase; null where it has none. */
+  aiMin: (number | null)[];
+  aiMax: (number | null)[];
+}
+
+export interface SimGlobals extends TimingPlan {
   truck: number;
   speed: number;
   demand: number[];
-  /** Bounds the adaptive controller and the AI layer may never breach. */
-  minGreen: number;
-  maxGreen: number;
   /** Phase the AI layer asked to favour; weights its green, never reorders. */
   preferredPhase: number | null;
+  /** A plan saved since the last cycle, which takes effect at the next one. */
+  pending: TimingPlan | null;
 }
 
 /** Seeded random source. Injected so a run can be replayed exactly. */

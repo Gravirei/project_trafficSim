@@ -37,9 +37,21 @@ export async function emergencyStop(actor: {
   const reverted = await revertApplied(open, revertAs, 'emergency-stop');
   for (const junctionId of junctions) {
     if (!simServer.has(junctionId)) continue;
+    // Every applied change goes back the way it came: the plan the junction
+    // has on record, and nothing of what the AI layer set.
     const plan = await readJunctionPlanById(junctionId);
-    simServer.apply(junctionId, { kind: 'setTiming', thru: plan.thru, left: plan.left });
-    simServer.resetGreenBounds(junctionId);
+    await simServer.apply(junctionId, {
+      kind: 'setTiming',
+      yellow: plan.yellow,
+      allred: plan.allred,
+      phases: plan.greens.map((green, idx) => ({
+        idx,
+        green,
+        minGreen: plan.minGreens[idx],
+        maxGreen: plan.maxGreens[idx],
+      })),
+    });
+    await simServer.resetGreenBounds(junctionId);
   }
 
   await AiModel.updateConfig({ autonomy: 'off' });

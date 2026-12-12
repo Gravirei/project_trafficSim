@@ -46,7 +46,7 @@ function clearStaleLock(): void {
   }
 }
 
-export async function acquireDbLock(timeoutMs = 120_000): Promise<void> {
+export async function acquireDbLock(timeoutMs = 600_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     if (tryTake()) return;

@@ -10,7 +10,7 @@ import type { ToolContext } from '../src/lib/ai/tools/types';
 import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
 
 /** The suites that share the database take a lock, so a hook may wait for another suite. */
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
 
 /**
  * The assistant against the fake model, because the things that matter here —

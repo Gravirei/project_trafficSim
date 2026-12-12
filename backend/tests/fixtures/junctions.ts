@@ -256,8 +256,6 @@ export const JUNCS: Record<string, JunctionDef> = Object.fromEntries(
 );
 
 export const DEFAULT_OPTIONS: SimOptions = {
-  thru: 14,
-  left: 7,
   yellow: 3,
   allred: 2,
   truck: 12,

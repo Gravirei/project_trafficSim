@@ -8,7 +8,7 @@ import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
  * steps of a cumulative counter for rows that predate V017.
  */
 
-jest.setTimeout(120_000);
+jest.setTimeout(900_000);
 
 const JUNCTION = 'osm317589883';
 const OTHER = 'osm6320312599';

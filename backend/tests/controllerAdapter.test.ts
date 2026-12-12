@@ -6,7 +6,7 @@ import type {
   ControllerState,
   TimingPatch,
 } from '../src/engine/controllerAdapter';
-import type { Mode } from '../src/engine/sim/types';
+import type { Mode, TimingPlan } from '../src/engine/sim/types';
 
 /**
  * The adapter is the seam a real controller plugs into, so two things have to
@@ -82,7 +82,7 @@ describe('SimulatedController satisfies the contract', () => {
 
   it('applies a timing patch', () => {
     const adapter = new SimulatedController('cross', makeState('cross'));
-    expect(adapter.setTimings({ thru: 22, left: 9 })).toEqual({ ok: true });
+    expect(adapter.setTimings({ thru: 22, left: 9 }).ok).toBe(true);
     const state = adapter.getState();
     expect(state).toBeDefined();
   });
@@ -149,7 +149,16 @@ class RecordingController implements ControllerAdapter {
 
   setTimings(patch: TimingPatch) {
     this.calls.push(`setTimings:${JSON.stringify(patch)}`);
-    return { ok: true } as const;
+    const plan: TimingPlan = {
+      yellow: 3,
+      allred: 2,
+      greens: [10],
+      minGreens: [5],
+      maxGreens: [60],
+      aiMin: [null],
+      aiMax: [null],
+    };
+    return { ok: true as const, plan };
   }
 
   preempt(leg: number) {
@@ -179,7 +188,7 @@ describe('the contract is implementable by something else', () => {
     expect(adapter.getState().phase).toBe(1);
     expect(adapter.setMode('ai')).toEqual({ ok: true });
     expect(adapter.forcePhase(0)).toEqual({ ok: true });
-    expect(adapter.setTimings({ thru: 10 })).toEqual({ ok: true });
+    expect(adapter.setTimings({ thru: 10 }).ok).toBe(true);
     expect(adapter.preempt(0)).toEqual({ ok: true });
     expect(adapter.advancePhase()).toEqual({ ok: true });
     expect(adapter.pedCall(0)).toEqual({ ok: true });

@@ -12,7 +12,7 @@ import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
  * tests hold that line with a second account that must never change.
  */
 
-jest.setTimeout(60_000);
+jest.setTimeout(900_000);
 
 const MINE = 'prefs-test-mine';
 const THEIRS = 'prefs-test-theirs';

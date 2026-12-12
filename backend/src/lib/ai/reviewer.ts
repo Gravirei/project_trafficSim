@@ -1,6 +1,7 @@
 import { AiModel } from '../../models/ai.model';
 import { InboxModel, type SuggestionRow } from '../../models/inbox.model';
 import { ExperimentRunner, seedFrom, type VariantParams } from '../../engine/experimentRunner';
+import { simServer } from '../../engine/simServer';
 import { chat, ProviderError } from './provider';
 import {
   boundsFromLimits,
@@ -8,6 +9,7 @@ import {
   planSteps,
   safetyCheck,
   validateProposal,
+  type AiPhaseProposal,
   type AiProposal,
 } from './safety';
 import { mayApplyAutomatically, modelUsable, type Action, type Limits } from './agentConfig';
@@ -15,7 +17,8 @@ import { logger } from '../../config/logger';
 import { text } from '../i18n/text';
 import { KEYS } from '../i18n/keys/inbox';
 import { detectLanguage } from '../i18n/language';
-import { modeIsAdaptive } from '../../engine/sim/controller';
+import { modeIsAdaptive, queueForPhase } from '../../engine/sim/controller';
+import { TIMING_LIMITS } from '../../engine/sim/constants';
 import type { ControllerAdapter } from '../../engine/controllerAdapter';
 import type { Mode, SimState } from '../../engine/sim/types';
 
@@ -30,18 +33,22 @@ export interface ReviewOutcome {
   decisionId?: string;
   /** The inbox row a person may approve, when the AI was not allowed to apply. */
   suggestionId?: string;
+  /** The "widen a limit" request this review raised, if any. */
+  widenRequestId?: string | null;
 }
 
 const SYSTEM_PROMPT = `You tune the parameters of a traffic signal controller.
 You do NOT choose individual phases and you cannot add movements.
 
 Reply with a JSON object and nothing else. Every field is optional:
-  thru           seconds of green for a through phase
-  left           seconds of green for a left-turn phase
-  minGreen       shortest green the controller may give
-  maxGreen       longest green the controller may give
+  phases         a list of { "idx": <phase index>, "aiMinGreen": <s>, "aiMaxGreen": <s> }
+                 — the range YOU will tune that phase's green inside
   preferredPhase index of the phase to favour next
   reasoning      one or two sentences an operator can read and challenge
+
+The limits for each phase were set by people, and so were the fixed greens:
+you may move your own range anywhere inside a phase's limits and nowhere else.
+If a phase needs a wider limit, say so in your reasoning — a person decides.
 
 Only suggest a change the data justifies. If nothing needs changing, reply
 with an empty object.`;
@@ -68,8 +75,15 @@ export function buildInputState(S: SimState): Record<string, unknown> {
     served: S.stats.served,
     avgWait: S.stats.served > 0 ? Math.round((S.stats.waitSum / S.stats.served) * 10) / 10 : 0,
     maxWait: Math.round(S.stats.waitMax * 10) / 10,
-    timing: { thru: S.G.thru, left: S.G.left, yellow: S.G.yellow, allred: S.G.allred },
-    phases: S.J.phases.map((p, i) => ({ index: i, name: p.name, kind: p.dur })),
+    timing: { yellow: S.G.yellow, allred: S.G.allred },
+    phases: S.J.phases.map((p, i) => ({
+      index: i,
+      name: p.name,
+      kind: p.dur,
+      fixedGreen: S.G.greens[i],
+      limits: [S.G.minGreens[i], S.G.maxGreens[i]],
+      aiRange: [S.G.aiMin[i] ?? S.G.minGreens[i], S.G.aiMax[i] ?? S.G.maxGreens[i]],
+    })),
   };
 }
 
@@ -90,86 +104,68 @@ function parseJson(content: string): unknown {
   }
 }
 
-type TimingParam = 'thru' | 'left' | 'minGreen' | 'maxGreen';
-const TIMING_PARAMS: readonly TimingParam[] = ['thru', 'left', 'minGreen', 'maxGreen'];
-
-function currentValue(S: SimState, param: TimingParam): number {
-  switch (param) {
-    case 'thru':
-      return S.G.thru;
-    case 'left':
-      return S.G.left;
-    case 'minGreen':
-      return S.G.minGreen;
-    case 'maxGreen':
-      return S.G.maxGreen;
-  }
+/** The name an applied AI range is recorded under, so an undo can find it. */
+export function appliedParam(kind: 'aiMin' | 'aiMax', idx: number): string {
+  return `${kind}:${idx}`;
 }
 
 /**
- * Applies one step of every timing change in a proposal, and records what it
- * did so the next sweep can take the next step.
+ * Applies one step of every AI range in a proposal, and records what it did so
+ * the next sweep can take the next step.
  *
  * A change larger than `stepPct` is split into equal steps; only the first is
  * applied now, and the junction is then locked for `cooldownMin`. That is why
  * the approved demo shows 45 → 50 → 55 rather than 45 → 55.
+ *
+ * The limits people set are never touched here: `setControllerParam` refuses
+ * a range that would leave them.
  */
-async function applyTiming(
+async function applyRanges(
   S: SimState,
-  adapter: ControllerAdapter,
   proposal: AiProposal,
   limits: Limits,
   decisionId: string | null
 ): Promise<{ applied: AiProposal; refusal?: string }> {
-  const applied: AiProposal = {};
-  const patch: Record<string, number> = {};
-  const before: Partial<Record<TimingParam, number>> = {};
+  const applied: AiProposal = { phases: [] };
 
-  for (const param of TIMING_PARAMS) {
-    const target = proposal[param];
-    if (target === undefined) continue;
-    const current = currentValue(S, param);
-    const steps = planSteps(current, target, limits.stepPct);
-    if (steps.length === 0) continue;
-    patch[param] = steps[0];
-    before[param] = current;
-  }
+  for (const phase of proposal.phases ?? []) {
+    const step: AiPhaseProposal = { idx: phase.idx };
+    const before: Record<string, number> = {};
 
-  if (Object.keys(patch).length === 0) return { applied };
-
-  // Timing changes go through the controller contract like every other caller,
-  // so a real controller would receive them as protocol messages.
-  const contract: Record<string, number> = {};
-  if (patch.thru !== undefined) contract.thru = patch.thru;
-  if (patch.left !== undefined) contract.left = patch.left;
-  if (Object.keys(contract).length > 0) {
-    const result = adapter.setTimings(contract);
-    if (!result.ok) return { applied, refusal: result.reason };
-  }
-
-  for (const param of TIMING_PARAMS) {
-    const next = patch[param];
-    if (next === undefined) continue;
-    // The green bounds are a controller-wide safety property, not a protocol
-    // message, so they are applied to the controller itself.
-    if (param === 'minGreen') S.G.minGreen = next;
-    if (param === 'maxGreen') S.G.maxGreen = next;
-    applied[param] = next;
-    await AiModel.recordApplied({
-      junctionId: S.J.id,
-      param,
-      before: before[param],
-      after: next,
-      target: proposal[param],
-      decisionId,
-    });
+    for (const kind of ['aiMin', 'aiMax'] as const) {
+      const target = kind === 'aiMin' ? phase.aiMinGreen : phase.aiMaxGreen;
+      if (target === undefined) continue;
+      const current =
+        (kind === 'aiMin' ? S.G.aiMin[phase.idx] : S.G.aiMax[phase.idx]) ??
+        (kind === 'aiMin' ? S.G.minGreens[phase.idx] : S.G.maxGreens[phase.idx]);
+      const steps = planSteps(current, target, limits.stepPct);
+      if (steps.length === 0) continue;
+      const result = await simServer.setControllerParam(S.J.id, kind, steps[0], phase.idx);
+      if (!result.ok) return { applied, refusal: result.reason };
+      if (kind === 'aiMin') step.aiMinGreen = steps[0];
+      else step.aiMaxGreen = steps[0];
+      before[appliedParam(kind, phase.idx)] = current;
+      await AiModel.recordApplied({
+        junctionId: S.J.id,
+        param: appliedParam(kind, phase.idx),
+        before: current,
+        after: steps[0],
+        target,
+        decisionId,
+      });
+    }
+    if (step.aiMinGreen !== undefined || step.aiMaxGreen !== undefined) {
+      applied.phases!.push(step);
+    }
   }
 
   return { applied };
 }
 
 /** How long a sandbox comparison runs for, in simulated seconds. */
-const REVIEW_TEST_SECONDS = 900;
+function reviewTestSeconds(): number {
+  return Number(process.env.REVIEW_TEST_SECONDS ?? 900);
+}
 
 /**
  * The simulator comparison that goes on the suggestion.
@@ -185,38 +181,44 @@ async function sandboxTest(
 ): Promise<{ test: unknown; testReason: string | null }> {
   const noTest = (reason: string) => ({ test: null, testReason: reason });
 
-  if (S.ctl.mode === 'ai') {
-    return noTest('this junction is in AI mode, which the sandbox cannot run');
-  }
   if (S.ctl.mode === 'manual') {
     return noTest('a junction held in manual cannot be compared in the simulator');
   }
-  const comparable = ['thru', 'left', 'minGreen', 'maxGreen'] as const;
-  if (!comparable.some((param) => proposal[param] !== undefined)) {
+  // The sandbox has no AI layer, so an AI junction is compared as the adaptive
+  // control it would run without one: the same junction, the same limits.
+  const mode = S.ctl.mode === 'ai' ? 'actuated' : S.ctl.mode;
+  if (!proposal.phases || proposal.phases.length === 0) {
     return noTest('a phase preference cannot be compared in the single-junction simulator');
   }
 
   const current: VariantParams = {
-    thru: S.G.thru,
-    left: S.G.left,
-    minGreen: S.G.minGreen,
-    maxGreen: S.G.maxGreen,
+    greens: [...S.G.greens],
+    minGreens: [...S.G.minGreens],
+    maxGreens: [...S.G.maxGreens],
   };
-  const proposed: VariantParams = { ...current };
-  for (const param of comparable) {
-    const value = proposal[param];
-    if (value !== undefined) proposed[param] = value;
+  const proposedMin = [...S.G.minGreens];
+  const proposedMax = [...S.G.maxGreens];
+  for (const phase of proposal.phases) {
+    // The sandbox has no AI layer, so an AI range is compared as the limits
+    // the controller would use without one: the same box, narrowed.
+    if (phase.aiMinGreen !== undefined) proposedMin[phase.idx] = phase.aiMinGreen;
+    if (phase.aiMaxGreen !== undefined) proposedMax[phase.idx] = phase.aiMaxGreen;
   }
+  const proposed: VariantParams = {
+    greens: [...S.G.greens],
+    minGreens: proposedMin,
+    maxGreens: proposedMax,
+  };
 
   try {
     const variant = await ExperimentRunner.runVariant({
       junctionId: S.J.id,
       name: `Review check: ${S.J.code}`,
       seed: seedFrom(`${S.J.id}:review`),
-      durationS: REVIEW_TEST_SECONDS,
+      durationS: reviewTestSeconds(),
       demand: S.G.demand,
-      current: { mode: S.ctl.mode, params: current },
-      proposed: { mode: S.ctl.mode, params: proposed },
+      current: { mode, params: current },
+      proposed: { mode, params: proposed },
       createdBy: 1,
     });
     return {
@@ -260,15 +262,19 @@ async function raiseSuggestion(
   proposal: AiProposal,
   limits: Limits
 ): Promise<SuggestionRow> {
-  const action: Record<string, number> = {};
-  for (const param of ['thru', 'left', 'minGreen', 'maxGreen', 'preferredPhase'] as const) {
-    const value = proposal[param];
-    if (value !== undefined) action[param] = value;
-  }
+  const action: Record<string, unknown> = {};
+  if (proposal.phases && proposal.phases.length > 0) action.phases = proposal.phases;
+  if (proposal.preferredPhase !== undefined) action.preferredPhase = proposal.preferredPhase;
 
-  const change = Object.entries(action)
-    .map(([param, value]) => `${param} ${value}${param === 'preferredPhase' ? '' : ' s'}`)
-    .join(', ');
+  const change = [
+    ...(proposal.phases ?? []).map(
+      (phase) =>
+        `P${phase.idx + 1} AI range ${phase.aiMinGreen ?? '–'}–${phase.aiMaxGreen ?? '–'} s`
+    ),
+    ...(proposal.preferredPhase !== undefined
+      ? [`prefer phase ${proposal.preferredPhase + 1}`]
+      : []),
+  ].join(', ');
   const title = `${S.J.code} · change ${change}`;
 
   const avgWait = S.stats.served > 0 ? Math.round((S.stats.waitSum / S.stats.served) * 10) / 10 : 0;
@@ -290,7 +296,7 @@ async function raiseSuggestion(
   const { test, testReason } = await sandboxTest(S, proposal);
 
   return InboxModel.upsertSuggestion({
-    key: `review:${S.J.id}:${Object.keys(action).sort().join('+')}`,
+    key: `review:${S.J.id}:${(proposal.phases ?? []).map((phase) => phase.idx).join('+') || 'prefer'}`,
     kind: 'timing',
     junctionIds: [S.J.id],
     title,
@@ -309,6 +315,91 @@ async function raiseSuggestion(
   });
 }
 
+/** The share of a phase's greens that have to reach its limit before the AI asks. */
+export const WIDEN_SHARE = 0.8;
+/** How long the AI leaves a phase alone after a person declines its request. */
+export const WIDEN_COOLDOWN_HOURS = 24;
+/** How much longer the AI asks for, over the limit it keeps hitting. */
+const WIDEN_STEP = 10;
+
+/**
+ * Asks a person to widen a limit the AI keeps hitting.
+ *
+ * A phase that reaches its longest green in most cycles of the window, with a
+ * queue still growing behind it, is a phase whose limit is tighter than its
+ * traffic. The AI cannot change a limit, so it asks — and it never applies the
+ * answer itself.
+ */
+async function askToWiden(S: SimState, limits: Limits): Promise<string | null> {
+  if (S.ctl.mode !== 'ai') return null;
+
+  const declined = await InboxModel.listSuggestions([S.J.id], 50, ['rejected', 'dismissed']);
+  const now = Date.now();
+
+  for (const [idx] of S.J.phases.entries()) {
+    const greens = S.ctl.greensByPhase[idx] ?? 0;
+    if (greens < 4) continue;
+    const share = (S.ctl.maxOutsByPhase[idx] ?? 0) / greens;
+    if (share < WIDEN_SHARE) continue;
+
+    // The queue behind that phase has to be growing, not merely standing.
+    const queue = queueForPhase(S, idx);
+    const rate = S.arrRate[S.J.phases[idx].moves[0]?.[0] ?? 0] ?? 0;
+    if (queue <= 0 || rate <= 0) continue;
+
+    const key = `widen:${S.J.id}:${idx}`;
+    const recently = declined.find(
+      (row) =>
+        row.key === key &&
+        now - new Date(row.decided_at ?? 0).getTime() < WIDEN_COOLDOWN_HOURS * 3_600_000
+    );
+    if (recently) continue;
+
+    const from = S.G.maxGreens[idx];
+    const to = Math.min(S.G.maxGreens[idx] + WIDEN_STEP, TIMING_LIMITS.range.max);
+    if (to <= from) continue;
+
+    const action = { phases: [{ idx, maxGreen: to }] };
+    const title = `Widen P${idx + 1}'s longest-green limit ${from} → ${to} s`;
+    const why = [
+      `P${idx + 1} ${S.J.phases[idx].name} reached its longest green in ${Math.round(share * 100)}% of the last ${greens} cycles`,
+      `${queue} vehicles are queued on its approaches, and they are still arriving`,
+      `The AI can tune inside the limit but never past it, so it is asking`,
+    ];
+    const { test, testReason } = await sandboxTest(S, {
+      phases: [{ idx, aiMinGreen: S.G.minGreens[idx], aiMaxGreen: to }],
+    });
+
+    const suggestion = await InboxModel.upsertSuggestion({
+      key,
+      kind: 'timing',
+      junctionIds: [S.J.id],
+      title,
+      titleI18n: text(KEYS.widen.title, title, { phase: idx + 1, from, to }),
+      why,
+      whyI18n: [
+        text(KEYS.widen.whyShare, why[0], {
+          phase: idx + 1,
+          percent: Math.round(share * 100),
+          cycles: greens,
+        }),
+        text(KEYS.widen.whyQueue, why[1], { queue }),
+        text(KEYS.widen.whyAsks, why[2]),
+      ],
+      action,
+      test,
+      testReason,
+      safety: safetyCheck(action, limits),
+      confidence: 0.7,
+      risk: 'medium',
+      source: 'review',
+      expiresAt: new Date(now + 6 * 3_600_000),
+    });
+    return suggestion.id;
+  }
+  return null;
+}
+
 /**
  * One review of one junction.
  *
@@ -318,11 +409,11 @@ async function raiseSuggestion(
  */
 export async function reviewJunction(
   S: SimState,
-  adapter: ControllerAdapter
+  _adapter: ControllerAdapter
 ): Promise<ReviewOutcome> {
   const junctionId = S.J.id;
   const inputState = buildInputState(S);
-  const empty = { junctionId, accepted: false, applied: {}, costUsd: 0 };
+  const empty = { junctionId, accepted: false, applied: {}, costUsd: 0, widenRequestId: null };
 
   const config = await AiModel.getConfig();
   if (!config) return { ...empty, reason: 'AI layer not configured' };
@@ -332,6 +423,10 @@ export async function reviewJunction(
   if (config.junctionScope.length > 0 && !config.junctionScope.includes(junctionId)) {
     return { ...empty, reason: 'junction is outside the AI scope' };
   }
+
+  // Asking a person for a wider limit needs no model: the evidence is the
+  // controller's own window, so it happens whether or not a model answers.
+  const widen = { widenRequestId: await askToWiden(S, config.limits) };
 
   const spend = await AiModel.spendToday();
   if (Number(spend.spent_usd) >= config.dailyCapUsd) {
@@ -344,7 +439,7 @@ export async function reviewJunction(
       rejectReason: 'daily spend cap reached',
       costUsd: 0,
     });
-    return { ...empty, reason: 'daily spend cap reached' };
+    return { ...empty, ...widen, reason: 'daily spend cap reached' };
   }
 
   let content: string;
@@ -383,7 +478,7 @@ export async function reviewJunction(
       costUsd: 0,
     });
     logger.warn({ junctionId, reason }, 'AI review failed; controller keeps its parameters');
-    return { ...empty, reason };
+    return { ...empty, ...widen, reason };
   }
 
   const parsed = parseJson(content);
@@ -404,10 +499,17 @@ export async function reviewJunction(
       costSource,
       latencyMs,
     });
-    return { ...empty, reason: 'malformed response', costUsd };
+    return { ...empty, ...widen, reason: 'malformed response', costUsd };
   }
 
-  const validation = validateProposal(parsed, S.J, boundsFromLimits(config.limits), S.ctl.mode);
+  const validation = validateProposal(parsed, S.J, {
+    bounds: boundsFromLimits(config.limits),
+    mode: S.ctl.mode,
+    phaseLimits: S.J.phases.map((_, idx) => ({
+      minGreen: S.G.minGreens[idx],
+      maxGreen: S.G.maxGreens[idx],
+    })),
+  });
   if (!validation.ok) {
     await AiModel.recordDecision({
       junctionId,
@@ -427,7 +529,7 @@ export async function reviewJunction(
       costSource,
       latencyMs,
     });
-    return { ...empty, reason: validation.reason, costUsd };
+    return { ...empty, ...widen, reason: validation.reason, costUsd };
   }
 
   const proposal = validation.value;
@@ -442,7 +544,7 @@ export async function reviewJunction(
     rule: false,
   };
 
-  const wantsTiming = TIMING_PARAMS.some((param) => proposal[param] !== undefined);
+  const wantsTiming = (proposal.phases?.length ?? 0) > 0;
   const wantsPrefer = proposal.preferredPhase !== undefined;
   const nothingToApply = !wantsTiming && !wantsPrefer;
 
@@ -461,7 +563,7 @@ export async function reviewJunction(
       costSource,
       latencyMs,
     });
-    return { junctionId, accepted: true, proposal, applied: {}, costUsd, decisionId };
+    return { junctionId, accepted: true, proposal, applied: {}, costUsd, decisionId, ...widen };
   }
 
   if (!(wantsTiming && mayApply.timing) && !(wantsPrefer && mayApply.prefer)) {
@@ -493,6 +595,7 @@ export async function reviewJunction(
       decisionId,
       suggestionId: suggestion.id,
       reason: 'awaiting approval',
+      ...widen,
     };
   }
 
@@ -516,7 +619,7 @@ export async function reviewJunction(
       costSource,
       latencyMs,
     });
-    return { ...empty, proposal, reason: 'cooldown', costUsd };
+    return { ...empty, proposal, reason: 'cooldown', costUsd, ...widen };
   }
 
   const decisionId = await AiModel.recordDecision({
@@ -535,7 +638,7 @@ export async function reviewJunction(
   let applied: AiProposal = {};
 
   if (wantsTiming && mayApply.timing) {
-    const result = await applyTiming(S, adapter, proposal, config.limits, decisionId);
+    const result = await applyRanges(S, proposal, config.limits, decisionId);
     if (result.refusal) {
       await AiModel.recordDecision({
         junctionId,
@@ -546,7 +649,7 @@ export async function reviewJunction(
         rejectReason: result.refusal,
         costUsd: 0,
       });
-      return { ...empty, proposal, reason: result.refusal };
+      return { ...empty, proposal, reason: result.refusal, ...widen };
     }
     applied = { ...applied, ...result.applied };
   }
@@ -567,5 +670,5 @@ export async function reviewJunction(
     });
   }
 
-  return { junctionId, accepted: true, proposal, applied, costUsd };
+  return { junctionId, accepted: true, proposal, applied, costUsd, ...widen };
 }
