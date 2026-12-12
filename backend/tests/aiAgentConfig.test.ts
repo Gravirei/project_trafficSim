@@ -12,6 +12,7 @@ import {
   privacySchema,
 } from '../src/lib/ai/agentConfig';
 import { aiModeAllowed, cooldownRemaining } from '../src/lib/ai/safety';
+import { TIMING_LIMITS } from '../src/engine/sim/constants';
 
 /**
  * The agent's configuration is the boundary between "the AI may do this" and
@@ -100,10 +101,19 @@ describe('the limits', () => {
 
 describe('bounds derived from the limits', () => {
   it('maps the floor and ceiling onto the through range', () => {
-    const bounds = boundsFromLimits({ ...DEFAULT_LIMITS, minFloor: 6, maxCeil: 45 });
-    expect(bounds.thruRange).toEqual([6, 45]);
-    expect(bounds.minGreenFloor).toBe(6);
+    const bounds = boundsFromLimits({ ...DEFAULT_LIMITS, minFloor: 10, maxCeil: 45 });
+    expect(bounds.thruRange).toEqual([10, 45]);
+    expect(bounds.minGreenFloor).toBe(10);
     expect(bounds.maxGreenCeiling).toBe(45);
+  });
+
+  it('never lets the AI floor sit under the controller’s own', () => {
+    // A configured floor below the controller's minimum would let the AI
+    // propose a plan the controller refuses, which is not a proposal.
+    const bounds = boundsFromLimits({ ...DEFAULT_LIMITS, minFloor: 3, maxCeil: 45 });
+    expect(bounds.thruRange).toEqual([TIMING_LIMITS.thru.min, 45]);
+    expect(bounds.leftRange[0]).toBe(TIMING_LIMITS.left.min);
+    expect(bounds.minGreenFloor).toBe(3);
   });
 
   it('keeps a left-turn ceiling however wide the configured one is', () => {

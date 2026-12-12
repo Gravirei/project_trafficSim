@@ -1,4 +1,5 @@
 import type { JunctionDef } from '../../engine/sim/types';
+import { TIMING_LIMITS } from '../../engine/sim/constants';
 import { boundsFromLimits, planSteps, type Limits } from './agentConfig';
 
 export { boundsFromLimits, planSteps };
@@ -37,8 +38,8 @@ export interface Bounds {
 export const DEFAULT_BOUNDS: Bounds = {
   minGreenFloor: 5,
   maxGreenCeiling: 60,
-  thruRange: [5, 60],
-  leftRange: [3, 30],
+  thruRange: [TIMING_LIMITS.thru.min, 60],
+  leftRange: [TIMING_LIMITS.left.min, 30],
 };
 
 /**

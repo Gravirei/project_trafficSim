@@ -5,6 +5,7 @@ import { PhaseDurationModel } from '../../../../models/phaseDuration.model';
 import { InboxModel } from '../../../../models/inbox.model';
 import { alertEngine } from '../../../../engine/alertEngine';
 import { simServer } from '../../../../engine/simServer';
+import { TIMING_LIMITS } from '../../../../engine/sim/constants';
 import { executeCommand, aiModeRefusal } from '../../../commands/service';
 import { draftWorkOrder } from '../../../inbox/workOrder';
 import { emergencyStop } from '../../emergencyStop';
@@ -244,8 +245,8 @@ const setModeAction: ActionDefinition<typeof setModeSchema> = {
 const setTimingSchema = z
   .object({
     code: z.string().min(1).max(16),
-    thru: z.number().min(1).max(120).optional(),
-    left: z.number().min(1).max(30).optional(),
+    thru: z.number().min(TIMING_LIMITS.thru.min).max(TIMING_LIMITS.thru.max).optional(),
+    left: z.number().min(TIMING_LIMITS.left.min).max(TIMING_LIMITS.left.max).optional(),
     minGreen: z.number().min(3).max(120).optional(),
     maxGreen: z.number().min(3).max(120).optional(),
   })

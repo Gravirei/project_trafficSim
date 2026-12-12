@@ -552,10 +552,15 @@ export class SimServer {
       }
 
       case 'setTiming': {
-        if (command.thru !== undefined) S.G.thru = command.thru;
-        if (command.left !== undefined) S.G.left = command.left;
-        if (command.yellow !== undefined) S.G.yellow = command.yellow;
-        if (command.allred !== undefined) S.G.allred = command.allred;
+        // Through the adapter, so the controller's own bounds decide — a
+        // command that reached here is not exempt from them.
+        const result = adapter.setTimings({
+          ...(command.thru !== undefined ? { thru: command.thru } : {}),
+          ...(command.left !== undefined ? { left: command.left } : {}),
+          ...(command.yellow !== undefined ? { yellow: command.yellow } : {}),
+          ...(command.allred !== undefined ? { allred: command.allred } : {}),
+        });
+        if (!result.ok) return result;
         return {
           ok: true,
           status: { thru: S.G.thru, left: S.G.left, yellow: S.G.yellow, allred: S.G.allred },

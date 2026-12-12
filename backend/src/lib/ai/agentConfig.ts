@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TIMING_LIMITS } from '../../engine/sim/constants';
 
 /**
  * The agent's configuration: what it may do, how far it may go, and what it
@@ -225,12 +226,17 @@ export function boundsFromLimits(limits: Limits): {
   thruRange: [number, number];
   leftRange: [number, number];
 } {
-  const leftMax = Math.min(limits.maxCeil, LEFT_HARD_MAX);
+  const leftMax = Math.min(limits.maxCeil, LEFT_HARD_MAX, TIMING_LIMITS.left.max);
   return {
     minGreenFloor: limits.minFloor,
     maxGreenCeiling: limits.maxCeil,
-    thruRange: [limits.minFloor, limits.maxCeil],
-    leftRange: [Math.min(limits.minFloor, leftMax), leftMax],
+    // The AI's own ceiling is tighter than the controller's, but its floor can
+    // never be lower: a value the controller would refuse is not a proposal.
+    thruRange: [
+      Math.max(limits.minFloor, TIMING_LIMITS.thru.min),
+      Math.min(limits.maxCeil, TIMING_LIMITS.thru.max),
+    ],
+    leftRange: [Math.max(Math.min(limits.minFloor, leftMax), TIMING_LIMITS.left.min), leftMax],
   };
 }
 

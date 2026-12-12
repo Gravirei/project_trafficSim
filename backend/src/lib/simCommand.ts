@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TIMING_LIMITS } from '../engine/sim/constants';
 
 /**
  * Validation for commands arriving over the socket.
@@ -19,10 +20,10 @@ export const commandSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('setTiming'),
-      thru: z.number().min(1).max(120).optional(),
-      left: z.number().min(1).max(120).optional(),
-      yellow: z.number().min(1).max(20).optional(),
-      allred: z.number().min(0).max(10).optional(),
+      thru: z.number().min(TIMING_LIMITS.thru.min).max(TIMING_LIMITS.thru.max).optional(),
+      left: z.number().min(TIMING_LIMITS.left.min).max(TIMING_LIMITS.left.max).optional(),
+      yellow: z.number().min(TIMING_LIMITS.yellow.min).max(TIMING_LIMITS.yellow.max).optional(),
+      allred: z.number().min(TIMING_LIMITS.allred.min).max(TIMING_LIMITS.allred.max).optional(),
     })
     .strict(),
   z

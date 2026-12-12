@@ -41,6 +41,39 @@ export const DEFAULT_DURATIONS = {
 };
 
 /**
+ * What a timing plan may hold, in seconds.
+ *
+ * Below these a clearance interval is shorter than a driver can react to and a
+ * green is over before a queue has started to move; above them one approach
+ * holds the junction while the others starve. Every path that can set a
+ * timing — REST, the socket, the desk, the AI — is checked against this one
+ * constant, and the controller refuses what falls outside it.
+ */
+export const TIMING_LIMITS = {
+  thru: { min: 7, max: 120 },
+  left: { min: 5, max: 60 },
+  yellow: { min: 3, max: 6 },
+  allred: { min: 1, max: 4 },
+} as const;
+
+export type TimingKey = keyof typeof TIMING_LIMITS;
+
+/** The reason a timing patch was refused, or null when every value is inside. */
+export function timingRefusal(patch: Partial<Record<TimingKey, number>>): string | null {
+  for (const key of Object.keys(patch) as TimingKey[]) {
+    const limits = TIMING_LIMITS[key];
+    // A field that is not part of a timing plan is not this function's to judge.
+    if (!limits) continue;
+    const value = patch[key];
+    if (value === undefined) continue;
+    if (!Number.isFinite(value) || value < limits.min || value > limits.max) {
+      return `${key} must be between ${limits.min} and ${limits.max} s; got ${String(value)}`;
+    }
+  }
+  return null;
+}
+
+/**
  * Default per-approach demand. The unit is historical: the arrival rate is
  * demand / 150 vehicles per second (20 -> 0.13 veh/s, about 480 veh/h). The
  * UI labels it "veh/min", which it is not; changing the unit needs a data

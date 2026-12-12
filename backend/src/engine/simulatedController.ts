@@ -1,5 +1,6 @@
 import type { JunctionDef, Mode, SimState } from './sim/types';
 import { logEvent, preemptFor, requestPhase, termGreen } from './sim/controller';
+import { timingRefusal } from './sim/constants';
 import type { ControllerAdapter, ControllerState, TimingPatch } from './controllerAdapter';
 
 /**
@@ -59,6 +60,11 @@ export class SimulatedController implements ControllerAdapter {
   }
 
   setTimings(patch: TimingPatch): { ok: true } | { ok: false; reason: string } {
+    // The one place a timing plan is written, so no caller — REST, the socket,
+    // the desk or the AI — can put a value the controller would refuse.
+    const refusal = timingRefusal(patch);
+    if (refusal) return { ok: false, reason: refusal };
+
     const G = this.state.G;
     if (patch.thru !== undefined) G.thru = patch.thru;
     if (patch.left !== undefined) G.left = patch.left;
