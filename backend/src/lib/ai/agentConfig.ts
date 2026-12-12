@@ -316,6 +316,25 @@ export function actionOf(kind: string): Action | null {
   return KIND_ACTION[kind] ?? null;
 }
 
+/** The part of the configuration the scope and the policy checks read. */
+export interface AgentConfigLike {
+  autonomy: Autonomy;
+  actionPolicy: ActionPolicy;
+  junctionScope: string[];
+  limits: Limits;
+}
+
+/**
+ * Whether the junctions an item touches are inside the AI's scope. An empty
+ * scope means every junction; otherwise every junction has to be in it, so a
+ * corridor is in scope only when all of it is. An item that touches no
+ * junction at all — an alert-rule change — is always in scope.
+ */
+export function inAiScope(config: { junctionScope: string[] }, junctionIds: string[]): boolean {
+  if (config.junctionScope.length === 0) return true;
+  return junctionIds.every((id) => config.junctionScope.includes(id));
+}
+
 /**
  * Whether the AI may propose an action at all: autonomy on, and that action
  * not switched to Off in AI control.

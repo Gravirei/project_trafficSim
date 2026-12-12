@@ -11,7 +11,7 @@ import { findJunctionByCode } from '../../tools/lookup';
 import { objectSchema } from '../../tools/types';
 import { text } from '../../../i18n/text';
 import { KEYS } from '../../../i18n/keys/cards';
-import { policyRefusal } from '../policy';
+import { policyRefusal, scopeRefusal } from '../policy';
 import {
   auditMeta,
   fingerprint,
@@ -125,6 +125,8 @@ const setModeAction: ActionDefinition<typeof setModeSchema> = {
         },
       ]);
     }
+    const outside = scopeRefusal(ctx, [junction.id]);
+    if (outside) return refusal([outside]);
 
     const snapshot = simServer.snapshot(junction.id);
     const current = snapshot?.mode ?? 'fixed';
@@ -390,6 +392,17 @@ const workOrderAction: ActionDefinition<typeof workOrderSchema> = {
         checks: [
           { level: 'bad', text: text(KEYS.check.incidentGone, 'That incident no longer exists.') },
         ],
+        undoable: false,
+        fingerprint: fingerprint(params),
+      };
+    }
+    const outside = scopeRefusal(ctx, incident.junction_ids);
+    if (outside) {
+      return {
+        title: text(KEYS.title.workOrder, 'Draft a work order'),
+        verb: text(KEYS.verb.createWorkOrder, 'Create work order'),
+        rows: [],
+        checks: [outside],
         undoable: false,
         fingerprint: fingerprint(params),
       };

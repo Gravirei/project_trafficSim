@@ -1,4 +1,4 @@
-import { actionOf, mayPropose, type Action } from '../agentConfig';
+import { actionOf, inAiScope, mayPropose, type Action } from '../agentConfig';
 import { text } from '../../i18n/text';
 import { KEYS } from '../../i18n/keys/cards';
 import type { ActionContext, Check } from './types';
@@ -42,6 +42,19 @@ const OFF_TEXT: Record<Action, { key: string; english: string }> = {
 export function policyRefusalText(kind: string): string | null {
   const action = actionOf(kind);
   return action ? OFF_TEXT[action].english : null;
+}
+
+/**
+ * The bad check that closes a card which would change a junction outside the
+ * AI's scope. What the assistant reads is not limited by the scope; only what
+ * it changes is.
+ */
+export function scopeRefusal(ctx: ActionContext, junctionIds: string[]): Check | null {
+  if (inAiScope(ctx.config, junctionIds)) return null;
+  return {
+    level: 'bad',
+    text: text(KEYS.check.aiOutsideScope, 'This junction is outside the AI scope'),
+  };
 }
 
 /** The bad check that closes a card, or null when the action may be proposed. */

@@ -3,7 +3,7 @@ import { AiModel } from '../../../models/ai.model';
 import { InboxModel } from '../../../models/inbox.model';
 import { ExperimentRunner, seedFrom } from '../../../engine/experimentRunner';
 import { simServer } from '../../../engine/simServer';
-import { mayPropose, type Limits } from '../agentConfig';
+import { inAiScope, mayPropose, type AgentConfigLike } from '../agentConfig';
 import { safetyCheck } from '../safety';
 import { logger } from '../../../config/logger';
 import { text } from '../../i18n/text';
@@ -198,6 +198,9 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
     timing: mayPropose(config, 'timing'),
     wave: mayPropose(config, 'wave'),
   };
+  // A finding that touches a junction outside the AI's scope is not the AI's to
+  // raise. A finding that touches none — an alert-rule change — always is.
+  const scoped = (junctionIds: string[]) => inAiScope(config, junctionIds);
 
   // ---- flapping hardware rules ----
   for (const finding of findFlappingRules({
@@ -306,7 +309,7 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
       })
     : []) {
     const junction = junctions.find((j) => j.junctionId === finding.junctionId);
-    if (!junction) continue;
+    if (!junction || !scoped([junction.junctionId])) continue;
 
     const legs = await pool.query<{ legs: number }>('SELECT legs FROM junction_def WHERE id = $1', [
       junction.junctionId,
@@ -421,7 +424,7 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
 
   // ---- corridors that would carry a green wave ----
   if (config.capabilities.wave && may.wave) {
-    suggestions += await findWaveSuggestions(config.limits, expiresAt);
+    suggestions += await findWaveSuggestions(config, expiresAt);
   }
 
   // ---- the briefing, three times a day ----
@@ -439,7 +442,8 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
  * plan is a suggestion and nothing else: applying it needs coordinated
  * control in the controller, which this build does not have.
  */
-async function findWaveSuggestions(limits: Limits, expiresAt: Date): Promise<number> {
+async function findWaveSuggestions(config: AgentConfigLike, expiresAt: Date): Promise<number> {
+  const limits = config.limits;
   const links = await pool.query<{
     a_id: string;
     b_id: string | null;
@@ -463,6 +467,9 @@ async function findWaveSuggestions(limits: Limits, expiresAt: Date): Promise<num
 
   let written = 0;
   for (const corridor of corridors) {
+    // A corridor is in scope only when every junction on it is.
+    if (!inAiScope(config, corridor.junctionIds)) continue;
+
     const junctions = await pool.query<{
       id: string;
       code: string;

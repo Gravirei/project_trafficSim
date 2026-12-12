@@ -17,7 +17,7 @@ import {
 import { suggestFor, type Suggestion } from '../../../timing/suggest';
 import { findJunctionByCode } from '../../tools/lookup';
 import { objectSchema } from '../../tools/types';
-import { policyRefusal } from '../policy';
+import { policyRefusal, scopeRefusal } from '../policy';
 import {
   fingerprint,
   type ActionActor,
@@ -206,6 +206,9 @@ async function resolveChange(
       },
     ]);
   }
+
+  const outside = scopeRefusal(ctx, [junction.id]);
+  if (outside) return refusal([outside]);
 
   const def = await JunctionModel.getById(junction.id);
   if (!def) {
@@ -782,6 +785,11 @@ const respondAction: ActionDefinition<typeof respondSchema> = {
       });
       return refusal();
     }
+    const outside = scopeRefusal(ctx, [junctionId]);
+    if (outside) {
+      checks.push(outside);
+      return refusal();
+    }
 
     const def = await JunctionModel.getById(junctionId);
     const phase = Array.isArray(suggestion.action.phases)
@@ -891,6 +899,11 @@ const undoAction: ActionDefinition<typeof undoSchema> = {
           code: params.code,
         }),
       });
+      return refusal();
+    }
+    const outside = scopeRefusal(ctx, [junction.id]);
+    if (outside) {
+      checks.push(outside);
       return refusal();
     }
 
