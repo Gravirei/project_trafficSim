@@ -51,6 +51,16 @@ export const KEYS = {
     title: 'server.inbox.workOrder.title',
     why: 'server.inbox.workOrder.why',
   },
+  /** What an administrator did when they undid a maintainer's timing change. */
+  undone: {
+    title: 'server.inbox.timingUndone.title',
+    analysis: 'server.inbox.timingUndone.analysis',
+  },
+  /** The notice an administrator gets when a maintainer changes a plan. */
+  changed: {
+    title: 'server.inbox.timingChanged.title',
+    analysis: 'server.inbox.timingChanged.analysis',
+  },
   /** The request to widen a limit the AI keeps hitting. */
   widen: {
     title: 'server.inbox.widen.title',

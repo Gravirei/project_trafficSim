@@ -5,6 +5,8 @@ import { lockRefusal, touchLock } from '../controlLock';
 import { permissionRefusal } from '../maintainers/permissions';
 import { aiModeRefusal } from '../ai/guard';
 import type { ValidatedCommand } from '../simCommand';
+import { notifyTimingChange, actorName } from '../timing/notify';
+import { JunctionModel } from '../../models/junction.model';
 
 /**
  * One command, whoever asked for it.
@@ -73,6 +75,7 @@ export async function executeCommand(
   }
 
   const before = simServer.snapshot(id);
+  const planBefore = simServer.plan(id);
   const result = await simServer.apply(id, entry.command);
 
   if (!result.ok) return { ok: false, reason: result.reason, status: 400 };
@@ -91,6 +94,24 @@ export async function executeCommand(
       ...(entry.reason ? { reason: entry.reason } : {}),
     },
   });
+
+  // A maintainer who changes a timing plan tells the administrators: the
+  // notice carries the diff, the reason and the plan it replaced.
+  if (entry.command.kind === 'setTiming' && entry.actorId !== null && entry.actorRole !== 'ADMIN') {
+    const after = simServer.stagedPlan(id);
+    const junction = await JunctionModel.getById(id);
+    if (planBefore && after) {
+      await notifyTimingChange({
+        junctionId: id,
+        junctionCode: junction?.code ?? id,
+        actorId: entry.actorId,
+        actorName: await actorName(entry.actorId),
+        before: planBefore,
+        after,
+        ...(entry.reason ? { reason: entry.reason } : {}),
+      });
+    }
+  }
 
   return { ok: true, status: result.status };
 }

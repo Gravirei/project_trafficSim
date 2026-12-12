@@ -453,6 +453,22 @@ export class SimServer {
     };
   }
 
+  /** The plan a saved change will put in force, or the one running now. */
+  stagedPlan(id: string): TimingPlan | null {
+    const S = this.states.get(id);
+    if (!S) return null;
+    const plan = S.G.pending ?? S.G;
+    return {
+      yellow: plan.yellow,
+      allred: plan.allred,
+      greens: [...plan.greens],
+      minGreens: [...plan.minGreens],
+      maxGreens: [...plan.maxGreens],
+      aiMin: [...plan.aiMin],
+      aiMax: [...plan.aiMax],
+    };
+  }
+
   /** The plan in force, for display and for the AI layer's checks. */
   plan(id: string): TimingPlan | null {
     const S = this.states.get(id);
@@ -466,6 +482,18 @@ export class SimServer {
       aiMin: [...S.G.aiMin],
       aiMax: [...S.G.aiMax],
     };
+  }
+
+  /** The per-approach demand the junction is running with. */
+  approachDemand(id: string): number[] | null {
+    const S = this.states.get(id);
+    return S ? [...S.G.demand] : null;
+  }
+
+  /** The controller's own estimate of vehicles per second arriving on each leg. */
+  arrivalRates(id: string): number[] | null {
+    const S = this.states.get(id);
+    return S ? [...S.arrRate] : null;
   }
 
   /** A phase's name, for a message about it. */

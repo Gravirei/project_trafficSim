@@ -2490,6 +2490,14 @@
         "whyShare": "P{phase}는 최근 {cycles}주기 중 {percent}%에서 최대 녹색 시간에 도달했습니다",
         "whyQueue": "해당 접근로에 {queue}대가 대기 중이며 계속 유입되고 있습니다",
         "whyAsks": "AI는 한도 안에서만 조정할 수 있어 허가를 요청합니다"
+      },
+      "timingChanged": {
+        "title": "{name}님이 {code}의 배차 계획을 변경했습니다",
+        "analysis": "{name}님이 {code}을(를) 변경했습니다: {changes}."
+      },
+      "timingUndone": {
+        "title": "이 교차로의 배차 변경을 되돌렸습니다",
+        "analysis": "관리자가 {name}님의 변경을 이전 상태로 되돌렸습니다."
       }
     },
     "maintainers": {

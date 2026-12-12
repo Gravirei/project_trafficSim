@@ -2490,6 +2490,14 @@
         "whyShare": "P{phase} reached its longest green in {percent}% of the last {cycles} cycles",
         "whyQueue": "{queue} vehicles are queued on its approaches, and they are still arriving",
         "whyAsks": "The AI can tune inside the limit but never past it, so it is asking"
+      },
+      "timingChanged": {
+        "title": "{name} changed the timing plan at {code}",
+        "analysis": "{name} changed {code}: {changes}."
+      },
+      "timingUndone": {
+        "title": "Timing change undone at this junction",
+        "analysis": "An administrator put the previous plan back after {name}’s change."
       }
     },
     "maintainers": {

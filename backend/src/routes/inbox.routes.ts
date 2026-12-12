@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { InboxModel } from '../models/inbox.model';
 import { InboxDetailModel, InboxListModel, FOLDERS } from '../models/inboxList.model';
 import { AiModel } from '../models/ai.model';
+import { UserModel } from '../models/user.model';
 import { AuditModel } from '../models/audit.model';
 import { alertEngine } from '../engine/alertEngine';
 import { simServer } from '../engine/simServer';
@@ -83,7 +84,26 @@ router.get(
     const junctionIds = await controllableJunctionIds(user.id, user.role);
     const detail = await InboxDetailModel.get(kind, id, junctionIds, user.id);
     if (!detail) throw new AppError(404, 'Item not found', 'NOT_FOUND');
-    res.json({ data: detail });
+
+    // A suggestion this account may not approve is still readable; the panel
+    // says which permission it would need.
+    let approve: { allowed: boolean; reason?: string } | undefined;
+    if (kind === 'suggestion') {
+      const action = (detail as { data?: { action?: Record<string, unknown> } }).data?.action ?? {};
+      const timingOnly = isTimingOnly(action);
+      if (user.role === 'ADMIN') approve = { allowed: true };
+      else if (!timingOnly) approve = { allowed: false, reason: 'administrator' };
+      else {
+        const held = await UserModel.permissions(user.id);
+        const inZone = junctionIds === null || junctionIds.length > 0;
+        approve =
+          held.includes('timing') && inZone
+            ? { allowed: true }
+            : { allowed: false, reason: 'timing' };
+      }
+    }
+
+    res.json({ data: { ...detail, ...(approve ? { approve } : {}) } });
   })
 );
 
@@ -291,17 +311,57 @@ async function applyAction(
   return { ok: true, applied };
 }
 
+/**
+ * Whether an action is only a timing change: greens, limits and the AI's own
+ * ranges. Those a maintainer with "Edit timing plans" may approve; everything
+ * else stays an administrator's decision.
+ */
+function isTimingOnly(action: Record<string, unknown>): boolean {
+  const keys = Object.keys(action);
+  if (keys.length === 0) return false;
+  if (!keys.every((key) => key === 'phases' || key === 'preferredPhase')) return false;
+  const phases = action.phases;
+  if (phases === undefined) return action.preferredPhase !== undefined;
+  if (!Array.isArray(phases)) return false;
+  return phases.every((phase) => {
+    if (typeof phase !== 'object' || phase === null) return false;
+    return Object.keys(phase as Record<string, unknown>).every((key) =>
+      ['idx', 'green', 'minGreen', 'maxGreen', 'aiMinGreen', 'aiMaxGreen'].includes(key)
+    );
+  });
+}
+
 router.post(
   '/suggestions/:id/approve',
-  authorize('ADMIN'),
   validate({ params: idParam }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as { id: number };
     const user = req.user!;
     const suggestion = await InboxModel.getSuggestion(String(id));
     if (!suggestion) throw new AppError(404, 'Suggestion not found', 'NOT_FOUND');
+    // Whoever acts first wins: a second approval finds it already decided.
     if (suggestion.status !== 'pending' && suggestion.status !== 'snoozed') {
       throw new AppError(409, `This suggestion is already ${suggestion.status}`, 'CONFLICT');
+    }
+
+    if (user.role !== 'ADMIN') {
+      const junctionId = suggestion.junction_ids[0];
+      const timingOnly = isTimingOnly(suggestion.action);
+      const held = timingOnly ? await UserModel.permissions(user.id) : [];
+      const allowed =
+        timingOnly &&
+        held.includes('timing') &&
+        junctionId !== undefined &&
+        (await canControlJunction(user.id, user.role, junctionId));
+      if (!allowed) {
+        throw new AppError(
+          403,
+          timingOnly
+            ? 'Approving a timing change needs "Edit timing plans" for this junction\'s zone'
+            : 'Only an administrator may approve this',
+          'FORBIDDEN'
+        );
+      }
     }
 
     const decisionId = await AiModel.recordDecision({

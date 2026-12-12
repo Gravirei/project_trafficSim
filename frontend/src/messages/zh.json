@@ -2490,6 +2490,14 @@
         "whyShare": "P{phase} 在最近 {cycles} 个周期中有 {percent}% 达到了最长绿灯",
         "whyQueue": "其进口道上仍有 {queue} 辆车排队，且车辆还在到达",
         "whyAsks": "AI 只能在上限内调整，无法越过，因此提出申请"
+      },
+      "timingChanged": {
+        "title": "{name} 修改了 {code} 的配时方案",
+        "analysis": "{name} 修改了 {code}：{changes}。"
+      },
+      "timingUndone": {
+        "title": "已撤销该路口的配时修改",
+        "analysis": "管理员已恢复 {name} 修改之前的方案。"
       }
     },
     "maintainers": {

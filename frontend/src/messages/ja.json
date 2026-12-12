@@ -2490,6 +2490,14 @@
         "whyShare": "P{phase} は直近 {cycles} サイクルのうち {percent}% で最長青時間に達しました",
         "whyQueue": "その流入路に {queue} 台が待機中で、流入は続いています",
         "whyAsks": "AI は上限の内側しか調整できないため、許可を求めています"
+      },
+      "timingChanged": {
+        "title": "{name} が {code} のタイミングプランを変更しました",
+        "analysis": "{name} が {code} を変更しました: {changes}。"
+      },
+      "timingUndone": {
+        "title": "この交差点のタイミング変更を取り消しました",
+        "analysis": "管理者が {name} の変更を元に戻しました。"
       }
     },
     "maintainers": {
