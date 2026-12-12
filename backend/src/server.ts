@@ -8,6 +8,7 @@ import { alertEngine } from './engine/alertEngine';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { simServer } from './engine/simServer';
+import { manualIdleWatch } from './engine/manualIdleWatch';
 import { deviceSimulator } from './engine/deviceSimulator';
 import { AiModel } from './models/ai.model';
 import { startSummaryJob } from './lib/ai/summaryJob';
@@ -35,6 +36,10 @@ async function start(): Promise<void> {
     await deviceSimulator.initialize();
     deviceSimulator.start();
     simServer.startAlerts();
+
+    // A junction left in manual mode holds its phase for as long as nobody is
+    // at it: warn, then hand it back to adaptive control.
+    manualIdleWatch.start();
 
     // Yesterday's per-junction totals, at ten past midnight in Rajshahi.
     startSummaryJob();
@@ -92,6 +97,7 @@ async function start(): Promise<void> {
     const shutdown = async (signal: string): Promise<void> => {
       logger.info({ signal }, 'Shutting down gracefully');
       clearInterval(retentionInterval);
+      manualIdleWatch.stop();
       simServer.stop();
       deviceSimulator.stop();
       server.close(async () => {

@@ -55,6 +55,8 @@ export class SimServer {
   private alertTimer: NodeJS.Timeout | null = null;
   private analyserTimer: NodeJS.Timeout | null = null;
   private readonly phaseChangedAt = new Map<string, number>();
+  /** When a junction entered manual mode, and when it last had a command. */
+  private readonly manualIdle = new Map<string, { since: number; lastCommandAt: number }>();
   private readonly lastAiFallbackAt = new Map<string, number>();
   private readonly lastReviewAt = new Map<string, number>();
   /** Guards against a slow provider call overlapping the next sweep. */
@@ -218,6 +220,7 @@ export class SimServer {
           aiFallbackAge: this.lastAiFallbackAt.has(id)
             ? (now - this.lastAiFallbackAt.get(id)!) / 1000
             : null,
+          manualIdleMinutes: this.manualIdleMinutes(id, now),
         });
       } catch (err) {
         logger.error({ err, junctionId: id }, 'alert evaluation failed');
@@ -497,6 +500,47 @@ export class SimServer {
    * the command does not apply; the caller decides the HTTP or socket status.
    */
   apply(
+    id: string,
+    command: SimCommand
+  ): { ok: true; status: unknown } | { ok: false; reason: string } {
+    const result = this.applyCommand(id, command);
+    // Whoever sent it was at the junction: that is what restarts the clock on
+    // a junction left in manual mode.
+    if (result.ok) this.noteCommand(id);
+    return result;
+  }
+
+  /** Minutes a junction has sat in manual mode with no operator command, or null. */
+  manualIdleMinutes(id: string, now: number = Date.now()): number | null {
+    const entry = this.manualIdle.get(id);
+    if (!entry) return null;
+    return (now - Math.max(entry.since, entry.lastCommandAt)) / 60_000;
+  }
+
+  /** The junctions currently held in manual mode. */
+  manualIdleJunctions(): string[] {
+    return [...this.manualIdle.keys()];
+  }
+
+  /** The junction's code, for a message about it. */
+  junctionCode(id: string): string | null {
+    return this.defs.get(id)?.code ?? null;
+  }
+
+  private noteCommand(id: string): void {
+    const S = this.states.get(id);
+    if (!S) return;
+    const now = Date.now();
+    if (S.ctl.mode !== 'manual') {
+      this.manualIdle.delete(id);
+      return;
+    }
+    const entry = this.manualIdle.get(id);
+    if (entry) entry.lastCommandAt = now;
+    else this.manualIdle.set(id, { since: now, lastCommandAt: now });
+  }
+
+  private applyCommand(
     id: string,
     command: SimCommand
   ): { ok: true; status: unknown } | { ok: false; reason: string } {

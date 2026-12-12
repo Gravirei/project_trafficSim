@@ -57,6 +57,11 @@ export const KEYS = {
     whyWait: 'server.inbox.review.whyWait',
     whyQueue: 'server.inbox.review.whyQueue',
   },
+  /** The inbox item raised when a junction is left in manual mode. */
+  manualIdle: {
+    title: 'server.inbox.manualIdle.title',
+    analysis: 'server.inbox.manualIdle.analysis',
+  },
   /** What an AI decision row is called in the inbox. */
   decision: {
     title: 'server.inbox.decision.title',

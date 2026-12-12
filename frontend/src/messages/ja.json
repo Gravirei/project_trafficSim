@@ -2210,6 +2210,10 @@
         "linked": "「{incident}」に紐づいています。このインシデントは、エージェントがこの交差点で起きていると考えている事象です。",
         "resolved": "誰の対応もなく解決しました。推奨される対応はありません。",
         "none": "このアラートをまとめるインシデントはなく、エージェントは何も提案していません。目を通したら確認を記録してください。"
+      },
+      "manualIdle": {
+        "title": "{code} が手動のまま",
+        "detail": "手動モードで {minutes} 分間オペレーターの操作がありません。{revert} 分で適応制御に戻ります。"
       }
     },
     "assistant": {
@@ -2474,6 +2478,10 @@
         "title": "{code} · 変更 {change}",
         "whyWait": "平均待ち時間 {avgWait} 秒、最長 {maxWait} 秒",
         "whyQueue": "{approaches} 方向で {queue} 台が待機中"
+      },
+      "manualIdle": {
+        "title": "{code} が手動モードのまま",
+        "analysis": "{minutes} 分間操作がありません。{revert} 分経過すると適応制御に戻ります。"
       }
     },
     "maintainers": {

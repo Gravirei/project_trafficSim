@@ -42,6 +42,11 @@ export const KEYS = {
     detailInactive: 'server.alerts.aiFallback.detailInactive',
     detailKept: 'server.alerts.aiFallback.detailKept',
   },
+  /** A junction left in manual mode with nobody at it. */
+  manualIdle: {
+    title: 'server.alerts.manualIdle.title',
+    detail: 'server.alerts.manualIdle.detail',
+  },
   /** The agent's note on one alert, in the inbox reading pane. */
   triage: {
     muted: 'server.alerts.triage.muted',

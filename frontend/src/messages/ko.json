@@ -2210,6 +2210,10 @@
         "linked": "“{incident}”에 연결되었습니다. 이 장애는 에이전트가 이 교차로에서 일어나고 있다고 보는 상황입니다.",
         "resolved": "누구의 조치도 없이 해결되었습니다. 권장 조치는 없습니다.",
         "none": "이 알림을 묶는 장애가 없고 에이전트가 제안한 것도 없습니다. 확인했다면 확인을 기록하세요."
+      },
+      "manualIdle": {
+        "title": "{code} 수동 모드 유지 중",
+        "detail": "수동 모드에서 {minutes}분 동안 운영자 명령이 없습니다. {revert}분 후 적응형 제어로 돌아갑니다."
       }
     },
     "assistant": {
@@ -2474,6 +2478,10 @@
         "title": "{code} · 변경 {change}",
         "whyWait": "평균 대기 {avgWait}초, 최대 {maxWait}초",
         "whyQueue": "{approaches}개 접근로에 {queue}대 대기 중"
+      },
+      "manualIdle": {
+        "title": "{code} 수동 모드로 남아 있음",
+        "analysis": "{minutes}분 동안 운영자 명령이 없습니다. {revert}분이 지나면 적응형 제어로 돌아갑니다."
       }
     },
     "maintainers": {

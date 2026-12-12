@@ -2210,6 +2210,10 @@
         "linked": "Linked to “{incident}”. The incident is what the agent thinks is happening at this junction.",
         "resolved": "Resolved without anyone acting. No action suggested.",
         "none": "No incident groups this alert and the agent has proposed nothing for it. Acknowledge it if you have looked."
+      },
+      "manualIdle": {
+        "title": "{code} left in manual",
+        "detail": "Manual mode has had no operator command for {minutes} min. It reverts to adaptive control after {revert} min."
       }
     },
     "assistant": {
@@ -2474,6 +2478,10 @@
         "title": "{code} · change {change}",
         "whyWait": "Average wait {avgWait} s, longest {maxWait} s",
         "whyQueue": "{queue} vehicles queued across {approaches} approaches"
+      },
+      "manualIdle": {
+        "title": "{code} left in manual mode",
+        "analysis": "No operator command for {minutes} min. The junction reverts to adaptive control after {revert} min without one."
       }
     },
     "maintainers": {

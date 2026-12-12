@@ -2210,6 +2210,10 @@
         "linked": "已关联到“{incident}”。该事件是智能体认为此路口正在发生的情况。",
         "resolved": "未经任何人处理即已解决。无需操作。",
         "none": "没有任何事件归并此告警，智能体也未提出建议。查看后请确认。"
+      },
+      "manualIdle": {
+        "title": "{code} 仍处于手动模式",
+        "detail": "手动模式已 {minutes} 分钟没有操作员指令，{revert} 分钟后将恢复自适应控制。"
       }
     },
     "assistant": {
@@ -2474,6 +2478,10 @@
         "title": "{code} · 更改 {change}",
         "whyWait": "平均等待 {avgWait} 秒，最长 {maxWait} 秒",
         "whyQueue": "{approaches} 个方向共有 {queue} 辆车排队"
+      },
+      "manualIdle": {
+        "title": "{code} 仍处于手动模式",
+        "analysis": "已 {minutes} 分钟没有操作员指令，{revert} 分钟后该路口将恢复自适应控制。"
       }
     },
     "maintainers": {

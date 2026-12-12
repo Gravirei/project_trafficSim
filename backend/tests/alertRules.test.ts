@@ -32,6 +32,7 @@ function input(overrides: Partial<RuleInput> = {}): RuleInput {
     mode: 'actuated',
     phaseAge: 5,
     aiFallbackAge: null,
+    manualIdleMinutes: null,
     ...overrides,
   };
 }

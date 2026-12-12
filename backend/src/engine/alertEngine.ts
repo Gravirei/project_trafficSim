@@ -1,4 +1,5 @@
 import pool from '../config/db';
+import { MANUAL_IDLE_REVERT_MIN, MANUAL_IDLE_WARN_MIN } from '../config/manualIdle';
 import { KEYS } from '../lib/i18n/keys/alerts';
 import type { DeviceRow } from './deviceSimulator';
 
@@ -39,6 +40,8 @@ export interface RuleInput {
   aiFallbackAge: number | null;
   /** Seconds since the cabinet last reported. */
   heartbeatAge: number;
+  /** Minutes the junction has sat in manual mode with no operator command, or null. */
+  manualIdleMinutes: number | null;
 }
 
 export interface Rule {
@@ -160,6 +163,21 @@ export const RULES: Rule[] = [
     detailKey: () => KEYS.phaseDrift.detail,
     params: (i) => ({ code: i.code, seconds: Math.round(i.phaseAge) }),
     fires: (i) => i.phaseAge > PHASE_STUCK_SECONDS && i.mode !== 'manual',
+  },
+  {
+    name: 'manual_idle',
+    severity: 'warning',
+    title: (i) => `${i.code} left in manual`,
+    detail: (i) =>
+      `Manual mode has had no operator command for ${Math.round(i.manualIdleMinutes ?? 0)} min. It reverts to adaptive control after ${MANUAL_IDLE_REVERT_MIN} min.`,
+    titleKey: KEYS.manualIdle.title,
+    detailKey: () => KEYS.manualIdle.detail,
+    params: (i) => ({
+      code: i.code,
+      minutes: Math.round(i.manualIdleMinutes ?? 0),
+      revert: MANUAL_IDLE_REVERT_MIN,
+    }),
+    fires: (i) => i.manualIdleMinutes !== null && i.manualIdleMinutes >= MANUAL_IDLE_WARN_MIN,
   },
   {
     name: 'ai_fallback',
@@ -289,6 +307,15 @@ export class AlertEngine {
     }
 
     return fired;
+  }
+
+  /** Resolves one rule's alert for one junction without waiting for the next sweep. */
+  async resolve(junctionId: string, rule: string): Promise<void> {
+    await pool.query(
+      `UPDATE alerts SET state = 'resolved', resolved_at = NOW()
+        WHERE junction_id = $1 AND rule = $2 AND state <> 'resolved'`,
+      [junctionId, rule]
+    );
   }
 
   async list(options: { junctionIds: string[] | null; state?: string }): Promise<AlertRow[]> {

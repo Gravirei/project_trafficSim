@@ -140,13 +140,8 @@ describe('a review the AI may not apply', () => {
       minGreen: before.minGreen,
       maxGreen: before.maxGreen,
     });
-  });
 
-  it('records the decision as waiting, not as a change', async () => {
-    answerWith({ minGreen: 8, reasoning: 'Short greens are discharging too early.' });
-    const S = stateIn('fixed');
-    await reviewJunction(S, new SimulatedController(junctionId, S));
-
+    // And the decision log says it is waiting, not that something changed.
     const decision = await pool.query<{ accepted: boolean; reject_reason: string | null }>(
       `SELECT accepted, reject_reason FROM ai_decision
         WHERE junction_id = $1 ORDER BY id DESC LIMIT 1`,
@@ -157,15 +152,16 @@ describe('a review the AI may not apply', () => {
   });
 
   it('updates the open suggestion rather than adding a second one', async () => {
-    answerWith({ maxGreen: 45 });
+    // A phase preference is compared by no sandbox, so this costs no simulation.
+    answerWith({ preferredPhase: 0 });
     await reviewJunction(stateIn('fixed'), new SimulatedController(junctionId, stateIn('fixed')));
-    answerWith({ maxGreen: 50 });
+    answerWith({ preferredPhase: 1 });
     await reviewJunction(stateIn('fixed'), new SimulatedController(junctionId, stateIn('fixed')));
 
     const rows = await InboxModel.listSuggestions([junctionId], 50);
     const mine = rows.filter((row) => row.source === 'review');
     expect(mine).toHaveLength(1);
-    expect(mine[0].action).toEqual({ maxGreen: 50 });
+    expect(mine[0].action).toEqual({ preferredPhase: 1 });
   });
 
   it('says why there is no simulator comparison when the sandbox cannot run it', async () => {

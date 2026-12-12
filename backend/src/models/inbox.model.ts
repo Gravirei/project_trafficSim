@@ -230,6 +230,15 @@ export const InboxModel = {
     return result.rows[0] ? toIncident(result.rows[0]) : null;
   },
 
+  /** Closes the open incident with this key, if there is one. */
+  async closeIncidentByKey(key: string): Promise<void> {
+    const open = await pool.query<{ id: string }>(
+      "SELECT id FROM incident WHERE key = $1 AND status <> 'closed'",
+      [key]
+    );
+    for (const row of open.rows) await this.closeIncident(row.id);
+  },
+
   async closeIncident(id: string): Promise<IncidentRow | null> {
     const result = await pool.query(
       `UPDATE incident SET status = 'closed', resolved_at = NOW()
