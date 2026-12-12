@@ -6,11 +6,11 @@ import { InboxDetailModel, InboxListModel, FOLDERS } from '../models/inboxList.m
 import { AiModel } from '../models/ai.model';
 import { AuditModel } from '../models/audit.model';
 import { draftWorkOrder } from '../lib/inbox/workOrder';
-import { approveSuggestion, rejectSuggestion } from '../lib/inbox/decide';
+import { approveSuggestion, notifySuggestionOutcome, rejectSuggestion } from '../lib/inbox/decide';
 import { whyNotAct } from '../lib/inbox/canAct';
 import { viewerFor } from '../lib/inbox/viewer';
 import { incidentActionRefusal, incidentRefusalText } from '../lib/inbox/incidentAccess';
-import { notifyAdmins } from '../lib/inbox/notify';
+import { junctionCodes, notifyAdmins, notifyZoneMaintainers } from '../lib/inbox/notify';
 import { actorName } from '../lib/timing/notify';
 import { text } from '../lib/i18n/text';
 import { KEYS } from '../lib/i18n/keys/inbox';
@@ -310,10 +310,10 @@ router.post(
       after: { suggestionId: suggestion.id, reverted },
     });
 
-    res.json({
-      data: await InboxModel.decideSuggestion(suggestion.id, 'undone', user.id, null),
-      reverted,
-    });
+    const undone = await InboxModel.decideSuggestion(suggestion.id, 'undone', user.id, null);
+    await notifySuggestionOutcome(suggestion, user, 'undone');
+
+    res.json({ data: undone, reverted });
   })
 );
 
@@ -347,8 +347,34 @@ router.post(
       after: { incidentId: incident.id, note: note ?? null },
     });
 
+    // The zone's maintainers hear about a close they did not make themselves.
+    const name = await actorName(user.id);
+    const codes = await junctionCodes(incident.junction_ids);
+    if (codes) {
+      const title = `${name} closed an incident`;
+      const body =
+        `${name} closed “${incident.title}” at ${codes}.` +
+        (note ? ` What was done: “${note}”.` : '');
+      await notifyZoneMaintainers(
+        {
+          kind: 'incident_closed',
+          title,
+          titleI18n: text(KEYS.outcome.incidentClosedTitle, title, { name }),
+          body,
+          bodyI18n: text(KEYS.outcome.incidentClosedBody, body, {
+            name,
+            incident: incident.title,
+            junctions: codes,
+            note: note ?? 'none',
+          }),
+          junctionIds: incident.junction_ids,
+        },
+        incident.junction_ids,
+        user.id
+      );
+    }
+
     if (user.role !== 'ADMIN') {
-      const name = await actorName(user.id);
       const title = `${name} closed an incident`;
       const body =
         `${name} closed “${incident.title}”.` + (note ? ` What was done: “${note}”.` : '');

@@ -73,6 +73,8 @@ export interface SuggestionRow {
 }
 
 export interface BriefingRow {
+  /** The account it was written for; null is the network briefing. */
+  recipient_id: number | null;
   id: string;
   window_from: string;
   window_to: string;
@@ -431,15 +433,25 @@ export const InboxModel = {
     return result.rows[0] ? toSuggestion(result.rows[0]) : null;
   },
 
-  async createBriefing(windowFrom: Date, windowTo: Date, body: string): Promise<BriefingRow> {
+  /**
+   * Writes a briefing. With no recipient it is the network briefing, which
+   * administrators read; with one it is that account's own.
+   */
+  async createBriefing(
+    windowFrom: Date,
+    windowTo: Date,
+    body: string,
+    recipientId: number | null = null
+  ): Promise<BriefingRow> {
     const result = await pool.query(
-      `INSERT INTO briefing (window_from, window_to, body) VALUES ($1,$2,$3)
+      `INSERT INTO briefing (window_from, window_to, body, recipient_id) VALUES ($1,$2,$3,$4)
        RETURNING id, window_from, window_to, body, created_at`,
-      [windowFrom, windowTo, body]
+      [windowFrom, windowTo, body, recipientId]
     );
     const row = result.rows[0];
     return {
       id: String(row.id),
+      recipient_id: row.recipient_id === null ? null : num(row.recipient_id),
       window_from: (row.window_from as Date).toISOString(),
       window_to: (row.window_to as Date).toISOString(),
       body: String(row.body),
@@ -449,11 +461,13 @@ export const InboxModel = {
 
   async listBriefings(limit: number): Promise<BriefingRow[]> {
     const result = await pool.query(
-      'SELECT id, window_from, window_to, body, created_at FROM briefing ORDER BY created_at DESC LIMIT $1',
+      `SELECT id, window_from, window_to, body, created_at, recipient_id
+         FROM briefing ORDER BY created_at DESC LIMIT $1`,
       [limit]
     );
     return result.rows.map((row) => ({
       id: String(row.id),
+      recipient_id: row.recipient_id === null ? null : num(row.recipient_id),
       window_from: (row.window_from as Date).toISOString(),
       window_to: (row.window_to as Date).toISOString(),
       body: String(row.body),
@@ -463,7 +477,7 @@ export const InboxModel = {
 
   async getBriefing(id: string): Promise<BriefingRow | null> {
     const result = await pool.query(
-      'SELECT id, window_from, window_to, body, created_at FROM briefing WHERE id = $1',
+      'SELECT id, window_from, window_to, body, created_at, recipient_id FROM briefing WHERE id = $1',
       [id]
     );
     const row = result.rows[0];
@@ -474,6 +488,7 @@ export const InboxModel = {
       window_to: (row.window_to as Date).toISOString(),
       body: String(row.body),
       created_at: (row.created_at as Date).toISOString(),
+      recipient_id: row.recipient_id === null ? null : num(row.recipient_id),
     };
   },
 

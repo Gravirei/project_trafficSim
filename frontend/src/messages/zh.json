@@ -2550,6 +2550,18 @@
         "closedBody": "{name} 关闭了“{incident}”。{note, select, none {} other { 处理情况：“{note}”。}}",
         "workOrderTitle": "{name} 起草了一份工单",
         "workOrderBody": "{name} 为“{incident}”向 {team} 起草了一份工单。"
+      },
+      "outcome": {
+        "suggestionApprovedTitle": "{name} 批准了一项建议",
+        "suggestionApprovedBody": "{name} 批准了 {junctions} 的“{suggestion}”。",
+        "suggestionRejectedTitle": "{name} 拒绝了一项建议",
+        "suggestionRejectedBody": "{name} 拒绝了 {junctions} 的“{suggestion}”。{reason, select, none {} other { 理由：“{reason}”。}}",
+        "suggestionUndoneTitle": "{name} 撤销了一项建议",
+        "suggestionUndoneBody": "{name} 恢复了 {junctions} 的“{suggestion}”所做的修改。",
+        "timingUndoneTitle": "{name} 撤销了你的配时修改",
+        "timingUndoneBody": "{name} 将 {junctions} 恢复为之前的方案。",
+        "incidentClosedTitle": "{name} 关闭了一个事件",
+        "incidentClosedBody": "{name} 关闭了 {junctions} 的“{incident}”。{note, select, none {} other { 处理情况：“{note}”。}}"
       }
     },
     "maintainers": {

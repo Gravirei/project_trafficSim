@@ -2550,6 +2550,18 @@
         "closedBody": "{name} closed “{incident}”.{note, select, none {} other { What was done: “{note}”.}}",
         "workOrderTitle": "{name} drafted a work order",
         "workOrderBody": "{name} drafted a work order for “{incident}” to {team}."
+      },
+      "outcome": {
+        "suggestionApprovedTitle": "{name} approved a suggestion",
+        "suggestionApprovedBody": "{name} approved “{suggestion}” for {junctions}.",
+        "suggestionRejectedTitle": "{name} declined a suggestion",
+        "suggestionRejectedBody": "{name} declined “{suggestion}” for {junctions}.{reason, select, none {} other { Reason: “{reason}”.}}",
+        "suggestionUndoneTitle": "{name} undid a suggestion",
+        "suggestionUndoneBody": "{name} put back what “{suggestion}” had changed for {junctions}.",
+        "timingUndoneTitle": "{name} undid your timing change",
+        "timingUndoneBody": "{name} put the previous plan back at {junctions}.",
+        "incidentClosedTitle": "{name} closed an incident",
+        "incidentClosedBody": "{name} closed “{incident}” at {junctions}.{note, select, none {} other { What was done: “{note}”.}}"
       }
     },
     "maintainers": {

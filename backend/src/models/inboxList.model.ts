@@ -309,8 +309,13 @@ async function collect(viewer: Viewer, read: Set<string>): Promise<InboxItem[]> 
     });
   }
 
+  // A briefing with no recipient is the network one, which administrators
+  // read; a maintainer reads the one written for them.
   const briefings = await pool.query<Record<string, unknown>>(
-    'SELECT id, window_from, window_to, body, created_at FROM briefing ORDER BY created_at DESC LIMIT 30'
+    `SELECT id, window_from, window_to, body, created_at FROM briefing
+      WHERE recipient_id = $1 OR (recipient_id IS NULL AND $2)
+      ORDER BY created_at DESC LIMIT 30`,
+    [userId, viewer.role === 'ADMIN']
   );
   for (const row of briefings.rows) {
     const id = String(row.id);
@@ -496,8 +501,9 @@ export const InboxListModel = {
     const briefings = await pool.query<Record<string, unknown>>(
       `SELECT COUNT(*)::int AS total,
               COUNT(*) FILTER (WHERE ${unreadSql('briefing')})::int AS unread
-         FROM briefing t`,
-      [userId]
+         FROM briefing t
+        WHERE recipient_id = $1 OR (recipient_id IS NULL AND $2)`,
+      [userId, viewer.role === 'ADMIN']
     );
 
     const noticeUnread = await InboxNoticeModel.countUnread(userId);
@@ -896,6 +902,9 @@ export const InboxDetailModel = {
 
     const briefing = await InboxModel.getBriefing(numericId);
     if (!briefing) return null;
+    const mine = briefing.recipient_id === viewer.id;
+    const network = briefing.recipient_id === null && viewer.role === 'ADMIN';
+    if (!mine && !network) return null;
     const from = briefing.window_from.slice(11, 16);
     const to = briefing.window_to.slice(11, 16);
     const title = `Shift briefing · ${from}–${to}`;

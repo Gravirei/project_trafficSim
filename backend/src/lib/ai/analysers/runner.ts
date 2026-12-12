@@ -576,61 +576,132 @@ async function maybeBrief(now: Date): Promise<boolean> {
   return writeBriefing(now);
 }
 
+/** The figures of a window, for the junctions named or for the whole network. */
+async function windowFigures(windowFrom: Date, junctionIds: string[] | null) {
+  const scope = junctionIds === null ? '' : 'AND junction_id = ANY($2::text[])';
+  const params = junctionIds === null ? [windowFrom] : [windowFrom, junctionIds];
+
+  const [stats, busiest, alertCounts] = await Promise.all([
+    pool.query<Record<string, unknown>>(
+      `SELECT SUM(wait_interval * served_delta) / NULLIF(SUM(served_delta), 0) AS avg_wait,
+              COALESCE(SUM(served_delta), 0) AS served
+         FROM metrics_snapshots
+        WHERE recorded_at >= $1 AND served_delta IS NOT NULL ${scope}`,
+      params
+    ),
+    pool.query<Record<string, unknown>>(
+      `SELECT j.code, j.name,
+              percentile_cont(0.95) WITHIN GROUP (ORDER BY m.queue_max) AS p95
+         FROM metrics_snapshots m JOIN junction_def j ON j.id = m.junction_id
+        WHERE m.recorded_at >= $1 ${scope ? 'AND m.junction_id = ANY($2::text[])' : ''}
+        GROUP BY j.code, j.name
+        ORDER BY p95 DESC LIMIT 1`,
+      params
+    ),
+    pool.query<Record<string, unknown>>(
+      `SELECT COUNT(*)::int AS opened, COUNT(*) FILTER (WHERE muted)::int AS muted
+         FROM alerts WHERE opened_at >= $1 ${scope}`,
+      params
+    ),
+  ]);
+
+  const row = stats.rows[0] ?? {};
+  const alertRow = alertCounts.rows[0] ?? {};
+  const top = busiest.rows[0];
+  return {
+    avgWait: Number(row.avg_wait ?? 0),
+    served: Number(row.served ?? 0),
+    busiest: top
+      ? { code: String(top.code), name: String(top.name), p95Queue: Math.round(Number(top.p95)) }
+      : null,
+    alertsOpened: Number(alertRow.opened ?? 0),
+    mutedAlerts: Number(alertRow.muted ?? 0),
+  };
+}
+
+/** Open incidents and waiting suggestions that touch these junctions. */
+async function openWork(junctionIds: string[] | null) {
+  const incidents = await InboxModel.listIncidents(junctionIds, 50);
+  const pending = await InboxModel.listSuggestions(junctionIds, 100, ['pending']);
+  return {
+    openIncidents: incidents
+      .filter((incident) => incident.status === 'open')
+      .map((incident) => ({ title: incident.title, severity: incident.severity })),
+    pendingSuggestions: pending.length,
+  };
+}
+
 /**
  * Writes the summary of the last eight hours. Called three times a day by the
  * schedule, and on demand from the inbox's "Regenerate".
+ *
+ * Administrators get the network briefing. Every maintainer gets one of their
+ * own, for the zones they are assigned to and the shift they are on: same
+ * figures, filtered, and with no line about what the AI spent.
  */
 export async function writeBriefing(now: Date): Promise<boolean> {
   const config = await AiModel.getPublicConfig();
   if (!config?.capabilities.brief) return false;
 
   const windowFrom = new Date(now.getTime() - 8 * 3_600_000);
-  const stats = await pool.query<Record<string, unknown>>(
-    `SELECT SUM(wait_interval * served_delta) / NULLIF(SUM(served_delta), 0) AS avg_wait,
-            COALESCE(SUM(served_delta), 0) AS served
-       FROM metrics_snapshots
-      WHERE recorded_at >= $1 AND served_delta IS NOT NULL`,
-    [windowFrom]
-  );
-  const busiest = await pool.query<Record<string, unknown>>(
-    `SELECT j.code, j.name,
-            percentile_cont(0.95) WITHIN GROUP (ORDER BY m.queue_max) AS p95
-       FROM metrics_snapshots m JOIN junction_def j ON j.id = m.junction_id
-      WHERE m.recorded_at >= $1
-      GROUP BY j.code, j.name
-      ORDER BY p95 DESC LIMIT 1`,
-    [windowFrom]
-  );
-  const alertCounts = await pool.query<Record<string, unknown>>(
-    `SELECT COUNT(*)::int AS opened, COUNT(*) FILTER (WHERE muted)::int AS muted
-       FROM alerts WHERE opened_at >= $1`,
-    [windowFrom]
-  );
-  const incidents = await InboxModel.listIncidents(null, 20);
-  const pending = await InboxModel.listSuggestions(null, 100, ['pending']);
-  const spend = await AiModel.spendToday();
+  const [network, networkWork, spend] = await Promise.all([
+    windowFigures(windowFrom, null),
+    openWork(null),
+    AiModel.spendToday(),
+  ]);
 
-  const row = stats.rows[0] ?? {};
-  const alertRow = alertCounts.rows[0] ?? {};
-  const top = busiest.rows[0];
-
-  const body = buildBriefing({
+  await InboxModel.createBriefing(
     windowFrom,
-    windowTo: now,
-    avgWait: Number(row.avg_wait ?? 0),
-    served: Number(row.served ?? 0),
-    busiest: top
-      ? { code: String(top.code), name: String(top.name), p95Queue: Math.round(Number(top.p95)) }
-      : null,
-    openIncidents: incidents
-      .filter((i) => i.status === 'open')
-      .map((i) => ({ title: i.title, severity: i.severity })),
-    pendingSuggestions: pending.length,
-    spendUsd: Number(spend.spent_usd),
-    alertsOpened: Number(alertRow.opened ?? 0),
-    mutedAlerts: Number(alertRow.muted ?? 0),
-  });
+    now,
+    buildBriefing({
+      windowFrom,
+      windowTo: now,
+      scope: 'network',
+      ...network,
+      ...networkWork,
+      spendUsd: Number(spend.spent_usd),
+    })
+  );
 
-  await InboxModel.createBriefing(windowFrom, now, body);
+  // One per maintainer who is assigned to at least one junction.
+  const maintainers = await pool.query<{ id: number; junction_ids: string[] | null }>(
+    `SELECT u.id,
+            ARRAY(
+              SELECT DISTINCT js.junction_id
+                FROM maintainer_subsystem ms
+                JOIN junction_subsystem js ON js.subsystem_id = ms.subsystem_id
+               WHERE ms.user_id = u.id
+            ) AS junction_ids
+       FROM users u
+      WHERE u.role = 'MAINTAINER' AND u.status = 'active'`
+  );
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(now);
+
+  for (const maintainer of maintainers.rows) {
+    const junctionIds = maintainer.junction_ids ?? [];
+    if (junctionIds.length === 0) continue;
+    const [figures, work, shift] = await Promise.all([
+      windowFigures(windowFrom, junctionIds),
+      openWork(junctionIds),
+      pool.query<{ kind: 'M' | 'E' | 'N' }>(
+        'SELECT kind FROM shift WHERE user_id = $1 AND day = $2',
+        [maintainer.id, today]
+      ),
+    ]);
+    await InboxModel.createBriefing(
+      windowFrom,
+      now,
+      buildBriefing({
+        windowFrom,
+        windowTo: now,
+        scope: 'zones',
+        ...figures,
+        ...work,
+        shift: shift.rows[0]?.kind ?? null,
+        networkAvgWait: network.avgWait,
+      }),
+      maintainer.id
+    );
+  }
   return true;
 }

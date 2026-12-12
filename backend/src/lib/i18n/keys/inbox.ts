@@ -68,6 +68,19 @@ export const KEYS = {
     whyQueue: 'server.inbox.widen.whyQueue',
     whyAsks: 'server.inbox.widen.whyAsks',
   },
+  /** What happened to something in a maintainer's zones, for them to read. */
+  outcome: {
+    suggestionApprovedTitle: 'server.inbox.outcome.suggestionApprovedTitle',
+    suggestionApprovedBody: 'server.inbox.outcome.suggestionApprovedBody',
+    suggestionRejectedTitle: 'server.inbox.outcome.suggestionRejectedTitle',
+    suggestionRejectedBody: 'server.inbox.outcome.suggestionRejectedBody',
+    suggestionUndoneTitle: 'server.inbox.outcome.suggestionUndoneTitle',
+    suggestionUndoneBody: 'server.inbox.outcome.suggestionUndoneBody',
+    timingUndoneTitle: 'server.inbox.outcome.timingUndoneTitle',
+    timingUndoneBody: 'server.inbox.outcome.timingUndoneBody',
+    incidentClosedTitle: 'server.inbox.outcome.incidentClosedTitle',
+    incidentClosedBody: 'server.inbox.outcome.incidentClosedBody',
+  },
   /** What a maintainer did, for the administrators to read. */
   maintainer: {
     closedTitle: 'server.inbox.maintainer.closedTitle',

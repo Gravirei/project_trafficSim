@@ -9,6 +9,10 @@ import { executeCommand } from '../commands/service';
 import { actionOf, mayPropose } from '../ai/agentConfig';
 import { safetyCheck } from '../ai/safety';
 import { isTimingOnly } from './timingOnly';
+import { junctionCodes, notifyZoneMaintainers } from './notify';
+import { actorName } from '../timing/notify';
+import { text } from '../i18n/text';
+import { KEYS } from '../i18n/keys/inbox';
 
 export { isTimingOnly };
 
@@ -237,6 +241,60 @@ async function decisionRefusal(
     : `Only an administrator may ${verb} this`;
 }
 
+/** Tells the zone's maintainers what was decided, as information. */
+export async function notifySuggestionOutcome(
+  suggestion: SuggestionRow,
+  actor: { id: number },
+  outcome: 'approved' | 'rejected' | 'undone',
+  reason?: string | null
+): Promise<void> {
+  if (suggestion.junction_ids.length === 0) return;
+  const [name, codes] = await Promise.all([
+    actorName(actor.id),
+    junctionCodes(suggestion.junction_ids),
+  ]);
+  const title =
+    outcome === 'approved'
+      ? `${name} approved a suggestion`
+      : outcome === 'rejected'
+        ? `${name} declined a suggestion`
+        : `${name} undid a suggestion`;
+  const body =
+    outcome === 'approved'
+      ? `${name} approved “${suggestion.title}” for ${codes}.`
+      : outcome === 'rejected'
+        ? `${name} declined “${suggestion.title}” for ${codes}.${reason ? ` Reason: “${reason}”.` : ''}`
+        : `${name} put back what “${suggestion.title}” had changed for ${codes}.`;
+  await notifyZoneMaintainers(
+    {
+      kind: `suggestion_${outcome}`,
+      title,
+      titleI18n: text(
+        outcome === 'approved'
+          ? KEYS.outcome.suggestionApprovedTitle
+          : outcome === 'rejected'
+            ? KEYS.outcome.suggestionRejectedTitle
+            : KEYS.outcome.suggestionUndoneTitle,
+        title,
+        { name }
+      ),
+      body,
+      bodyI18n: text(
+        outcome === 'approved'
+          ? KEYS.outcome.suggestionApprovedBody
+          : outcome === 'rejected'
+            ? KEYS.outcome.suggestionRejectedBody
+            : KEYS.outcome.suggestionUndoneBody,
+        body,
+        { name, suggestion: suggestion.title, junctions: codes, reason: reason ?? 'none' }
+      ),
+      junctionIds: suggestion.junction_ids,
+    },
+    suggestion.junction_ids,
+    actor.id
+  );
+}
+
 export async function approveSuggestion(opts: {
   actor: { id: number; role: Role };
   id: string;
@@ -275,6 +333,7 @@ export async function approveSuggestion(opts: {
 
   await AiModel.setDecisionApplied(decisionId, result.applied);
   const decided = await InboxModel.decideSuggestion(suggestion.id, 'applied', opts.actor.id, null);
+  await notifySuggestionOutcome(suggestion, opts.actor, 'approved');
   return { ok: true, decided, applied: result.applied };
 }
 
@@ -312,5 +371,6 @@ export async function rejectSuggestion(opts: {
     opts.actor.id,
     opts.reason
   );
+  await notifySuggestionOutcome(suggestion, opts.actor, 'rejected', opts.reason);
   return { ok: true, decided };
 }

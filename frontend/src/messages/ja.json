@@ -2550,6 +2550,18 @@
         "closedBody": "{name} が「{incident}」を閉じました。{note, select, none {} other { 対応: 「{note}」。}}",
         "workOrderTitle": "{name} が作業指示を作成しました",
         "workOrderBody": "{name} が「{incident}」の作業指示を {team} 宛に作成しました。"
+      },
+      "outcome": {
+        "suggestionApprovedTitle": "{name} が提案を承認しました",
+        "suggestionApprovedBody": "{name} が {junctions} の「{suggestion}」を承認しました。",
+        "suggestionRejectedTitle": "{name} が提案を却下しました",
+        "suggestionRejectedBody": "{name} が {junctions} の「{suggestion}」を却下しました。{reason, select, none {} other { 理由: 「{reason}」。}}",
+        "suggestionUndoneTitle": "{name} が提案を取り消しました",
+        "suggestionUndoneBody": "{name} が {junctions} の「{suggestion}」による変更を元に戻しました。",
+        "timingUndoneTitle": "{name} があなたのタイミング変更を取り消しました",
+        "timingUndoneBody": "{name} が {junctions} の以前のプランに戻しました。",
+        "incidentClosedTitle": "{name} がインシデントを閉じました",
+        "incidentClosedBody": "{name} が {junctions} の「{incident}」を閉じました。{note, select, none {} other { 対応: 「{note}」。}}"
       }
     },
     "maintainers": {

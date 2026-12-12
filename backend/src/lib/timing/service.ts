@@ -9,6 +9,8 @@ import { PhaseTimingModel } from '../../models/phaseTiming.model';
 import { UserModel, type Role } from '../../models/user.model';
 import type { JunctionDef } from '../../models/junction.model';
 import { canControlJunction } from '../access';
+import { junctionCodes, notifyUser } from '../inbox/notify';
+import { actorName } from './notify';
 import { executeCommand } from '../commands/service';
 import { text } from '../i18n/text';
 import { KEYS } from '../i18n/keys/inbox';
@@ -356,7 +358,9 @@ export async function timingHistory(junctionId: string, limit = 20): Promise<Tim
 export interface PendingUndo {
   /** The audit entry of the change. */
   id: string;
+  /** Who made the change, and the account it was. */
   actor: string | null;
+  actorId: number | null;
   /** The plan it replaced. */
   before: PlanView;
 }
@@ -374,8 +378,9 @@ export async function lastChangeInForce(junctionId: string): Promise<PendingUndo
     before: { plan?: StoredPlan } | null;
     after: StoredAfter | null;
     username: string | null;
+    actor_id: number | null;
   }>(
-    `SELECT a.id, a.before, a.after, u.username
+    `SELECT a.id, a.before, a.after, u.username, a.actor_id
        FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
       WHERE a.junction_id = $1 AND a.action = 'command.setTiming'
         AND COALESCE(a.after->>'via', '') NOT LIKE 'undo:%'
@@ -398,7 +403,9 @@ export async function lastChangeInForce(junctionId: string): Promise<PendingUndo
         phase.minGreen === current.minGreens[idx] &&
         phase.maxGreen === current.maxGreens[idx]
     );
-  return before && inForce ? { id: row.id, actor: row.username, before } : null;
+  return before && inForce
+    ? { id: row.id, actor: row.username, actorId: row.actor_id, before }
+    : null;
 }
 
 /**
@@ -439,6 +446,22 @@ export async function undoLastTimingChange(opts: {
 
   const notice = await openTimingNotice(junctionId);
   if (notice) await InboxModel.closeIncident(notice.id);
+
+  // The maintainer whose change it was hears about it, with the name of the
+  // person who put the plan back.
+  if (change.actorId !== null && change.actorId !== actor.id) {
+    const [by, codes] = await Promise.all([actorName(actor.id), junctionCodes([junctionId])]);
+    const title = `${by} undid your timing change`;
+    const body = `${by} put the previous plan back at ${codes}.`;
+    await notifyUser(change.actorId, {
+      kind: 'timing_undone',
+      title,
+      titleI18n: text(KEYS.outcome.timingUndoneTitle, title, { name: by }),
+      body,
+      bodyI18n: text(KEYS.outcome.timingUndoneBody, body, { name: by, junctions: codes }),
+      junctionIds: [junctionId],
+    });
+  }
   await InboxModel.upsertIncident({
     key: `timing_undone:${junctionId}:${change.id}`,
     kind: 'timing_undone',
