@@ -2428,7 +2428,6 @@
         "inviteNotAccepted": "{name} has not accepted the invite yet.",
         "zoneCovers": "{zone} covers {count, plural, one {# junction} other {# junctions}}: {codes}.",
         "noPhase": "{code} has no phase {phase}.",
-        "timingOff": "Timing changes by the AI are switched off in AI control.",
         "unknownPhase": "I could not tell which phase “{phase}” means. {code} has: {phases}.",
         "shortGreen": "{phase} {approaches}: under 10 s is short for pedestrians to cross.",
         "longCycle": "A {seconds} s cycle is long: a driver who just missed a green waits up to {wait} s.",
@@ -2440,7 +2439,13 @@
         "needsMode": "Switching {code} to fixed mode needs the mode permission.",
         "nothingToUndo": "There is no timing change to undo at {code}.",
         "noRequest": "There is no request {id} to widen a limit.",
-        "requestGone": "That request has already been decided: {status}."
+        "requestGone": "That request has already been decided: {status}.",
+        "timingOff": "Timing changes by the AI are switched off in AI control.",
+        "modeOff": "Mode changes by the AI are switched off in AI control.",
+        "workOrderOff": "Work orders by the AI are switched off in AI control.",
+        "preferOff": "Phase preferences by the AI are switched off in AI control.",
+        "waveOff": "Green waves by the AI are switched off in AI control.",
+        "ruleOff": "Alert-rule changes by the AI are switched off in AI control."
       },
       "fix": {
         "swap": "Swap{w, select, mon { Mon {n}} tue { Tue {n}} wed { Wed {n}} thu { Thu {n}} fri { Fri {n}} sat { Sat {n}} sun { Sun {n}} other {}} with {name}:{mine, select, M { morning} E { evening} N { night} other {}} ↔{theirs, select, M { morning} E { evening} N { night} other {}}"

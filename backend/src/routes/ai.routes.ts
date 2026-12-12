@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { AiModel } from '../models/ai.model';
+import { actionsSwitchedOff, expireSuggestions } from '../lib/ai/policySwitch';
 import { AiChatModel } from '../models/aiChat.model';
 import { AiActionModel } from '../models/aiAction.model';
 import { AuditModel } from '../models/audit.model';
@@ -148,6 +149,21 @@ router.put(
       before,
       after: { ...auditable, apiKey: patch.apiKey === undefined ? undefined : 'replaced' },
     });
+
+    // Whatever this switch turned off leaves "Needs you": nobody could approve
+    // it any more.
+    const after = await AiModel.getPublicConfig();
+    const expired =
+      before && after ? await expireSuggestions(actionsSwitchedOff(before, after)) : null;
+    if (expired && expired.count > 0) {
+      await AuditModel.append({
+        actorId: user.id,
+        actorRole: user.role,
+        junctionId: null,
+        action: 'ai.suggestions.expired',
+        after: { reason: 'switched off in AI control', ...expired },
+      });
+    }
 
     res.json({ data: await publicConfig() });
   })

@@ -3,6 +3,7 @@ import pool from '../../../config/db';
 import { InboxModel } from '../../../models/inbox.model';
 import { ExperimentRunner, seedFrom } from '../../../engine/experimentRunner';
 import { simServer } from '../../../engine/simServer';
+import { actionOf, mayPropose } from '../agentConfig';
 import { safetyCheck } from '../safety';
 import { detectLanguage } from '../../i18n/language';
 import { requireJunction } from './lookup';
@@ -206,8 +207,11 @@ const proposeChange: ToolDefinition = {
   group: 'ai',
   keywords: ['propose', 'suggestion', 'suggest', 'change'],
   async run(ctx, args): Promise<ToolOutput> {
-    if (ctx.config.autonomy === 'off') {
-      throw new ToolError('Autonomy is off, so the assistant only reads. Nothing was proposed.');
+    const action = actionOf(args.kind);
+    if (action && !mayPropose(ctx.config, action)) {
+      throw new ToolError(
+        `${args.kind} changes by the AI are switched off in AI control. Nothing was proposed.`
+      );
     }
     if (args.kind === 'rule' ? args.code !== undefined : args.code === undefined) {
       throw new ToolError(
@@ -287,8 +291,10 @@ const draftWorkOrder: ToolDefinition = {
   group: 'ai',
   keywords: ['work order', 'draft', 'field team'],
   async run(ctx, args): Promise<ToolOutput> {
-    if (ctx.config.autonomy === 'off') {
-      throw new ToolError('Autonomy is off, so the assistant only reads. No draft was written.');
+    if (!mayPropose(ctx.config, 'wo')) {
+      throw new ToolError(
+        'Work orders by the AI are switched off in AI control. No draft was written.'
+      );
     }
 
     const junction = await requireJunction(ctx, args.code);

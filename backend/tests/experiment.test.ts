@@ -1,6 +1,7 @@
 import { ExperimentRunner, seedFrom } from '../src/engine/experimentRunner';
 import { simServer } from '../src/engine/simServer';
 import pool from '../src/config/db';
+import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
 
 /**
  * The Experiment feature is the one that turns "we added AI" into "here is what
@@ -16,6 +17,10 @@ const JUNCTION = process.env.EXPERIMENT_TEST_JUNCTION ?? '';
 let junctionId = '';
 
 beforeAll(async () => {
+  // A run reads the junction's plan, so another suite changing it between two
+  // runs of the same experiment would make this one fail for no fault of its
+  // own. The lock keeps the suites that write plans out while this one runs.
+  await acquireDbLock();
   const row = await pool.query<{ id: string }>('SELECT id FROM junction_def ORDER BY id LIMIT 1');
   junctionId = JUNCTION || row.rows[0]?.id || '';
   if (!junctionId) throw new Error('no junction seeded; run the junction seed first');
@@ -26,6 +31,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  releaseDbLock();
   await pool.end();
 });
 

@@ -282,17 +282,53 @@ export function modelUsable(config: { provider: Provider; apiKey: string | null 
 }
 
 /**
- * Whether an action's own policy in AI control allows it to be proposed at
- * all. An action switched to Off there is proposed by nothing, whatever the
- * autonomy: no analyser finding, no reviewer proposal and no chat card.
- *
- * Every path that can propose an AI action asks here, so switching one off
- * closes all of them at once.
+ * Which AI action each suggestion in the inbox belongs to, and which each chat
+ * card belongs to. One table, so no path has to remember which policy governs
+ * which kind.
  */
-export function actionAllowedByPolicy(
-  config: { actionPolicy: ActionPolicy },
+export const SUGGESTION_KINDS: Record<Action, string[]> = {
+  timing: ['timing'],
+  prefer: ['prefer'],
+  mode: ['mode'],
+  wave: ['wave'],
+  rule: ['rule'],
+  wo: ['wo'],
+};
+
+export const CARD_KINDS: Record<Action, string[]> = {
+  timing: ['set_timing', 'respond_to_limit_request', 'undo_timing_change'],
+  prefer: [],
+  mode: ['set_mode'],
+  wave: [],
+  rule: [],
+  wo: ['create_work_order'],
+};
+
+const KIND_ACTION: Record<string, Action> = {};
+for (const action of ACTIONS) {
+  for (const kind of [...SUGGESTION_KINDS[action], ...CARD_KINDS[action]]) {
+    KIND_ACTION[kind] = action;
+  }
+}
+
+/** The action a suggestion or card kind belongs to, or null when none governs it. */
+export function actionOf(kind: string): Action | null {
+  return KIND_ACTION[kind] ?? null;
+}
+
+/**
+ * Whether the AI may propose an action at all: autonomy on, and that action
+ * not switched to Off in AI control.
+ *
+ * Every path that can propose or apply an AI action asks here — the analysers,
+ * the reviewer, the chat's cards and proposals, and an approval in the inbox —
+ * so switching something off closes all of them at once.
+ */
+export function mayPropose(
+  config: { autonomy: Autonomy; actionPolicy: ActionPolicy },
   action: Action
 ): boolean {
+  if (config.autonomy === 'off') return false;
   return config.actionPolicy[action] !== 'off';
 }
 

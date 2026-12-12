@@ -11,6 +11,7 @@ import { findJunctionByCode } from '../../tools/lookup';
 import { objectSchema } from '../../tools/types';
 import { text } from '../../../i18n/text';
 import { KEYS } from '../../../i18n/keys/cards';
+import { policyRefusal } from '../policy';
 import {
   auditMeta,
   fingerprint,
@@ -96,27 +97,33 @@ const setModeAction: ActionDefinition<typeof setModeSchema> = {
   allowed: (actor) => actor.role === 'ADMIN' || actor.permissions.includes('mode'),
 
   async preview(ctx, params): Promise<ActionPreview> {
+    const title = text(KEYS.title.setMode, `Switch ${params.code} to ${MODE_NAME[params.mode]}`, {
+      code: params.code,
+      mode: params.mode,
+    });
+    const refusal = (checks: Check[]): ActionPreview => ({
+      title,
+      verb: text(KEYS.verb.switchMode, 'Switch mode'),
+      typed: params.code.toUpperCase(),
+      rows: [],
+      checks,
+      undoable: false,
+      fingerprint: fingerprint(params),
+    });
+
+    const off = policyRefusal(ctx, 'set_mode');
+    if (off) return refusal([off]);
+
     const junction = await junctionFor(ctx, params.code);
     if (!junction) {
-      return {
-        title: text(KEYS.title.setMode, `Switch ${params.code} to ${MODE_NAME[params.mode]}`, {
-          code: params.code,
-          mode: params.mode,
-        }),
-        verb: text(KEYS.verb.switchMode, 'Switch mode'),
-        typed: params.code.toUpperCase(),
-        rows: [],
-        checks: [
-          {
-            level: 'bad',
-            text: text(KEYS.check.noJunction, `No junction "${params.code}" is available to you.`, {
-              code: params.code,
-            }),
-          },
-        ],
-        undoable: false,
-        fingerprint: fingerprint(params),
-      };
+      return refusal([
+        {
+          level: 'bad',
+          text: text(KEYS.check.noJunction, `No junction "${params.code}" is available to you.`, {
+            code: params.code,
+          }),
+        },
+      ]);
     }
 
     const snapshot = simServer.snapshot(junction.id);
@@ -361,7 +368,19 @@ const workOrderAction: ActionDefinition<typeof workOrderSchema> = {
   keywords: ['work order', 'workorder', 'field', 'team', 'draft', 'incident'],
   allowed: adminOnly,
 
-  async preview(_ctx, params): Promise<ActionPreview> {
+  async preview(ctx, params): Promise<ActionPreview> {
+    const off = policyRefusal(ctx, 'create_work_order');
+    if (off) {
+      return {
+        title: text(KEYS.title.workOrder, 'Draft a work order'),
+        verb: text(KEYS.verb.createWorkOrder, 'Create work order'),
+        rows: [],
+        checks: [off],
+        undoable: false,
+        fingerprint: fingerprint(params),
+      };
+    }
+
     const incident = await InboxModel.getIncident(String(params.incidentId));
     if (!incident) {
       return {

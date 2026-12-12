@@ -3,7 +3,7 @@ import { AiModel } from '../../../models/ai.model';
 import { InboxModel } from '../../../models/inbox.model';
 import { ExperimentRunner, seedFrom } from '../../../engine/experimentRunner';
 import { simServer } from '../../../engine/simServer';
-import type { Limits } from '../agentConfig';
+import { mayPropose, type Limits } from '../agentConfig';
 import { safetyCheck } from '../safety';
 import { logger } from '../../../config/logger';
 import { text } from '../../i18n/text';
@@ -189,6 +189,15 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
   let incidents = 0;
   let suggestions = 0;
   const expiresAt = new Date(now.getTime() + SUGGESTION_TTL_HOURS * 3_600_000);
+  // An action switched to Off in AI control, or autonomy as a whole, means the
+  // analysers write no suggestion of that kind. The incidents they group are
+  // not AI changes and are written whatever the policy says.
+  const may = {
+    rule: mayPropose(config, 'rule'),
+    mode: mayPropose(config, 'mode'),
+    timing: mayPropose(config, 'timing'),
+    wave: mayPropose(config, 'wave'),
+  };
 
   // ---- flapping hardware rules ----
   for (const finding of findFlappingRules({
@@ -215,6 +224,7 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
     });
     await InboxModel.linkAlerts(incident.id, finding.alertIds, true);
     incidents++;
+    if (!may.rule) continue;
 
     const action = { rule: finding.rule, debounceS: finding.debounceSeconds };
     const ruleName = finding.rule.replace(/_/g, ' ');
@@ -288,11 +298,13 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
   }
 
   // ---- a junction left in fixed or manual timing ----
-  for (const finding of findModeMismatches({
-    now,
-    windowMinutes: MODE_WINDOW_MINUTES,
-    junctions,
-  })) {
+  for (const finding of may.mode
+    ? findModeMismatches({
+        now,
+        windowMinutes: MODE_WINDOW_MINUTES,
+        junctions,
+      })
+    : []) {
     const junction = junctions.find((j) => j.junctionId === finding.junctionId);
     if (!junction) continue;
 
@@ -371,12 +383,14 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
   }
 
   // ---- a phase that keeps reaching its maximum green ----
-  for (const finding of findMaxOuts({
-    now,
-    windowMinutes: JUNCTION_WINDOW_MINUTES,
-    junctions,
-    maxCeil: config.limits.maxCeil,
-  })) {
+  for (const finding of may.timing
+    ? findMaxOuts({
+        now,
+        windowMinutes: JUNCTION_WINDOW_MINUTES,
+        junctions,
+        maxCeil: config.limits.maxCeil,
+      })
+    : []) {
     const action = { phases: [{ idx: finding.phaseIndex, maxGreen: finding.proposedMaxGreen }] };
     const why = [
       `P${finding.phaseIndex + 1} ${finding.phaseName} reached its longest green in ${Math.round(finding.maxOutShare * 100)}% of recent greens`,
@@ -406,7 +420,7 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
   }
 
   // ---- corridors that would carry a green wave ----
-  if (config.capabilities.wave) {
+  if (config.capabilities.wave && may.wave) {
     suggestions += await findWaveSuggestions(config.limits, expiresAt);
   }
 

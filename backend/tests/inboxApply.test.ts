@@ -46,6 +46,11 @@ beforeEach(async () => {
   await pool.query('DELETE FROM suggestion');
   await pool.query('DELETE FROM audit_log');
   await pool.query('UPDATE ai_config SET autonomy = $1', ['suggest']);
+  // Every action may be proposed, so these tests are about applying and not policy.
+  await pool.query(
+    `UPDATE ai_config SET action_policy = '{"timing":"suggest","prefer":"suggest","wo":"suggest",
+       "mode":"suggest","wave":"suggest","rule":"suggest"}'::jsonb`
+  );
   simServer.apply(junctionId, { kind: 'setMode', mode: 'actuated' });
 });
 

@@ -12,7 +12,13 @@ import {
   type AiPhaseProposal,
   type AiProposal,
 } from './safety';
-import { mayApplyAutomatically, modelUsable, type Action, type Limits } from './agentConfig';
+import {
+  mayApplyAutomatically,
+  mayPropose,
+  modelUsable,
+  type Action,
+  type Limits,
+} from './agentConfig';
 import { logger } from '../../config/logger';
 import { text } from '../i18n/text';
 import { KEYS } from '../i18n/keys/inbox';
@@ -297,7 +303,7 @@ async function raiseSuggestion(
 
   return InboxModel.upsertSuggestion({
     key: `review:${S.J.id}:${(proposal.phases ?? []).map((phase) => phase.idx).join('+') || 'prefer'}`,
-    kind: 'timing',
+    kind: action.phases ? 'timing' : 'prefer',
     junctionIds: [S.J.id],
     title,
     titleI18n: text(KEYS.review.title, title, { code: S.J.code, change }),
@@ -330,8 +336,8 @@ const WIDEN_STEP = 10;
  * traffic. The AI cannot change a limit, so it asks — and it never applies the
  * answer itself.
  */
-async function askToWiden(S: SimState, limits: Limits): Promise<string | null> {
-  if (S.ctl.mode !== 'ai') return null;
+async function askToWiden(S: SimState, limits: Limits, allowed: boolean): Promise<string | null> {
+  if (!allowed || S.ctl.mode !== 'ai') return null;
 
   const declined = await InboxModel.listSuggestions([S.J.id], 50, ['rejected', 'dismissed']);
   const now = Date.now();
@@ -426,7 +432,9 @@ export async function reviewJunction(
 
   // Asking a person for a wider limit needs no model: the evidence is the
   // controller's own window, so it happens whether or not a model answers.
-  const widen = { widenRequestId: await askToWiden(S, config.limits) };
+  const widen = {
+    widenRequestId: await askToWiden(S, config.limits, mayPropose(config, 'timing')),
+  };
 
   const spend = await AiModel.spendToday();
   if (Number(spend.spent_usd) >= config.dailyCapUsd) {
@@ -532,7 +540,22 @@ export async function reviewJunction(
     return { ...empty, ...widen, reason: validation.reason, costUsd };
   }
 
-  const proposal = validation.value;
+  const model = validation.value;
+
+  // A part whose action is switched off in AI control is not proposed at all:
+  // no suggestion, no application, and the decision log says why.
+  const mayTiming = mayPropose(config, 'timing');
+  const mayPrefer = mayPropose(config, 'prefer');
+  const proposal: AiProposal = {
+    ...(mayTiming && model.phases?.length ? { phases: model.phases } : {}),
+    ...(mayPrefer && model.preferredPhase !== undefined
+      ? { preferredPhase: model.preferredPhase }
+      : {}),
+    ...(model.reasoning ? { reasoning: model.reasoning } : {}),
+  };
+  const dropped =
+    ((model.phases?.length ?? 0) > 0 && !mayTiming) ||
+    (model.preferredPhase !== undefined && !mayPrefer);
 
   // Which parts of this proposal the AI may apply on its own.
   const mayApply: Record<Action, boolean> = {
@@ -552,9 +575,10 @@ export async function reviewJunction(
     const decisionId = await AiModel.recordDecision({
       junctionId,
       inputState,
-      proposed: proposal,
+      proposed: model,
       applied: {},
-      accepted: true,
+      accepted: !dropped,
+      rejectReason: dropped ? 'not proposed: policy off' : null,
       reasoning: proposal.reasoning ?? null,
       promptTokens,
       outputTokens,
@@ -563,6 +587,9 @@ export async function reviewJunction(
       costSource,
       latencyMs,
     });
+    if (dropped) {
+      return { ...empty, reason: 'not proposed: policy off', costUsd, decisionId, ...widen };
+    }
     return { junctionId, accepted: true, proposal, applied: {}, costUsd, decisionId, ...widen };
   }
 
@@ -574,10 +601,12 @@ export async function reviewJunction(
     const decisionId = await AiModel.recordDecision({
       junctionId,
       inputState,
-      proposed: proposal,
+      proposed: model,
       applied: {},
       accepted: false,
-      rejectReason: 'awaiting approval',
+      rejectReason: dropped
+        ? 'awaiting approval; part not proposed: policy off'
+        : 'awaiting approval',
       reasoning: proposal.reasoning ?? null,
       promptTokens,
       outputTokens,

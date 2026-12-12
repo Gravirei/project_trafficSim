@@ -2428,7 +2428,6 @@
         "inviteNotAccepted": "{name} 尚未接受邀请。",
         "zoneCovers": "{zone} 负责 {count, plural, other {# 个路口}}：{codes}。",
         "noPhase": "{code} 没有相位 {phase}。",
-        "timingOff": "AI 控制中已关闭 AI 的配时修改。",
         "unknownPhase": "无法确定“{phase}”指哪个相位。{code} 的相位：{phases}。",
         "shortGreen": "{phase} {approaches}：少于 10 秒时行人难以通过。",
         "longCycle": "{seconds} 秒的周期偏长：刚错过绿灯的驾驶员最多要等 {wait} 秒。",
@@ -2440,7 +2439,13 @@
         "needsMode": "将 {code} 切换到定时模式需要模式权限。",
         "nothingToUndo": "{code} 没有可撤销的配时修改。",
         "noRequest": "不存在编号为 {id} 的放宽上限申请。",
-        "requestGone": "该申请已被处理：{status}。"
+        "requestGone": "该申请已被处理：{status}。",
+        "timingOff": "AI 控制中已关闭 AI 的配时修改。",
+        "modeOff": "AI 控制中已关闭 AI 的模式修改。",
+        "workOrderOff": "AI 控制中已关闭 AI 的工单。",
+        "preferOff": "AI 控制中已关闭 AI 的相位优先。",
+        "waveOff": "AI 控制中已关闭 AI 的绿波。",
+        "ruleOff": "AI 控制中已关闭 AI 的告警规则修改。"
       },
       "fix": {
         "swap": "将{w, select, mon {周一 {n}日} tue {周二 {n}日} wed {周三 {n}日} thu {周四 {n}日} fri {周五 {n}日} sat {周六 {n}日} sun {周日 {n}日} other {}}与 {name} 调换：{mine, select, M {早班} E {晚班} N {夜班} other {}} ↔ {theirs, select, M {早班} E {晚班} N {夜班} other {}}"

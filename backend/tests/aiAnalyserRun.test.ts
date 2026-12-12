@@ -4,6 +4,8 @@ import { AiModel } from '../src/models/ai.model';
 import { runAnalysers } from '../src/lib/ai/analysers/runner';
 import { simServer } from '../src/engine/simServer';
 import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
+import type { ActionPolicy } from '../src/lib/ai/agentConfig';
+import type { AgentConfig } from '../src/models/ai.model';
 
 /** The suites that share the database take a lock, so a hook may wait for another suite. */
 jest.setTimeout(900_000);
@@ -16,7 +18,17 @@ jest.setTimeout(900_000);
 
 const JUNCTIONS = 28;
 let junctionIds: string[] = [];
-let originalAutonomy = 'off';
+let configAtStart: AgentConfig | null = null;
+
+/** Every action may be proposed, so the sweep is about what it finds. */
+const ALL_SUGGEST: ActionPolicy = {
+  timing: 'suggest',
+  prefer: 'suggest',
+  wo: 'suggest',
+  mode: 'suggest',
+  wave: 'suggest',
+  rule: 'suggest',
+};
 
 beforeAll(async () => {
   await acquireDbLock();
@@ -25,7 +37,8 @@ beforeAll(async () => {
   if (junctionIds.length < JUNCTIONS) throw new Error('junction seed missing; run db:test:prepare');
 
   await simServer.initialize();
-  originalAutonomy = (await AiModel.getPublicConfig())?.autonomy ?? 'off';
+  configAtStart = await AiModel.getPublicConfig();
+  await AiModel.updateConfig({ autonomy: 'suggest', actionPolicy: ALL_SUGGEST });
 });
 
 beforeEach(async () => {
@@ -39,7 +52,12 @@ beforeEach(async () => {
 afterAll(async () => {
   releaseDbLock();
   simServer.stop();
-  await AiModel.updateConfig({ autonomy: originalAutonomy as 'off' });
+  if (configAtStart) {
+    await AiModel.updateConfig({
+      autonomy: configAtStart.autonomy,
+      actionPolicy: configAtStart.actionPolicy,
+    });
+  }
   await pool.end();
 });
 

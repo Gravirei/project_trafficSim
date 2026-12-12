@@ -2428,7 +2428,6 @@
         "inviteNotAccepted": "{name}은(는) 아직 초대를 수락하지 않았습니다.",
         "zoneCovers": "{zone}은(는) {count, plural, other {#개 교차로}}를 담당합니다: {codes}.",
         "noPhase": "{code}에 {phase}번 신호가 없습니다.",
-        "timingOff": "AI 제어에서 AI의 배차 변경이 꺼져 있습니다.",
         "unknownPhase": "“{phase}”이(가) 어느 현시인지 알 수 없습니다. {code}의 현시: {phases}.",
         "shortGreen": "{phase} {approaches}: 10초 미만은 보행자가 건너기에 짧습니다.",
         "longCycle": "{seconds}초 주기는 깁니다. 녹색을 막 놓친 운전자는 최대 {wait}초를 기다립니다.",
@@ -2440,7 +2439,13 @@
         "needsMode": "{code}을(를) 정주기 모드로 전환하려면 모드 권한이 필요합니다.",
         "nothingToUndo": "{code}에 되돌릴 배차 변경이 없습니다.",
         "noRequest": "한도 확대 요청 {id}이(가) 없습니다.",
-        "requestGone": "그 요청은 이미 결정되었습니다: {status}."
+        "requestGone": "그 요청은 이미 결정되었습니다: {status}.",
+        "timingOff": "AI 제어에서 AI의 배차 변경이 꺼져 있습니다.",
+        "modeOff": "AI 제어에서 AI의 모드 변경이 꺼져 있습니다.",
+        "workOrderOff": "AI 제어에서 AI의 작업 지시가 꺼져 있습니다.",
+        "preferOff": "AI 제어에서 AI의 현시 우선이 꺼져 있습니다.",
+        "waveOff": "AI 제어에서 AI의 그린 웨이브가 꺼져 있습니다.",
+        "ruleOff": "AI 제어에서 AI의 경보 규칙 변경이 꺼져 있습니다."
       },
       "fix": {
         "swap": "{w, select, mon { 월 {n}일} tue { 화 {n}일} wed { 수 {n}일} thu { 목 {n}일} fri { 금 {n}일} sat { 토 {n}일} sun { 일 {n}일} other {}}을(를) {name}과(와) 교환:{mine, select, M { 오전} E { 오후} N { 야간} other {}} ↔{theirs, select, M { 오전} E { 오후} N { 야간} other {}}"

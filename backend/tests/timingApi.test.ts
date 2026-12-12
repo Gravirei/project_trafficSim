@@ -6,10 +6,13 @@ import pool from '../src/config/db';
 import { env } from '../src/config/env';
 import { simServer } from '../src/engine/simServer';
 import { InboxModel } from '../src/models/inbox.model';
+import { AiModel } from '../src/models/ai.model';
 import { UserModel } from '../src/models/user.model';
 import { PhaseTimingModel } from '../src/models/phaseTiming.model';
 import { suggestGreens } from '../src/lib/timing/suggest';
 import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
+import type { ActionPolicy } from '../src/lib/ai/agentConfig';
+import type { AgentConfig } from '../src/models/ai.model';
 
 /**
  * The timing API an operator edits through, and what a maintainer's change
@@ -27,6 +30,17 @@ let maintainerId = 0;
 let junctionId = '';
 let junctionCode = '';
 let planAtStart: Array<{ idx: number; green: number; minGreen: number; maxGreen: number }> = [];
+let configAtStart: AgentConfig | null = null;
+
+/** Approving a suggestion applies an AI action, so those have to be allowed. */
+const ALL_SUGGEST: ActionPolicy = {
+  timing: 'suggest',
+  prefer: 'suggest',
+  wo: 'suggest',
+  mode: 'suggest',
+  wave: 'suggest',
+  rule: 'suggest',
+};
 
 const tokenFor = (id: number, username: string, role: string): string =>
   jwt.sign({ id, username, role, tv: 0 }, env.JWT_SECRET, { expiresIn: '1h' });
@@ -60,6 +74,9 @@ beforeAll(async () => {
   );
   await UserModel.setPermissions(maintainerId, ['control', 'mode', 'manual', 'preempt', 'timing']);
   maintainerToken = tokenFor(maintainerId, MAINTAINER, 'MAINTAINER');
+  configAtStart = await AiModel.getPublicConfig();
+  await AiModel.updateConfig({ autonomy: 'suggest', actionPolicy: ALL_SUGGEST });
+
   planAtStart = (await PhaseTimingModel.list(junctionId)).map((row) => ({
     idx: row.phase_idx,
     green: row.green,
@@ -69,6 +86,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  if (configAtStart) {
+    await AiModel.updateConfig({
+      autonomy: configAtStart.autonomy,
+      actionPolicy: configAtStart.actionPolicy,
+    });
+  }
   // The suite shares the test database with the others, so everything it
   // wrote has to be gone before it finishes.
   await pool.query("DELETE FROM incident WHERE kind IN ('timing_changed', 'timing_undone')");

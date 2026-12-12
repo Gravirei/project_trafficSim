@@ -6,6 +6,7 @@ import { alertEngine } from '../../engine/alertEngine';
 import { simServer } from '../../engine/simServer';
 import { canControlJunction } from '../access';
 import { executeCommand } from '../commands/service';
+import { actionOf, mayPropose } from '../ai/agentConfig';
 import { safetyCheck } from '../ai/safety';
 
 /**
@@ -40,6 +41,15 @@ async function applyAction(
 
   const config = await AiModel.getPublicConfig();
   if (!config) return { ok: false, reason: 'the agent is not configured' };
+  // The policy is read now, not when the suggestion was written: an action
+  // switched off since then is refused at the moment it would be applied.
+  const governed = actionOf(suggestion.kind);
+  if (governed && !mayPropose(config, governed)) {
+    return {
+      ok: false,
+      reason: `${suggestion.kind} changes by the AI are switched off in AI control`,
+    };
+  }
   const safety = safetyCheck(action, config.limits);
   if (!safety.ok) return { ok: false, reason: safety.text };
 

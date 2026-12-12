@@ -15,9 +15,9 @@ import {
   type TimingPatch,
 } from '../../../timing/service';
 import { suggestFor, type Suggestion } from '../../../timing/suggest';
-import { actionAllowedByPolicy } from '../../agentConfig';
 import { findJunctionByCode } from '../../tools/lookup';
 import { objectSchema } from '../../tools/types';
+import { policyRefusal } from '../policy';
 import {
   fingerprint,
   type ActionActor,
@@ -40,12 +40,6 @@ import {
 
 const mayEdit = (actor: ActionActor): boolean =>
   actor.role === 'ADMIN' || actor.permissions.includes('timing');
-
-/** The check that closes every timing card when Timing is off in AI control. */
-const timingOff: Check = {
-  level: 'bad',
-  text: text(KEYS.check.timingOff, 'Timing changes by the AI are switched off in AI control.'),
-};
 
 /** The junction a card acts on, or null when it is not in the caller's zones. */
 async function junctionFor(ctx: ActionContext, code: string) {
@@ -198,9 +192,8 @@ async function resolveChange(
     },
   });
 
-  if (!actionAllowedByPolicy(ctx.config, 'timing')) {
-    return refusal([timingOff]);
-  }
+  const off = policyRefusal(ctx, 'set_timing');
+  if (off) return refusal([off]);
 
   const junction = await junctionFor(ctx, params.code);
   if (!junction) {
@@ -756,8 +749,9 @@ const respondAction: ActionDefinition<typeof respondSchema> = {
       fingerprint: fingerprint(params),
     });
 
-    if (!actionAllowedByPolicy(ctx.config, 'timing')) {
-      checks.push(timingOff);
+    const off = policyRefusal(ctx, 'respond_to_limit_request');
+    if (off) {
+      checks.push(off);
       return refusal();
     }
 
@@ -884,8 +878,9 @@ const undoAction: ActionDefinition<typeof undoSchema> = {
       fingerprint: fingerprint(params),
     });
 
-    if (!actionAllowedByPolicy(ctx.config, 'timing')) {
-      checks.push(timingOff);
+    const off = policyRefusal(ctx, 'undo_timing_change');
+    if (off) {
+      checks.push(off);
       return refusal();
     }
     const junction = await junctionFor(ctx, params.code);

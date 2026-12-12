@@ -12,6 +12,8 @@ import { controllableJunctionIds } from '../src/lib/access';
 import { callTool, toolSpecs } from '../src/lib/ai/tools';
 import type { ToolContext } from '../src/lib/ai/tools/types';
 import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
+import type { ActionPolicy } from '../src/lib/ai/agentConfig';
+import type { AgentConfig } from '../src/models/ai.model';
 
 /**
  * The assistant's actions end to end: a tool builds a card, the server builds
@@ -25,6 +27,17 @@ const ALICE = 'ai-action-alice';
 const BOB = 'ai-action-bob';
 const EMAILS = [`${ALICE}@example.com`, `${BOB}@example.com`];
 
+/** Every action may be proposed, so these tests are about cards and not policy. */
+const ALL_SUGGEST: ActionPolicy = {
+  timing: 'suggest',
+  prefer: 'suggest',
+  wo: 'suggest',
+  mode: 'suggest',
+  wave: 'suggest',
+  rule: 'suggest',
+};
+
+let configAtStart: AgentConfig | null = null;
 let adminId = 0;
 let adminToken = '';
 let aliceId = 0;
@@ -118,10 +131,18 @@ beforeAll(async () => {
   }
 
   conversationId = await AiChatModel.create(adminId, 'action tests');
+  configAtStart = await AiModel.getPublicConfig();
+  await AiModel.updateConfig({ autonomy: 'suggest', actionPolicy: ALL_SUGGEST });
   await simServer.initialize();
 });
 
 afterAll(async () => {
+  if (configAtStart) {
+    await AiModel.updateConfig({
+      autonomy: configAtStart.autonomy,
+      actionPolicy: configAtStart.actionPolicy,
+    });
+  }
   await pool.query('DELETE FROM ai_action WHERE user_id = $1', [adminId]);
   await pool.query('DELETE FROM users WHERE username = ANY($1::text[])', [[ADMIN, ALICE, BOB]]);
   simServer.stop();

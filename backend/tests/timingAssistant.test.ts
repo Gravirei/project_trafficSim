@@ -15,6 +15,8 @@ import { contextFor } from '../src/lib/ai/actions/service';
 import { callTool, toolSpecs } from '../src/lib/ai/tools';
 import type { ToolContext } from '../src/lib/ai/tools/types';
 import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
+import type { ActionPolicy } from '../src/lib/ai/agentConfig';
+import type { AgentConfig } from '../src/models/ai.model';
 
 /**
  * The assistant reading and changing a timing plan.
@@ -50,7 +52,17 @@ const users = {} as Record<Account, Who>;
 let junctionId = '';
 let otherJunctionId = '';
 let planAtStart: Array<{ idx: number; green: number; minGreen: number; maxGreen: number }> = [];
-let timingPolicy = 'suggest';
+let configAtStart: AgentConfig | null = null;
+
+/** Every action may be proposed, so the cards are about timing and not policy. */
+const ALL_SUGGEST: ActionPolicy = {
+  timing: 'suggest',
+  prefer: 'suggest',
+  wo: 'suggest',
+  mode: 'suggest',
+  wave: 'suggest',
+  rule: 'suggest',
+};
 
 const tokenFor = (id: number, username: string, role: string): string =>
   jwt.sign({ id, username, role, tv: 0 }, env.JWT_SECRET, { expiresIn: '1h' });
@@ -98,11 +110,8 @@ const badChecks = (card: Parameters<typeof checksOf>[0]) =>
     .filter((check) => check.level === 'bad')
     .map((check) => (typeof check.text === 'string' ? check.text : (check.text?.text ?? '')));
 
-async function setTimingPolicy(policy: string) {
-  await pool.query(
-    "UPDATE ai_config SET action_policy = jsonb_set(action_policy, '{timing}', to_jsonb($1::text))",
-    [policy]
-  );
+async function setPolicy(overrides: Partial<ActionPolicy> = {}) {
+  await AiModel.updateConfig({ actionPolicy: { ...ALL_SUGGEST, ...overrides } });
 }
 
 beforeAll(async () => {
@@ -184,16 +193,19 @@ beforeAll(async () => {
     minGreen: row.min_green,
     maxGreen: row.max_green,
   }));
-  const policy = await pool.query<{ action_policy: { timing?: string } }>(
-    'SELECT action_policy FROM ai_config LIMIT 1'
-  );
-  timingPolicy = policy.rows[0]?.action_policy?.timing ?? 'suggest';
+  configAtStart = await AiModel.getPublicConfig();
+  await AiModel.updateConfig({ autonomy: 'suggest', actionPolicy: ALL_SUGGEST });
 
   await simServer.initialize();
 });
 
 afterAll(async () => {
-  await setTimingPolicy(timingPolicy);
+  if (configAtStart) {
+    await AiModel.updateConfig({
+      autonomy: configAtStart.autonomy,
+      actionPolicy: configAtStart.actionPolicy,
+    });
+  }
   for (const account of ACCOUNTS) {
     await pool.query('DELETE FROM ai_action WHERE user_id = $1', [users[account].id]);
   }
@@ -545,7 +557,7 @@ describe('what a timing card checks', () => {
   });
 
   it('is refused when Timing is off in AI control', async () => {
-    await setTimingPolicy('off');
+    await setPolicy({ timing: 'off' });
     try {
       for (const [kind, params] of [
         ['set_timing', { code: 'T14', phases: [{ phase: 'P1', green: 20 }] }],
@@ -558,7 +570,23 @@ describe('what a timing card checks', () => {
         expect((await approve(proposed.action!.id, 'admin')).status).toBe(409);
       }
     } finally {
-      await setTimingPolicy(timingPolicy);
+      await setPolicy();
+    }
+  });
+
+  it('is refused while autonomy is off, whatever the action’s policy says', async () => {
+    await AiModel.updateConfig({ autonomy: 'off' });
+    try {
+      const ctx = await ctxFor('admin');
+      const proposed = await call('set_timing', ctx, {
+        code: 'T14',
+        phases: [{ phase: 'P1', green: 20 }],
+      });
+      const card = await read(proposed.action!.id, 'admin');
+      expect(badChecks(card as never).join(' ')).toContain('switched off in AI control');
+      expect((await approve(proposed.action!.id, 'admin')).status).toBe(409);
+    } finally {
+      await AiModel.updateConfig({ autonomy: 'suggest' });
     }
   });
 });
