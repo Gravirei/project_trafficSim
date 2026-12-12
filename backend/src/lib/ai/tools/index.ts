@@ -81,7 +81,13 @@ function groupsForRoute(route: string): string[] {
   ) {
     return ['analytics'];
   }
-  if (route.startsWith('/app/map') || route.startsWith('/app/my-junctions')) return ['junctions'];
+  if (
+    route.startsWith('/app/map') ||
+    route.startsWith('/app/my-junctions') ||
+    route.startsWith('/app/desk')
+  ) {
+    return ['junctions'];
+  }
   return [];
 }
 

@@ -12,11 +12,10 @@ import { ToolError, type ToolContext, type ToolDefinition, type ToolOutput } fro
 
 function familyOf(kind: string): string {
   if (['set_shifts', 'set_leave', 'assign_zone'].includes(kind)) return 'actions:schedule';
-  if (
-    ['set_mode', 'set_timing', 'acknowledge_alert', 'create_work_order', 'emergency_stop'].includes(
-      kind
-    )
-  ) {
+  if (['set_timing', 'respond_to_limit_request', 'undo_timing_change'].includes(kind)) {
+    return 'junctions';
+  }
+  if (['set_mode', 'acknowledge_alert', 'create_work_order', 'emergency_stop'].includes(kind)) {
     return 'actions:junction';
   }
   return 'actions:people';

@@ -355,6 +355,10 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
     }
   };
 
+  const { specs, groups } = opts.toolSupport
+    ? await selectTools(ctx, { route: opts.route, message: opts.message, used: opts.used ?? [] })
+    : { specs: [], groups: [] as string[] };
+
   const system =
     systemPrompt({
       route: opts.route,
@@ -362,6 +366,7 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
       autonomy: config.autonomy,
       tools: opts.toolSupport,
       locale: opts.locale,
+      timing: specs.some((spec) => spec.function.name === 'get_timing'),
     }) +
     (opts.notes && opts.notes.length > 0
       ? `\n\nSince your last answer, the person decided these cards. Do not propose them again:\n${opts.notes
@@ -416,12 +421,6 @@ export async function runAssistant(opts: AssistantOptions): Promise<AssistantRes
       await stream(result.answer);
       return result;
     }
-
-    const { specs, groups } = await selectTools(ctx, {
-      route: opts.route,
-      message: opts.message,
-      used: opts.used ?? [],
-    });
 
     // A request about the people who maintain the network starts with their
     // names and the zones already in front of the model, so it does not spend

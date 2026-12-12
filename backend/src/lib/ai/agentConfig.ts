@@ -281,6 +281,21 @@ export function modelUsable(config: { provider: Provider; apiKey: string | null 
   return config.provider === 'ollama' || Boolean(config.apiKey);
 }
 
+/**
+ * Whether an action's own policy in AI control allows it to be proposed at
+ * all. An action switched to Off there is proposed by nothing, whatever the
+ * autonomy: no analyser finding, no reviewer proposal and no chat card.
+ *
+ * Every path that can propose an AI action asks here, so switching one off
+ * closes all of them at once.
+ */
+export function actionAllowedByPolicy(
+  config: { actionPolicy: ActionPolicy },
+  action: Action
+): boolean {
+  return config.actionPolicy[action] !== 'off';
+}
+
 /** Whether an action may be applied without a person, given the configuration. */
 export function mayApplyAutomatically(
   autonomy: Autonomy,

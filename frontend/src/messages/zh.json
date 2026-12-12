@@ -2261,7 +2261,8 @@
         "audit": "审计日志",
         "junctionDesk": "路口工作台 · {code} {name}",
         "historyJunction": "历史 · {code}",
-        "rounded": "历史页面没有{asked, plural, other {#分钟}}的窗口，因此显示最接近的{window, plural, other {#分钟}}窗口。"
+        "rounded": "历史页面没有{asked, plural, other {#分钟}}的窗口，因此显示最接近的{window, plural, other {#分钟}}窗口。",
+        "timingPlan": "配时方案 · {code} {name}"
       }
     },
     "cards": {
@@ -2276,7 +2277,10 @@
         "deleteAccount": "删除账号",
         "switchMode": "切换模式",
         "createWorkOrder": "创建工单",
-        "stopAi": "停止 AI"
+        "stopAi": "停止 AI",
+        "widen": "放宽",
+        "keep": "保持",
+        "undo": "撤销"
       },
       "title": {
         "invite": "邀请维护人员",
@@ -2297,7 +2301,9 @@
         "leaveNamed": "为 {name} 登记休假",
         "assign": "修改区域分配",
         "assignTo": "将 {name} 分配到 {zone}",
-        "assignRemove": "将 {name} 从 {zone} 移除"
+        "assignRemove": "将 {name} 从 {zone} 移除",
+        "timingUndo": "撤销 {code} 最近一次配时修改",
+        "limitRequest": "回复 AI 放宽上限的申请"
       },
       "row": {
         "name": "姓名",
@@ -2321,7 +2327,14 @@
         "aiChanges": "AI 变更",
         "junctionMode": "{code} 模式",
         "timing": "{param, select, thru {直行绿灯时长} left {左转绿灯时长} minGreen {最短绿灯时长} maxGreen {最长绿灯时长} other {{param}}}",
-        "dayPerson": "{w, select, mon {周一 {n}日} tue {周二 {n}日} wed {周三 {n}日} thu {周四 {n}日} fri {周五 {n}日} sat {周六 {n}日} sun {周日 {n}日} other {}} · {name}"
+        "dayPerson": "{w, select, mon {周一 {n}日} tue {周二 {n}日} wed {周三 {n}日} thu {周四 {n}日} fri {周五 {n}日} sat {周六 {n}日} sun {周日 {n}日} other {}} · {name}",
+        "timingPhase": "{phase} · {approaches} —{field, select, green { 绿灯时长} minGreen { 最短绿灯时长} maxGreen { 最长绿灯时长} other { {field}}}{limit, select, yes { 上限} other {}}",
+        "cycle": "固定周期",
+        "wait": "预计等待（定时）",
+        "busiestLoad": "最繁忙相位负荷",
+        "limitRequest": "最长上限, {phase} {approaches}",
+        "yellow": "黄灯",
+        "allred": "全红"
       },
       "value": {
         "none": "无",
@@ -2348,7 +2361,9 @@
         "seconds": "{seconds} 秒",
         "secondsSteps": "先应用 {seconds} 秒，之后还有{count, plural, other {# 步}}",
         "permissions": "{p1, select, control {控制} mode {模式} manual {手动} preempt {优先} other {}}{ps1, select, more {、} other {}}{p2, select, control {控制} mode {模式} manual {手动} preempt {优先} other {}}{ps2, select, more {、} other {}}{p3, select, control {控制} mode {模式} manual {手动} preempt {优先} other {}}{ps3, select, more {、} other {}}{p4, select, control {控制} mode {模式} manual {手动} preempt {优先} other {}}",
-        "zones": "{z1}{r1, select, primary { · 主责} backup { · 备份} other {}}{zs1, select, more {、} other {}}{z2}{r2, select, primary { · 主责} backup { · 备份} other {}}{zs2, select, more {、} other {}}{z3}{r3, select, primary { · 主责} backup { · 备份} other {}}{zs3, select, more {、} other {}}{z4}{r4, select, primary { · 主责} backup { · 备份} other {}}{zs4, select, more {、} other {}}{z5}{r5, select, primary { · 主责} backup { · 备份} other {}}{zs5, select, more {、} other {}}{z6}{r6, select, primary { · 主责} backup { · 备份} other {}}{zs6, select, more {、} other {}}{z7}{r7, select, primary { · 主责} backup { · 备份} other {}}{zs7, select, more {、} other {}}{z8}{r8, select, primary { · 主责} backup { · 备份} other {}}{zs8, select, more {、} other {}}{z9}{r9, select, primary { · 主责} backup { · 备份} other {}}{zs9, select, more {、} other {}}{z10}{r10, select, primary { · 主责} backup { · 备份} other {}}{zs10, select, more {、} other {}}{z11}{r11, select, primary { · 主责} backup { · 备份} other {}}{zs11, select, more {、} other {}}{z12}{r12, select, primary { · 主责} backup { · 备份} other {}}{zs12, select, more {、} other {}}{z13}{r13, select, primary { · 主责} backup { · 备份} other {}}{zs13, select, more {、} other {}}{z14}{r14, select, primary { · 主责} backup { · 备份} other {}}{zs14, select, more {、} other {}}{z15}{r15, select, primary { · 主责} backup { · 备份} other {}}{zs15, select, more {、} other {}}{z16}{r16, select, primary { · 主责} backup { · 备份} other {}}"
+        "zones": "{z1}{r1, select, primary { · 主责} backup { · 备份} other {}}{zs1, select, more {、} other {}}{z2}{r2, select, primary { · 主责} backup { · 备份} other {}}{zs2, select, more {、} other {}}{z3}{r3, select, primary { · 主责} backup { · 备份} other {}}{zs3, select, more {、} other {}}{z4}{r4, select, primary { · 主责} backup { · 备份} other {}}{zs4, select, more {、} other {}}{z5}{r5, select, primary { · 主责} backup { · 备份} other {}}{zs5, select, more {、} other {}}{z6}{r6, select, primary { · 主责} backup { · 备份} other {}}{zs6, select, more {、} other {}}{z7}{r7, select, primary { · 主责} backup { · 备份} other {}}{zs7, select, more {、} other {}}{z8}{r8, select, primary { · 主责} backup { · 备份} other {}}{zs8, select, more {、} other {}}{z9}{r9, select, primary { · 主责} backup { · 备份} other {}}{zs9, select, more {、} other {}}{z10}{r10, select, primary { · 主责} backup { · 备份} other {}}{zs10, select, more {、} other {}}{z11}{r11, select, primary { · 主责} backup { · 备份} other {}}{zs11, select, more {、} other {}}{z12}{r12, select, primary { · 主责} backup { · 备份} other {}}{zs12, select, more {、} other {}}{z13}{r13, select, primary { · 主责} backup { · 备份} other {}}{zs13, select, more {、} other {}}{z14}{r14, select, primary { · 主责} backup { · 备份} other {}}{zs14, select, more {、} other {}}{z15}{r15, select, primary { · 主责} backup { · 备份} other {}}{zs15, select, more {、} other {}}{z16}{r16, select, primary { · 主责} backup { · 备份} other {}}",
+        "nearCapacity": "接近饱和",
+        "overCapacity": "超过通行能力"
       },
       "field": {
         "username": "用户名",
@@ -2412,7 +2427,20 @@
         "suspendedCoversNothing": "{name} 已被停用，不负责任何区域。",
         "inviteNotAccepted": "{name} 尚未接受邀请。",
         "zoneCovers": "{zone} 负责 {count, plural, other {# 个路口}}：{codes}。",
-        "noPhase": "{code} 没有相位 {phase}。"
+        "noPhase": "{code} 没有相位 {phase}。",
+        "timingOff": "AI 控制中已关闭 AI 的配时修改。",
+        "unknownPhase": "无法确定“{phase}”指哪个相位。{code} 的相位：{phases}。",
+        "shortGreen": "{phase} {approaches}：少于 10 秒时行人难以通过。",
+        "longCycle": "{seconds} 秒的周期偏长：刚错过绿灯的驾驶员最多要等 {wait} 秒。",
+        "modeAi": "{code} 处于 AI 模式：固定绿灯时长只在定时模式下才有意义。",
+        "modeAdaptive": "{code} 处于自适应模式：固定绿灯时长只在定时模式下才有意义。",
+        "aiRangePulled": "{phase} {approaches}：AI 当前使用 {from}–{to} 秒；该上限会让它的范围从下一个周期起收进上限之内。",
+        "adminsNotified": "管理员会收到通知，并可以撤销。",
+        "nextCycle": "从下一个周期开始生效。",
+        "needsMode": "将 {code} 切换到定时模式需要模式权限。",
+        "nothingToUndo": "{code} 没有可撤销的配时修改。",
+        "noRequest": "不存在编号为 {id} 的放宽上限申请。",
+        "requestGone": "该申请已被处理：{status}。"
       },
       "fix": {
         "swap": "将{w, select, mon {周一 {n}日} tue {周二 {n}日} wed {周三 {n}日} thu {周四 {n}日} fri {周五 {n}日} sat {周六 {n}日} sun {周日 {n}日} other {}}与 {name} 调换：{mine, select, M {早班} E {晚班} N {夜班} other {}} ↔ {theirs, select, M {早班} E {晚班} N {夜班} other {}}"

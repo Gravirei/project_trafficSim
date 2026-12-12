@@ -2261,7 +2261,8 @@
         "audit": "Audit log",
         "junctionDesk": "Junction desk · {code} {name}",
         "historyJunction": "History · {code}",
-        "rounded": "History has no {asked, plural, one {# minute} other {# minutes}} window, so it shows the nearest one it has, {window, plural, one {# minute} other {# minutes}}."
+        "rounded": "History has no {asked, plural, one {# minute} other {# minutes}} window, so it shows the nearest one it has, {window, plural, one {# minute} other {# minutes}}.",
+        "timingPlan": "Timing plan · {code} {name}"
       }
     },
     "cards": {
@@ -2276,7 +2277,10 @@
         "deleteAccount": "Delete account",
         "switchMode": "Switch mode",
         "createWorkOrder": "Create work order",
-        "stopAi": "Stop the AI"
+        "stopAi": "Stop the AI",
+        "widen": "Widen",
+        "keep": "Keep",
+        "undo": "Undo"
       },
       "title": {
         "invite": "Invite a maintainer",
@@ -2297,7 +2301,9 @@
         "leaveNamed": "Book leave for {name}",
         "assign": "Change a zone assignment",
         "assignTo": "Assign {name} to {zone}",
-        "assignRemove": "Remove {name} from {zone}"
+        "assignRemove": "Remove {name} from {zone}",
+        "timingUndo": "Undo the last timing change at {code}",
+        "limitRequest": "Answer the AI’s request to widen a limit"
       },
       "row": {
         "name": "Name",
@@ -2321,7 +2327,14 @@
         "aiChanges": "AI changes",
         "junctionMode": "{code} mode",
         "timing": "{param, select, thru { Through green} left { Left-turn green} minGreen { Shortest green} maxGreen { Longest green} other { {param}}}",
-        "dayPerson": "{w, select, mon { Mon {n}} tue { Tue {n}} wed { Wed {n}} thu { Thu {n}} fri { Fri {n}} sat { Sat {n}} sun { Sun {n}} other {}} · {name}"
+        "dayPerson": "{w, select, mon { Mon {n}} tue { Tue {n}} wed { Wed {n}} thu { Thu {n}} fri { Fri {n}} sat { Sat {n}} sun { Sun {n}} other {}} · {name}",
+        "timingPhase": "{phase} · {approaches} —{field, select, green { green} minGreen { shortest green} maxGreen { longest green} other { {field}}}{limit, select, yes { limit} other {}}",
+        "cycle": "Fixed cycle",
+        "wait": "Estimated wait, fixed mode",
+        "busiestLoad": "Busiest phase load",
+        "limitRequest": "Longest limit, {phase} {approaches}",
+        "yellow": "Yellow",
+        "allred": "All-red"
       },
       "value": {
         "none": "none",
@@ -2348,7 +2361,9 @@
         "seconds": "{seconds} s",
         "secondsSteps": "{seconds} s now, then {count, plural, one {# more step} other {# more steps}}",
         "permissions": "{p1, select, control { control} mode { mode} manual { manual} preempt { preempt} other {}}{ps1, select, more {,} other {}}{p2, select, control { control} mode { mode} manual { manual} preempt { preempt} other {}}{ps2, select, more {,} other {}}{p3, select, control { control} mode { mode} manual { manual} preempt { preempt} other {}}{ps3, select, more {,} other {}}{p4, select, control { control} mode { mode} manual { manual} preempt { preempt} other {}}",
-        "zones": "{z1}{r1, select, primary { · primary} backup { · backup} other {}}{zs1, select, more {, } other {}}{z2}{r2, select, primary { · primary} backup { · backup} other {}}{zs2, select, more {, } other {}}{z3}{r3, select, primary { · primary} backup { · backup} other {}}{zs3, select, more {, } other {}}{z4}{r4, select, primary { · primary} backup { · backup} other {}}{zs4, select, more {, } other {}}{z5}{r5, select, primary { · primary} backup { · backup} other {}}{zs5, select, more {, } other {}}{z6}{r6, select, primary { · primary} backup { · backup} other {}}{zs6, select, more {, } other {}}{z7}{r7, select, primary { · primary} backup { · backup} other {}}{zs7, select, more {, } other {}}{z8}{r8, select, primary { · primary} backup { · backup} other {}}{zs8, select, more {, } other {}}{z9}{r9, select, primary { · primary} backup { · backup} other {}}{zs9, select, more {, } other {}}{z10}{r10, select, primary { · primary} backup { · backup} other {}}{zs10, select, more {, } other {}}{z11}{r11, select, primary { · primary} backup { · backup} other {}}{zs11, select, more {, } other {}}{z12}{r12, select, primary { · primary} backup { · backup} other {}}{zs12, select, more {, } other {}}{z13}{r13, select, primary { · primary} backup { · backup} other {}}{zs13, select, more {, } other {}}{z14}{r14, select, primary { · primary} backup { · backup} other {}}{zs14, select, more {, } other {}}{z15}{r15, select, primary { · primary} backup { · backup} other {}}{zs15, select, more {, } other {}}{z16}{r16, select, primary { · primary} backup { · backup} other {}}"
+        "zones": "{z1}{r1, select, primary { · primary} backup { · backup} other {}}{zs1, select, more {, } other {}}{z2}{r2, select, primary { · primary} backup { · backup} other {}}{zs2, select, more {, } other {}}{z3}{r3, select, primary { · primary} backup { · backup} other {}}{zs3, select, more {, } other {}}{z4}{r4, select, primary { · primary} backup { · backup} other {}}{zs4, select, more {, } other {}}{z5}{r5, select, primary { · primary} backup { · backup} other {}}{zs5, select, more {, } other {}}{z6}{r6, select, primary { · primary} backup { · backup} other {}}{zs6, select, more {, } other {}}{z7}{r7, select, primary { · primary} backup { · backup} other {}}{zs7, select, more {, } other {}}{z8}{r8, select, primary { · primary} backup { · backup} other {}}{zs8, select, more {, } other {}}{z9}{r9, select, primary { · primary} backup { · backup} other {}}{zs9, select, more {, } other {}}{z10}{r10, select, primary { · primary} backup { · backup} other {}}{zs10, select, more {, } other {}}{z11}{r11, select, primary { · primary} backup { · backup} other {}}{zs11, select, more {, } other {}}{z12}{r12, select, primary { · primary} backup { · backup} other {}}{zs12, select, more {, } other {}}{z13}{r13, select, primary { · primary} backup { · backup} other {}}{zs13, select, more {, } other {}}{z14}{r14, select, primary { · primary} backup { · backup} other {}}{zs14, select, more {, } other {}}{z15}{r15, select, primary { · primary} backup { · backup} other {}}{zs15, select, more {, } other {}}{z16}{r16, select, primary { · primary} backup { · backup} other {}}",
+        "nearCapacity": "near capacity",
+        "overCapacity": "over capacity"
       },
       "field": {
         "username": "Username",
@@ -2412,7 +2427,20 @@
         "suspendedCoversNothing": "{name} is suspended and covers nothing.",
         "inviteNotAccepted": "{name} has not accepted the invite yet.",
         "zoneCovers": "{zone} covers {count, plural, one {# junction} other {# junctions}}: {codes}.",
-        "noPhase": "{code} has no phase {phase}."
+        "noPhase": "{code} has no phase {phase}.",
+        "timingOff": "Timing changes by the AI are switched off in AI control.",
+        "unknownPhase": "I could not tell which phase “{phase}” means. {code} has: {phases}.",
+        "shortGreen": "{phase} {approaches}: under 10 s is short for pedestrians to cross.",
+        "longCycle": "A {seconds} s cycle is long: a driver who just missed a green waits up to {wait} s.",
+        "modeAi": "{code} is in AI mode: the fixed greens only matter in fixed mode.",
+        "modeAdaptive": "{code} is in adaptive mode: the fixed greens only matter in fixed mode.",
+        "aiRangePulled": "{phase} {approaches}: the AI now uses {from}–{to} s; this limit pulls its range inside from the next cycle.",
+        "adminsNotified": "The admins will be notified and can undo this.",
+        "nextCycle": "Takes effect from the start of the next cycle.",
+        "needsMode": "Switching {code} to fixed mode needs the mode permission.",
+        "nothingToUndo": "There is no timing change to undo at {code}.",
+        "noRequest": "There is no request {id} to widen a limit.",
+        "requestGone": "That request has already been decided: {status}."
       },
       "fix": {
         "swap": "Swap{w, select, mon { Mon {n}} tue { Tue {n}} wed { Wed {n}} thu { Thu {n}} fri { Fri {n}} sat { Sat {n}} sun { Sun {n}} other {}} with {name}:{mine, select, M { morning} E { evening} N { night} other {}} ↔{theirs, select, M { morning} E { evening} N { night} other {}}"

@@ -2261,7 +2261,8 @@
         "audit": "監査ログ",
         "junctionDesk": "交差点デスク · {code} {name}",
         "historyJunction": "履歴 · {code}",
-        "rounded": "履歴には{asked, plural, other {#分}}の時間枠がないため、最も近い{window, plural, other {#分}}の時間枠を表示します。"
+        "rounded": "履歴には{asked, plural, other {#分}}の時間枠がないため、最も近い{window, plural, other {#分}}の時間枠を表示します。",
+        "timingPlan": "タイミングプラン · {code} {name}"
       }
     },
     "cards": {
@@ -2276,7 +2277,10 @@
         "deleteAccount": "アカウントを削除",
         "switchMode": "モードを切り替え",
         "createWorkOrder": "作業指示を作成",
-        "stopAi": "AIを停止"
+        "stopAi": "AIを停止",
+        "widen": "広げる",
+        "keep": "維持する",
+        "undo": "取り消す"
       },
       "title": {
         "invite": "保守担当者を招待",
@@ -2297,7 +2301,9 @@
         "leaveNamed": "{name} の休暇を登録",
         "assign": "ゾーンの割り当てを変更",
         "assignTo": "{name} を {zone} に割り当て",
-        "assignRemove": "{name} を {zone} から外す"
+        "assignRemove": "{name} を {zone} から外す",
+        "timingUndo": "{code} の直前のタイミング変更を取り消す",
+        "limitRequest": "AIの上限緩和の依頼に回答する"
       },
       "row": {
         "name": "氏名",
@@ -2321,7 +2327,14 @@
         "aiChanges": "AI による変更",
         "junctionMode": "{code} のモード",
         "timing": "{param, select, thru {直進の青時間} left {左折の青時間} minGreen {最短の青時間} maxGreen {最長の青時間} other {{param}}}",
-        "dayPerson": "{w, select, mon {月 {n}日} tue {火 {n}日} wed {水 {n}日} thu {木 {n}日} fri {金 {n}日} sat {土 {n}日} sun {日 {n}日} other {}}・{name}"
+        "dayPerson": "{w, select, mon {月 {n}日} tue {火 {n}日} wed {水 {n}日} thu {木 {n}日} fri {金 {n}日} sat {土 {n}日} sun {日 {n}日} other {}}・{name}",
+        "timingPhase": "{phase} · {approaches} —{field, select, green { 青時間} minGreen { 最短の青時間} maxGreen { 最長の青時間} other { {field}}}{limit, select, yes { の上限} other {}}",
+        "cycle": "固定サイクル",
+        "wait": "推定待ち時間（定周期）",
+        "busiestLoad": "最も混雑する現示の負荷",
+        "limitRequest": "最長の上限, {phase} {approaches}",
+        "yellow": "黄",
+        "allred": "全赤"
       },
       "value": {
         "none": "なし",
@@ -2348,7 +2361,9 @@
         "seconds": "{seconds} 秒",
         "secondsSteps": "まず {seconds} 秒、その後{count, plural, other {残り # 段階}}",
         "permissions": "{p1, select, control {制御} mode {モード} manual {手動} preempt {優先} other {}}{ps1, select, more {、} other {}}{p2, select, control {制御} mode {モード} manual {手動} preempt {優先} other {}}{ps2, select, more {、} other {}}{p3, select, control {制御} mode {モード} manual {手動} preempt {優先} other {}}{ps3, select, more {、} other {}}{p4, select, control {制御} mode {モード} manual {手動} preempt {優先} other {}}",
-        "zones": "{z1}{r1, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs1, select, more {、} other {}}{z2}{r2, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs2, select, more {、} other {}}{z3}{r3, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs3, select, more {、} other {}}{z4}{r4, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs4, select, more {、} other {}}{z5}{r5, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs5, select, more {、} other {}}{z6}{r6, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs6, select, more {、} other {}}{z7}{r7, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs7, select, more {、} other {}}{z8}{r8, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs8, select, more {、} other {}}{z9}{r9, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs9, select, more {、} other {}}{z10}{r10, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs10, select, more {、} other {}}{z11}{r11, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs11, select, more {、} other {}}{z12}{r12, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs12, select, more {、} other {}}{z13}{r13, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs13, select, more {、} other {}}{z14}{r14, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs14, select, more {、} other {}}{z15}{r15, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs15, select, more {、} other {}}{z16}{r16, select, primary {・プライマリ} backup {・バックアップ} other {}}"
+        "zones": "{z1}{r1, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs1, select, more {、} other {}}{z2}{r2, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs2, select, more {、} other {}}{z3}{r3, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs3, select, more {、} other {}}{z4}{r4, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs4, select, more {、} other {}}{z5}{r5, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs5, select, more {、} other {}}{z6}{r6, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs6, select, more {、} other {}}{z7}{r7, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs7, select, more {、} other {}}{z8}{r8, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs8, select, more {、} other {}}{z9}{r9, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs9, select, more {、} other {}}{z10}{r10, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs10, select, more {、} other {}}{z11}{r11, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs11, select, more {、} other {}}{z12}{r12, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs12, select, more {、} other {}}{z13}{r13, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs13, select, more {、} other {}}{z14}{r14, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs14, select, more {、} other {}}{z15}{r15, select, primary {・プライマリ} backup {・バックアップ} other {}}{zs15, select, more {、} other {}}{z16}{r16, select, primary {・プライマリ} backup {・バックアップ} other {}}",
+        "nearCapacity": "容量に近い",
+        "overCapacity": "容量超過"
       },
       "field": {
         "username": "ユーザー名",
@@ -2412,7 +2427,20 @@
         "suspendedCoversNothing": "{name} は停止中で、何も担当していません。",
         "inviteNotAccepted": "{name} はまだ招待を受け入れていません。",
         "zoneCovers": "{zone} は {count, plural, other {# 箇所の交差点}}を担当します：{codes}。",
-        "noPhase": "{code} にフェーズ {phase} はありません。"
+        "noPhase": "{code} にフェーズ {phase} はありません。",
+        "timingOff": "AIによるタイミング変更はAI制御でオフになっています。",
+        "unknownPhase": "「{phase}」がどの現示か特定できません。{code} の現示: {phases}。",
+        "shortGreen": "{phase} {approaches}: 10秒未満は歩行者が渡るには短すぎます。",
+        "longCycle": "{seconds} 秒のサイクルは長すぎます。青を逃した車は最大 {wait} 秒待ちます。",
+        "modeAi": "{code} はAIモードです。固定の青時間は定周期モードでのみ使われます。",
+        "modeAdaptive": "{code} は適応モードです。固定の青時間は定周期モードでのみ使われます。",
+        "aiRangePulled": "{phase} {approaches}: AIは現在 {from}–{to} 秒を使っています。この上限により、次のサイクルから範囲が内側に収まります。",
+        "adminsNotified": "管理者に通知され、取り消せます。",
+        "nextCycle": "次のサイクルの開始時に反映されます。",
+        "needsMode": "{code} を定周期モードに切り替えるにはモード権限が必要です。",
+        "nothingToUndo": "{code} に取り消せるタイミング変更はありません。",
+        "noRequest": "上限の緩和依頼 {id} は存在しません。",
+        "requestGone": "その依頼はすでに決定済みです: {status}。"
       },
       "fix": {
         "swap": "{w, select, mon {月 {n}日} tue {火 {n}日} wed {水 {n}日} thu {木 {n}日} fri {金 {n}日} sat {土 {n}日} sun {日 {n}日} other {}}を {name} と入れ替え：{mine, select, M {朝勤} E {夕勤} N {夜勤} other {}} ↔ {theirs, select, M {朝勤} E {夕勤} N {夜勤} other {}}"

@@ -1,19 +1,15 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
-import { InboxModel, type SuggestionRow } from '../models/inbox.model';
+import { InboxModel } from '../models/inbox.model';
 import { InboxDetailModel, InboxListModel, FOLDERS } from '../models/inboxList.model';
 import { AiModel } from '../models/ai.model';
-import { UserModel } from '../models/user.model';
 import { AuditModel } from '../models/audit.model';
-import { alertEngine } from '../engine/alertEngine';
-import { simServer } from '../engine/simServer';
-import { executeCommand } from '../lib/commands/service';
+import { UserModel } from '../models/user.model';
 import { draftWorkOrder } from '../lib/inbox/workOrder';
+import { approveSuggestion, isTimingOnly, rejectSuggestion } from '../lib/inbox/decide';
 import { writeBriefing } from '../lib/ai/analysers/runner';
-import { safetyCheck } from '../lib/ai/safety';
 import { revertApplied } from '../lib/ai/revert';
-import { canControlJunction, controllableJunctionIds } from '../lib/access';
-import type { Role } from '../models/user.model';
+import { controllableJunctionIds } from '../lib/access';
 import { authenticate, authorize, requireUsableAccount } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { asyncHandler, AppError } from '../lib/errors';
@@ -131,263 +127,18 @@ router.post(
 /** A suggestion may be undone for this long after it was applied. */
 const UNDO_WINDOW_MS = 24 * 3_600_000;
 
-/**
- * Applies a suggestion's action through the same path a person's command
- * takes, re-checking safety and scope at the moment it is applied rather than
- * trusting whatever was checked when the suggestion was written.
- */
-async function applyAction(
-  suggestion: Awaited<ReturnType<typeof InboxModel.getSuggestion>>,
-  actor: { id: number; role: Role },
-  decisionId: string
-): Promise<{ ok: true; applied: Record<string, unknown> } | { ok: false; reason: string }> {
-  if (!suggestion) return { ok: false, reason: 'suggestion not found' };
-  const action = suggestion.action;
-  const junctionId = suggestion.junction_ids[0];
-  const applied: Record<string, unknown> = {};
-
-  const config = await AiModel.getPublicConfig();
-  if (!config) return { ok: false, reason: 'the agent is not configured' };
-  const safety = safetyCheck(action, config.limits);
-  if (!safety.ok) return { ok: false, reason: safety.text };
-
-  // A green wave is offsets for a corridor, and applying offsets needs
-  // coordinated control in the controller. This build has the analysis and not
-  // that, so an approval says so rather than pretending to have applied it.
-  if (action.wave !== undefined) {
-    return {
-      ok: false,
-      reason:
-        'Applying a green wave needs coordinated control in the controller, which this build does not have. The plan is here to review.',
-    };
-  }
-
-  // An alert-rule change touches no junction at all.
-  if (typeof action.rule === 'string' && typeof action.debounceS === 'number') {
-    await alertEngine.setDebounce(action.rule, action.debounceS);
-    await AuditModel.append({
-      actorId: actor.id,
-      actorRole: actor.role,
-      junctionId: null,
-      action: 'ai.rule',
-      after: { rule: action.rule, debounceS: action.debounceS, suggestionId: suggestion.id },
-    });
-    return { ok: true, applied: { rule: action.rule, debounceS: action.debounceS } };
-  }
-
-  if (!junctionId) return { ok: false, reason: 'the suggestion names no junction' };
-  if (!(await canControlJunction(actor.id, actor.role, junctionId))) {
-    return { ok: false, reason: 'You are not assigned to this junction' };
-  }
-
-  if (typeof action.mode === 'string') {
-    const before = simServer.snapshot(junctionId)?.mode ?? null;
-    const result = await executeCommand({
-      actorId: actor.id,
-      actorRole: actor.role,
-      junctionId,
-      action: 'setMode',
-      command: { kind: 'setMode', mode: action.mode as 'fixed' | 'actuated' | 'manual' | 'ai' },
-      via: `suggestion:${suggestion.id}`,
-    });
-    if (!result.ok) return { ok: false, reason: result.reason };
-    applied.mode = action.mode;
-    // A mode change is undone the same way a timing change is, so it is
-    // recorded with what it replaced.
-    await AiModel.recordApplied({
-      junctionId,
-      param: 'mode',
-      before,
-      after: action.mode,
-      decisionId,
-      suggestionId: suggestion.id,
-    });
-  }
-
-  // A suggestion names the phases it changes; the greens and the limits go
-  // through the command path, and an AI range through the parameter the AI
-  // layer owns.
-  const phases = Array.isArray(action.phases)
-    ? (action.phases as Array<Record<string, unknown>>)
-    : [];
-  const planPhases = phases
-    .filter(
-      (phase) =>
-        typeof phase.idx === 'number' &&
-        (typeof phase.green === 'number' ||
-          typeof phase.minGreen === 'number' ||
-          typeof phase.maxGreen === 'number')
-    )
-    .map((phase) => ({
-      idx: phase.idx as number,
-      ...(typeof phase.green === 'number' ? { green: phase.green } : {}),
-      ...(typeof phase.minGreen === 'number' ? { minGreen: phase.minGreen } : {}),
-      ...(typeof phase.maxGreen === 'number' ? { maxGreen: phase.maxGreen } : {}),
-    }));
-  const clearance: { yellow?: number; allred?: number } = {};
-  if (typeof action.yellow === 'number') clearance.yellow = action.yellow;
-  if (typeof action.allred === 'number') clearance.allred = action.allred;
-
-  if (planPhases.length > 0 || Object.keys(clearance).length > 0) {
-    const before = simServer.plan(junctionId);
-    const result = await executeCommand({
-      actorId: actor.id,
-      actorRole: actor.role,
-      junctionId,
-      action: 'setTiming',
-      command: {
-        kind: 'setTiming',
-        ...clearance,
-        ...(planPhases.length > 0 ? { phases: planPhases } : {}),
-      },
-      via: `suggestion:${suggestion.id}`,
-    });
-    if (!result.ok) return { ok: false, reason: result.reason };
-    for (const phase of planPhases) {
-      for (const field of ['green', 'minGreen', 'maxGreen'] as const) {
-        const value = phase[field];
-        if (value === undefined) continue;
-        applied[`${field}:${phase.idx}`] = value;
-        await AiModel.recordApplied({
-          junctionId,
-          param: `${field}:${phase.idx}`,
-          before:
-            before &&
-            (field === 'green'
-              ? before.greens[phase.idx]
-              : field === 'minGreen'
-                ? before.minGreens[phase.idx]
-                : before.maxGreens[phase.idx]),
-          after: value,
-          decisionId,
-          suggestionId: suggestion.id,
-        });
-      }
-    }
-  }
-
-  for (const phase of phases) {
-    if (typeof phase.idx !== 'number') continue;
-    for (const [field, param] of [
-      ['aiMinGreen', 'aiMin'],
-      ['aiMaxGreen', 'aiMax'],
-    ] as const) {
-      const value = phase[field];
-      if (typeof value !== 'number') continue;
-      const live = simServer.plan(junctionId);
-      const current = live
-        ? param === 'aiMin'
-          ? live.aiMin[phase.idx]
-          : live.aiMax[phase.idx]
-        : null;
-      const result = await simServer.setControllerParam(junctionId, param, value, phase.idx);
-      if (!result.ok) return { ok: false, reason: result.reason };
-      applied[`${param}:${phase.idx}`] = value;
-      await AiModel.recordApplied({
-        junctionId,
-        param: `${param}:${phase.idx}`,
-        before: current,
-        after: value,
-        decisionId,
-        suggestionId: suggestion.id,
-      });
-    }
-  }
-
-  if (typeof action.preferredPhase === 'number') {
-    const current = simServer.preferredPhase(junctionId);
-    await simServer.setControllerParam(junctionId, 'preferredPhase', action.preferredPhase);
-    applied.preferredPhase = action.preferredPhase;
-    await AiModel.recordApplied({
-      junctionId,
-      param: 'preferredPhase',
-      before: current,
-      after: action.preferredPhase,
-      decisionId,
-      suggestionId: suggestion.id,
-    });
-  }
-
-  return { ok: true, applied };
-}
-
-/**
- * Whether an action is only a timing change: greens, limits and the AI's own
- * ranges. Those a maintainer with "Edit timing plans" may approve or decline;
- * everything else stays an administrator's decision.
- */
-function isTimingOnly(action: Record<string, unknown>): boolean {
-  const keys = Object.keys(action);
-  if (keys.length === 0) return false;
-  if (!keys.every((key) => key === 'phases' || key === 'preferredPhase')) return false;
-  const phases = action.phases;
-  if (phases === undefined) return action.preferredPhase !== undefined;
-  if (!Array.isArray(phases)) return false;
-  return phases.every((phase) => {
-    if (typeof phase !== 'object' || phase === null) return false;
-    return Object.keys(phase as Record<string, unknown>).every((key) =>
-      ['idx', 'green', 'minGreen', 'maxGreen', 'aiMinGreen', 'aiMaxGreen'].includes(key)
-    );
-  });
-}
-
-/** Why this account may not decide this suggestion, or null when it may. */
-async function decisionRefusal(
-  user: { id: number; role: Role },
-  suggestion: SuggestionRow,
-  verb: 'approve' | 'decline'
-): Promise<string | null> {
-  if (user.role === 'ADMIN') return null;
-  const junctionId = suggestion.junction_ids[0];
-  const timingOnly = isTimingOnly(suggestion.action);
-  const held = timingOnly ? await UserModel.permissions(user.id) : [];
-  const allowed =
-    timingOnly &&
-    held.includes('timing') &&
-    junctionId !== undefined &&
-    (await canControlJunction(user.id, user.role, junctionId));
-  if (allowed) return null;
-  return timingOnly
-    ? `${verb === 'approve' ? 'Approving' : 'Declining'} a timing change needs "Edit timing plans" for this junction's zone`
-    : `Only an administrator may ${verb} this`;
-}
-
 router.post(
   '/suggestions/:id/approve',
   validate({ params: idParam }),
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as { id: number };
-    const user = req.user!;
-    const suggestion = await InboxModel.getSuggestion(String(id));
-    if (!suggestion) throw new AppError(404, 'Suggestion not found', 'NOT_FOUND');
-    // Whoever acts first wins: a second approval finds it already decided.
-    if (suggestion.status !== 'pending' && suggestion.status !== 'snoozed') {
-      throw new AppError(409, `This suggestion is already ${suggestion.status}`, 'CONFLICT');
-    }
-
-    const refusal = await decisionRefusal(user, suggestion, 'approve');
-    if (refusal) throw new AppError(403, refusal, 'FORBIDDEN');
-
-    const decisionId = await AiModel.recordDecision({
-      junctionId: suggestion.junction_ids[0] ?? null,
-      inputState: { suggestion: suggestion.id, action: suggestion.action },
-      proposed: suggestion.action,
-      applied: {},
-      accepted: true,
-      reasoning: suggestion.why.join(' '),
-      costUsd: 0,
-    });
-
-    const result = await applyAction(suggestion, user, decisionId);
+    const result = await approveSuggestion({ actor: req.user!, id: String(id) });
     if (!result.ok) {
-      await InboxModel.decideSuggestion(suggestion.id, 'pending', null, result.reason);
-      res.status(409).json({ error: result.reason });
+      if (result.code) throw new AppError(result.status, result.error, result.code);
+      res.status(result.status).json({ error: result.error });
       return;
     }
-
-    await AiModel.setDecisionApplied(decisionId, result.applied);
-    const decided = await InboxModel.decideSuggestion(suggestion.id, 'applied', user.id, null);
-    res.json({ data: decided, applied: result.applied });
+    res.json({ data: result.decided, applied: result.applied });
   })
 );
 
@@ -397,29 +148,9 @@ router.post(
   asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params as unknown as { id: number };
     const { reason } = req.body as z.infer<typeof reasonSchema>;
-    const user = req.user!;
-
-    const suggestion = await InboxModel.getSuggestion(String(id));
-    if (!suggestion) throw new AppError(404, 'Suggestion not found', 'NOT_FOUND');
-    // Whoever acts first wins, as with an approval.
-    if (suggestion.status !== 'pending' && suggestion.status !== 'snoozed') {
-      throw new AppError(409, `This suggestion is already ${suggestion.status}`, 'CONFLICT');
-    }
-
-    const refusal = await decisionRefusal(user, suggestion, 'decline');
-    if (refusal) throw new AppError(403, refusal, 'FORBIDDEN');
-
-    await AuditModel.append({
-      actorId: user.id,
-      actorRole: user.role,
-      junctionId: suggestion.junction_ids[0] ?? null,
-      action: 'ai.suggestion.rejected',
-      after: { suggestionId: suggestion.id, reason },
-    });
-
-    res.json({
-      data: await InboxModel.decideSuggestion(suggestion.id, 'rejected', user.id, reason),
-    });
+    const result = await rejectSuggestion({ actor: req.user!, id: String(id), reason });
+    if (!result.ok) throw new AppError(result.status, result.error, result.code);
+    res.json({ data: result.decided });
   })
 );
 

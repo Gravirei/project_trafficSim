@@ -49,6 +49,7 @@ export const KEYS = {
     aiControl: 'server.assistant.nav.aiControl',
     audit: 'server.assistant.nav.audit',
     junctionDesk: 'server.assistant.nav.junctionDesk',
+    timingPlan: 'server.assistant.nav.timingPlan',
     historyJunction: 'server.assistant.nav.historyJunction',
     rounded: 'server.assistant.nav.rounded',
   },

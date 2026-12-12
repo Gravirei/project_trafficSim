@@ -40,9 +40,19 @@ interface JunctionDeskViewProps {
   onBack: () => void;
   /** Translated label for the back control, e.g. "Back to map". */
   backLabel: string;
+  /** The link that opened the desk asked for the timing editor to be open. */
+  openTiming?: boolean;
+  /** The editor was closed, so the link no longer needs to ask for it. */
+  onTimingClosed?: () => void;
 }
 
-export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDeskViewProps) {
+export function JunctionDeskView({
+  junctionId,
+  onBack,
+  backLabel,
+  openTiming = false,
+  onTimingClosed,
+}: JunctionDeskViewProps) {
   const t = useTranslations('desk');
   const tTiming = useTranslations('timing');
   const format = useFormatter();
@@ -126,7 +136,22 @@ export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDesk
     setDraft(null);
     if (viewBefore.current) setView(viewBefore.current);
     viewBefore.current = null;
-  }, []);
+    onTimingClosed?.();
+  }, [onTimingClosed]);
+
+  // A link that asked for the timing editor opens it as soon as the plan is
+  // there, and only for an account that may change it.
+  const openedFor = useRef(false);
+  useEffect(() => {
+    if (!openTiming) {
+      openedFor.current = false;
+      return;
+    }
+    if (openedFor.current || editor.open) return;
+    if (!timing.plan?.canEdit || !timing.suggest) return;
+    openedFor.current = true;
+    openEditor();
+  }, [editor.open, openEditor, openTiming, timing.plan, timing.suggest]);
 
   const chooseView = (next: 'live' | 'preview') => {
     // A view picked by hand stands, also when the editor closes.

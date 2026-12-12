@@ -1,6 +1,7 @@
 import { SCHEDULE_ACTIONS } from './kinds/schedule';
 import { PEOPLE_ACTIONS } from './kinds/people';
 import { JUNCTION_ACTIONS } from './kinds/junction';
+import { TIMING_ACTIONS } from './kinds/timing';
 import type { ActionActor, ActionDefinition } from './types';
 
 /**
@@ -14,6 +15,7 @@ export const ACTIONS: ActionDefinition[] = [
   ...SCHEDULE_ACTIONS,
   ...PEOPLE_ACTIONS,
   ...JUNCTION_ACTIONS,
+  ...TIMING_ACTIONS,
 ];
 
 const BY_KIND = new Map(ACTIONS.map((action) => [action.kind, action]));
@@ -32,6 +34,7 @@ export const ACTION_FAMILIES: Array<{ group: string; kinds: string[] }> = [
   { group: 'actions:schedule', kinds: SCHEDULE_ACTIONS.map((action) => action.kind) },
   { group: 'actions:people', kinds: PEOPLE_ACTIONS.map((action) => action.kind) },
   { group: 'actions:junction', kinds: JUNCTION_ACTIONS.map((action) => action.kind) },
+  { group: 'junctions', kinds: TIMING_ACTIONS.map((action) => action.kind) },
 ];
 
 /**

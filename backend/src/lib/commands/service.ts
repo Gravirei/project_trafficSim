@@ -28,6 +28,8 @@ export interface CommandEntry {
   aiActionId?: string;
   /** Why the person made the change, kept with the audit entry. */
   reason?: string;
+  /** The chat the change was approved in, when it came from the assistant. */
+  conversationId?: string;
 }
 
 export async function executeCommand(
@@ -98,6 +100,7 @@ export async function executeCommand(
       ...(result.status as object),
       via: entry.via,
       ...(entry.aiActionId ? { aiActionId: entry.aiActionId } : {}),
+      ...(entry.conversationId ? { conversationId: entry.conversationId } : {}),
       ...(entry.reason ? { reason: entry.reason } : {}),
     },
   });

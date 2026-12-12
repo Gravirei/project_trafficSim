@@ -2261,7 +2261,8 @@
         "audit": "감사 로그",
         "junctionDesk": "교차로 데스크 · {code} {name}",
         "historyJunction": "이력 · {code}",
-        "rounded": "이력에는 {asked, plural, other {#분}} 창이 없어 가장 가까운 {window, plural, other {#분}} 창을 표시합니다."
+        "rounded": "이력에는 {asked, plural, other {#분}} 창이 없어 가장 가까운 {window, plural, other {#분}} 창을 표시합니다.",
+        "timingPlan": "배차 계획 · {code} {name}"
       }
     },
     "cards": {
@@ -2276,7 +2277,10 @@
         "deleteAccount": "계정 삭제",
         "switchMode": "모드 전환",
         "createWorkOrder": "작업 지시 만들기",
-        "stopAi": "AI 중지"
+        "stopAi": "AI 중지",
+        "widen": "확대",
+        "keep": "유지",
+        "undo": "되돌리기"
       },
       "title": {
         "invite": "유지보수 담당자 초대",
@@ -2297,7 +2301,9 @@
         "leaveNamed": "{name} 휴가 등록",
         "assign": "구역 배정 변경",
         "assignTo": "{name}을(를) {zone}에 배정",
-        "assignRemove": "{name}을(를) {zone}에서 제외"
+        "assignRemove": "{name}을(를) {zone}에서 제외",
+        "timingUndo": "{code}의 마지막 배차 변경 되돌리기",
+        "limitRequest": "AI의 한도 확대 요청에 답하기"
       },
       "row": {
         "name": "이름",
@@ -2321,7 +2327,14 @@
         "aiChanges": "AI 변경",
         "junctionMode": "{code} 모드",
         "timing": "{param, select, thru { 직진 녹색 시간} left { 좌회전 녹색 시간} minGreen { 최단 녹색 시간} maxGreen { 최장 녹색 시간} other { {param}}}",
-        "dayPerson": "{w, select, mon { 월 {n}일} tue { 화 {n}일} wed { 수 {n}일} thu { 목 {n}일} fri { 금 {n}일} sat { 토 {n}일} sun { 일 {n}일} other {}} · {name}"
+        "dayPerson": "{w, select, mon { 월 {n}일} tue { 화 {n}일} wed { 수 {n}일} thu { 목 {n}일} fri { 금 {n}일} sat { 토 {n}일} sun { 일 {n}일} other {}} · {name}",
+        "timingPhase": "{phase} · {approaches} —{field, select, green { 녹색 시간} minGreen { 최단 녹색 시간} maxGreen { 최장 녹색 시간} other { {field}}}{limit, select, yes { 한도} other {}}",
+        "cycle": "고정 주기",
+        "wait": "예상 대기(정주기)",
+        "busiestLoad": "가장 붐비는 현시 부하",
+        "limitRequest": "최장 한도, {phase} {approaches}",
+        "yellow": "황색",
+        "allred": "전적색"
       },
       "value": {
         "none": "없음",
@@ -2348,7 +2361,9 @@
         "seconds": "{seconds}초",
         "secondsSteps": "지금 {seconds}초, 이후 {count, plural, other {#단계 더}}",
         "permissions": "{p1, select, control { 제어} mode { 모드} manual { 수동} preempt { 우선} other {}}{ps1, select, more {,} other {}}{p2, select, control { 제어} mode { 모드} manual { 수동} preempt { 우선} other {}}{ps2, select, more {,} other {}}{p3, select, control { 제어} mode { 모드} manual { 수동} preempt { 우선} other {}}{ps3, select, more {,} other {}}{p4, select, control { 제어} mode { 모드} manual { 수동} preempt { 우선} other {}}",
-        "zones": "{z1}{r1, select, primary { · 주담당} backup { · 보조} other {}}{zs1, select, more {, } other {}}{z2}{r2, select, primary { · 주담당} backup { · 보조} other {}}{zs2, select, more {, } other {}}{z3}{r3, select, primary { · 주담당} backup { · 보조} other {}}{zs3, select, more {, } other {}}{z4}{r4, select, primary { · 주담당} backup { · 보조} other {}}{zs4, select, more {, } other {}}{z5}{r5, select, primary { · 주담당} backup { · 보조} other {}}{zs5, select, more {, } other {}}{z6}{r6, select, primary { · 주담당} backup { · 보조} other {}}{zs6, select, more {, } other {}}{z7}{r7, select, primary { · 주담당} backup { · 보조} other {}}{zs7, select, more {, } other {}}{z8}{r8, select, primary { · 주담당} backup { · 보조} other {}}{zs8, select, more {, } other {}}{z9}{r9, select, primary { · 주담당} backup { · 보조} other {}}{zs9, select, more {, } other {}}{z10}{r10, select, primary { · 주담당} backup { · 보조} other {}}{zs10, select, more {, } other {}}{z11}{r11, select, primary { · 주담당} backup { · 보조} other {}}{zs11, select, more {, } other {}}{z12}{r12, select, primary { · 주담당} backup { · 보조} other {}}{zs12, select, more {, } other {}}{z13}{r13, select, primary { · 주담당} backup { · 보조} other {}}{zs13, select, more {, } other {}}{z14}{r14, select, primary { · 주담당} backup { · 보조} other {}}{zs14, select, more {, } other {}}{z15}{r15, select, primary { · 주담당} backup { · 보조} other {}}{zs15, select, more {, } other {}}{z16}{r16, select, primary { · 주담당} backup { · 보조} other {}}"
+        "zones": "{z1}{r1, select, primary { · 주담당} backup { · 보조} other {}}{zs1, select, more {, } other {}}{z2}{r2, select, primary { · 주담당} backup { · 보조} other {}}{zs2, select, more {, } other {}}{z3}{r3, select, primary { · 주담당} backup { · 보조} other {}}{zs3, select, more {, } other {}}{z4}{r4, select, primary { · 주담당} backup { · 보조} other {}}{zs4, select, more {, } other {}}{z5}{r5, select, primary { · 주담당} backup { · 보조} other {}}{zs5, select, more {, } other {}}{z6}{r6, select, primary { · 주담당} backup { · 보조} other {}}{zs6, select, more {, } other {}}{z7}{r7, select, primary { · 주담당} backup { · 보조} other {}}{zs7, select, more {, } other {}}{z8}{r8, select, primary { · 주담당} backup { · 보조} other {}}{zs8, select, more {, } other {}}{z9}{r9, select, primary { · 주담당} backup { · 보조} other {}}{zs9, select, more {, } other {}}{z10}{r10, select, primary { · 주담당} backup { · 보조} other {}}{zs10, select, more {, } other {}}{z11}{r11, select, primary { · 주담당} backup { · 보조} other {}}{zs11, select, more {, } other {}}{z12}{r12, select, primary { · 주담당} backup { · 보조} other {}}{zs12, select, more {, } other {}}{z13}{r13, select, primary { · 주담당} backup { · 보조} other {}}{zs13, select, more {, } other {}}{z14}{r14, select, primary { · 주담당} backup { · 보조} other {}}{zs14, select, more {, } other {}}{z15}{r15, select, primary { · 주담당} backup { · 보조} other {}}{zs15, select, more {, } other {}}{z16}{r16, select, primary { · 주담당} backup { · 보조} other {}}",
+        "nearCapacity": "처리 능력에 근접",
+        "overCapacity": "처리 능력 초과"
       },
       "field": {
         "username": "사용자 이름",
@@ -2412,7 +2427,20 @@
         "suspendedCoversNothing": "{name}은(는) 정지 상태이며 아무것도 담당하지 않습니다.",
         "inviteNotAccepted": "{name}은(는) 아직 초대를 수락하지 않았습니다.",
         "zoneCovers": "{zone}은(는) {count, plural, other {#개 교차로}}를 담당합니다: {codes}.",
-        "noPhase": "{code}에 {phase}번 신호가 없습니다."
+        "noPhase": "{code}에 {phase}번 신호가 없습니다.",
+        "timingOff": "AI 제어에서 AI의 배차 변경이 꺼져 있습니다.",
+        "unknownPhase": "“{phase}”이(가) 어느 현시인지 알 수 없습니다. {code}의 현시: {phases}.",
+        "shortGreen": "{phase} {approaches}: 10초 미만은 보행자가 건너기에 짧습니다.",
+        "longCycle": "{seconds}초 주기는 깁니다. 녹색을 막 놓친 운전자는 최대 {wait}초를 기다립니다.",
+        "modeAi": "{code}은(는) AI 모드입니다. 고정 녹색 시간은 정주기 모드에서만 쓰입니다.",
+        "modeAdaptive": "{code}은(는) 적응형 모드입니다. 고정 녹색 시간은 정주기 모드에서만 쓰입니다.",
+        "aiRangePulled": "{phase} {approaches}: AI는 지금 {from}–{to}초를 사용합니다. 이 한도 때문에 다음 주기부터 범위가 안으로 들어옵니다.",
+        "adminsNotified": "관리자에게 알림이 가며 되돌릴 수 있습니다.",
+        "nextCycle": "다음 주기 시작 시 반영됩니다.",
+        "needsMode": "{code}을(를) 정주기 모드로 전환하려면 모드 권한이 필요합니다.",
+        "nothingToUndo": "{code}에 되돌릴 배차 변경이 없습니다.",
+        "noRequest": "한도 확대 요청 {id}이(가) 없습니다.",
+        "requestGone": "그 요청은 이미 결정되었습니다: {status}."
       },
       "fix": {
         "swap": "{w, select, mon { 월 {n}일} tue { 화 {n}일} wed { 수 {n}일} thu { 목 {n}일} fri { 금 {n}일} sat { 토 {n}일} sun { 일 {n}일} other {}}을(를) {name}과(와) 교환:{mine, select, M { 오전} E { 오후} N { 야간} other {}} ↔{theirs, select, M { 오전} E { 오후} N { 야간} other {}}"

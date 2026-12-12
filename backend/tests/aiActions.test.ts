@@ -563,10 +563,12 @@ describe('every action kind', () => {
     audit = await lastAudit('admin.maintainer_reactivated');
     expect(audit?.after.aiActionId).toBe(id);
 
-    // set_timing
+    // set_timing: a change the person asked for is theirs, so the audit says
+    // the assistant built the card rather than that the AI applied it.
     id = await approveKind('set_timing', { code: 'T01', phases: [{ idx: 0, green: 42 }] });
     audit = await lastAudit('command.setTiming');
-    expect(audit?.after.via).toBe('ai');
+    expect(audit?.after.via).toBe('assistant');
+    expect(audit?.after.conversationId).toBe(conversationId);
 
     // acknowledge_alert
     const alert = await pool.query<{ id: string }>(

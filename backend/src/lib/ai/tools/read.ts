@@ -3,9 +3,13 @@ import pool from '../../../config/db';
 import { AnalyticsModel } from '../../../models/analytics.model';
 import { HistoryModel } from '../../../models/history.model';
 import { InboxModel } from '../../../models/inbox.model';
+import { JunctionModel, type JunctionDef } from '../../../models/junction.model';
 import { readJunctionPlanById } from '../../../engine/sim/plan';
 import { alertEngine } from '../../../engine/alertEngine';
 import { simServer } from '../../../engine/simServer';
+import { CAPACITY_WAIT, estimate, type Estimate, type PlanValues } from '../../timing/estimate';
+import { timingHistory, timingView } from '../../timing/service';
+import { suggestFor, type Suggestion } from '../../timing/suggest';
 import { requireJunction } from './lookup';
 import {
   ToolError,
@@ -96,7 +100,8 @@ const junctionState: ToolDefinition = {
     const snapshot = simServer.snapshot(junction.id);
     if (!snapshot) throw new ToolError(`${junction.code} is not running.`);
 
-    const [stored, live, recent, day, alerts, suggestions, lastChange] = await Promise.all([
+    const def = await JunctionModel.getById(junction.id);
+    const [stored, live, recent, day, alerts, suggestions, lastChange, flows] = await Promise.all([
       readJunctionPlanById(junction.id),
       simServer.plan(junction.id),
       AnalyticsModel.kpis(filterFor(ctx, 15, junction.id)),
@@ -110,9 +115,12 @@ const junctionState: ToolDefinition = {
           ORDER BY a.created_at DESC LIMIT 1`,
         [junction.id]
       ),
+      def ? suggestFor(def) : Promise.resolve(null),
     ]);
 
     const change = lastChange.rows[0];
+    const plan = live ?? stored;
+    const summary = flows ? estimateOf(plan, flows) : null;
 
     return {
       code: junction.code,
@@ -125,13 +133,17 @@ const junctionState: ToolDefinition = {
       timing: {
         yellow: stored.yellow,
         allred: stored.allred,
+        cycleS: summary?.cycle ?? null,
+        busiestPhase: summary
+          ? { phase: `P${summary.worst.idx + 1}`, loadPct: Math.round(summary.worst.load * 100) }
+          : null,
         // The plan in force, which is what the controller is running; a plan
         // saved since the last cycle is on its way in.
-        phases: (live ?? stored).greens.map((green, idx) => ({
+        phases: plan.greens.map((green, idx) => ({
           phase: idx + 1,
           green,
-          limits: [(live ?? stored).minGreens[idx], (live ?? stored).maxGreens[idx]],
-          aiRange: [(live ?? stored).aiMin[idx], (live ?? stored).aiMax[idx]],
+          limits: [plan.minGreens[idx], plan.maxGreens[idx]],
+          aiRange: [plan.aiMin[idx], plan.aiMax[idx]],
         })),
       },
       wait15m: round(recent.avgWait),
@@ -487,9 +499,203 @@ const audit: ToolDefinition = {
   },
 };
 
+/* ------------------------------------------------------------------ timing */
+
+/** What a plan means in the mode the junction is in. */
+const MODE_MEANING: Record<string, string> = {
+  fixed: 'Fixed mode runs exactly these greens, every cycle.',
+  actuated:
+    'Adaptive mode sizes each phase from its queue, inside that phase’s range; the fixed greens are what fixed mode would run.',
+  ai: 'AI mode tunes each phase’s range inside the limits people set, and the controller sizes every green inside the AI’s range; the fixed greens only matter in fixed mode.',
+  manual:
+    'Manual mode holds the phases by hand; only yellow and all-red from this plan apply when a phase is advanced.',
+};
+
+function approachNames(def: JunctionDef, legs: number[]): string[] {
+  return legs.map((leg) => {
+    const full = def.leg_full[leg] ?? def.leg_names[leg] ?? String(leg + 1);
+    return full.charAt(0) + full.slice(1).toLowerCase();
+  });
+}
+
+function planValues(view: {
+  yellow: number;
+  allred: number;
+  phases: Array<{ green: number; minGreen: number; maxGreen: number }>;
+}): PlanValues {
+  return {
+    yellow: view.yellow,
+    allred: view.allred,
+    greens: view.phases.map((phase) => phase.green),
+    minGreens: view.phases.map((phase) => phase.minGreen),
+    maxGreens: view.phases.map((phase) => phase.maxGreen),
+  };
+}
+
+function estimateOf(plan: PlanValues, flows: Suggestion): Estimate {
+  return estimate(
+    plan,
+    flows.phases.map((phase) => phase.moves)
+  );
+}
+
+/** Webster's delay explodes near capacity; past three minutes say so instead. */
+function waitOf(wait: number): number | string {
+  if (wait === Infinity) return 'over capacity';
+  return wait > CAPACITY_WAIT ? 'near capacity' : round(wait, 1);
+}
+
+const TIMING_KEYWORDS = [
+  'timing',
+  'green',
+  'phase',
+  'cycle',
+  'yellow',
+  'all-red',
+  'allred',
+  'limit',
+  'signal timing',
+  'タイミング',
+  '青時間',
+  '信号周期',
+  '配时',
+  '绿灯时间',
+  '周期',
+  '타이밍',
+  '녹색 시간',
+  '주기',
+];
+
+const getTiming: ToolDefinition = {
+  name: 'get_timing',
+  description:
+    'One junction’s timing plan and what it means in the mode it is in: yellow and all-red, every phase with its fixed green, its adaptive range (the limits the AI tunes inside on an AI junction), the AI’s own range, the load on each phase, the fixed cycle, the estimated wait in fixed mode, the last change, any open request from the AI to widen a limit, and whether this caller may change it. Read it before proposing a timing change.',
+  schema: z.object({ code: z.string().min(1).max(16) }).strict(),
+  parameters: objectSchema(
+    { code: { type: 'string', description: 'Junction code, for example T14.' } },
+    ['code']
+  ),
+  readOnly: true,
+  group: 'junctions',
+  keywords: TIMING_KEYWORDS,
+  async run(ctx, args): Promise<ToolOutput> {
+    const junction = await requireJunction(ctx, args.code);
+    const def = await JunctionModel.getById(junction.id);
+    if (!def) throw new ToolError(`No junction "${args.code}" is available to you.`);
+
+    const [view, flows, history] = await Promise.all([
+      timingView(junction.id, def, { id: ctx.userId, role: ctx.role }),
+      suggestFor(def),
+      timingHistory(junction.id, 1),
+    ]);
+    const mode = simServer.snapshot(junction.id)?.mode ?? 'actuated';
+    const summary = estimateOf(planValues(view), flows);
+    const last = history[0] ?? null;
+    const request = view.widenRequest;
+
+    return {
+      code: junction.code,
+      name: junction.name,
+      mode,
+      modeMeaning: MODE_MEANING[mode] ?? MODE_MEANING.actuated,
+      yellowS: view.yellow,
+      allredS: view.allred,
+      cycleS: summary.cycle,
+      estimatedWaitFixedS: waitOf(summary.wait),
+      busiestPhase: {
+        phase: `P${summary.worst.idx + 1}`,
+        loadPct: Math.round(summary.worst.load * 100),
+      },
+      phases: view.phases.map((phase, idx) => ({
+        phase: `P${phase.idx + 1}`,
+        name: phase.name,
+        kind: phase.kind === 'left' ? 'right turn' : 'through',
+        approaches: approachNames(def, phase.legs),
+        greenS: phase.green,
+        [mode === 'ai' ? 'limitsS' : 'rangeS']: [phase.minGreen, phase.maxGreen],
+        aiRangeS:
+          phase.aiMinGreen !== null && phase.aiMaxGreen !== null
+            ? [phase.aiMinGreen, phase.aiMaxGreen]
+            : null,
+        aiSetAt: phase.aiSetAt,
+        loadPct: Math.round((summary.phases[idx]?.load ?? 0) * 100),
+      })),
+      lastChange: last
+        ? { at: last.at, by: last.actor, kind: last.kind, reason: last.reason }
+        : null,
+      widenRequest: request
+        ? {
+            id: request.id,
+            phase: `P${request.idx + 1}`,
+            fromS: view.phases[request.idx]?.maxGreen ?? null,
+            toS: request.to,
+            why: request.why,
+          }
+        : null,
+      canEdit: view.canEdit,
+      whyNot: view.canEdit
+        ? null
+        : 'Changing a timing plan needs an administrator, or "Edit timing plans" for this junction’s zone.',
+    };
+  },
+};
+
+const suggestTiming: ToolDefinition = {
+  name: 'suggest_timing',
+  description:
+    'What the measured traffic would suggest for one junction’s greens, by Webster’s method: every phase’s green before and after, the cycle it would give, and the effect on the estimated wait and the busiest phase. Read-only: it changes nothing. To apply the suggestion, call set_timing with useSuggestion, which builds the card the person approves.',
+  schema: z.object({ code: z.string().min(1).max(16) }).strict(),
+  parameters: objectSchema(
+    { code: { type: 'string', description: 'Junction code, for example T14.' } },
+    ['code']
+  ),
+  readOnly: true,
+  group: 'junctions',
+  keywords: [...TIMING_KEYWORDS, 'suggest', 'recommend', '提案', '建议', '제안'],
+  async run(ctx, args): Promise<ToolOutput> {
+    const junction = await requireJunction(ctx, args.code);
+    const def = await JunctionModel.getById(junction.id);
+    if (!def) throw new ToolError(`No junction "${args.code}" is available to you.`);
+
+    const [view, flows] = await Promise.all([
+      timingView(junction.id, def, { id: ctx.userId, role: ctx.role }),
+      suggestFor(def),
+    ]);
+    const before = planValues(view);
+    const after: PlanValues = { ...before, greens: [...flows.greens] };
+    const now = estimateOf(before, flows);
+    const next = estimateOf(after, flows);
+
+    return {
+      code: junction.code,
+      flowSource:
+        flows.source === 'controller'
+          ? 'the controller’s live arrival rates'
+          : `the last ${flows.days} days of served vehicles, split across the approaches`,
+      cycleS: flows.cycle,
+      phases: view.phases.map((phase, idx) => ({
+        phase: `P${phase.idx + 1}`,
+        name: phase.name,
+        fromS: phase.green,
+        toS: flows.greens[idx],
+      })),
+      effect: {
+        cycleBeforeS: now.cycle,
+        cycleAfterS: next.cycle,
+        waitBeforeS: waitOf(now.wait),
+        waitAfterS: waitOf(next.wait),
+        busiestLoadBeforePct: Math.round(now.worst.load * 100),
+        busiestLoadAfterPct: Math.round(next.worst.load * 100),
+      },
+    };
+  },
+};
+
 export const READ_TOOLS: ToolDefinition[] = [
   networkSummary,
   junctionState,
+  getTiming,
+  suggestTiming,
   history,
   analytics,
   alerts,
