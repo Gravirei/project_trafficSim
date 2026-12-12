@@ -1,4 +1,5 @@
-import type { JunctionDef } from '../../engine/sim/types';
+import type { JunctionDef, Mode } from '../../engine/sim/types';
+import { modeIsAdaptive } from '../../engine/sim/controller';
 import { TIMING_LIMITS } from '../../engine/sim/constants';
 import { boundsFromLimits, planSteps, type Limits } from './agentConfig';
 
@@ -61,6 +62,50 @@ export function aiModeAllowed(currentCount: number, aiModeMax: number): boolean 
   return currentCount < aiModeMax;
 }
 
+/** What an approval would do, checked against the configured limits. */
+export function safetyCheck(
+  action: Record<string, unknown>,
+  limits: Limits
+): { ok: boolean; text: string } {
+  const bounds = boundsFromLimits(limits);
+  const notes: string[] = [];
+
+  for (const key of ['thru', 'left', 'minGreen', 'maxGreen'] as const) {
+    const value = action[key];
+    if (value === undefined) continue;
+    const range = key === 'left' ? bounds.leftRange : bounds.thruRange;
+    if (typeof value !== 'number' || value < range[0] || value > range[1]) {
+      return { ok: false, text: `${key} ${String(value)} is outside ${range[0]}–${range[1]} s` };
+    }
+    notes.push(`${key} ${value} s`);
+  }
+
+  if (action.wave !== undefined) {
+    return {
+      ok: true,
+      text: 'Corridor offsets only — no signal timing is touched, and nothing is applied until coordinated control exists.',
+    };
+  }
+
+  if (action.mode !== undefined) {
+    notes.push('mode change only — no timing values touched');
+  }
+  if (action.rule !== undefined) {
+    notes.push('alert-rule change only — no signal timing touched');
+  }
+  if (action.debounceS !== undefined) {
+    notes.push(`debounce ${String(action.debounceS)} s`);
+  }
+
+  return {
+    ok: true,
+    text:
+      notes.length > 0
+        ? `${notes.join(', ')}; inside the configured limits.`
+        : 'No parameters to check.',
+  };
+}
+
 export type Validation = { ok: true; value: AiProposal } | { ok: false; reason: string };
 
 const ALLOWED_KEYS = new Set([
@@ -82,11 +127,16 @@ function inRange(value: unknown, range: [number, number]): value is number {
  * Validates a model response against the junction it was asked about.
  * `def` is the junction definition, so a phase the junction does not define is
  * rejected rather than clamped into range.
+ *
+ * `mode` matters: under adaptive or AI control the green comes from the
+ * measured flow and the fixed-time plan is only a fallback before any flow has
+ * been measured, so a change to thru or left would be a change to nothing.
  */
 export function validateProposal(
   raw: unknown,
   def: JunctionDef,
-  bounds: Bounds = DEFAULT_BOUNDS
+  bounds: Bounds = DEFAULT_BOUNDS,
+  mode?: Mode
 ): Validation {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return { ok: false, reason: 'proposal was not an object' };
@@ -97,6 +147,18 @@ export function validateProposal(
     if (!ALLOWED_KEYS.has(key)) {
       return { ok: false, reason: `unknown field: ${key}` };
     }
+  }
+
+  if (
+    mode !== undefined &&
+    modeIsAdaptive(mode) &&
+    (record.thru !== undefined || record.left !== undefined)
+  ) {
+    return {
+      ok: false,
+      reason:
+        'thru and left have no effect under adaptive or AI control; propose minGreen, maxGreen or preferredPhase instead',
+    };
   }
 
   const value: AiProposal = {};

@@ -3,7 +3,7 @@ import pool from '../../../config/db';
 import { InboxModel } from '../../../models/inbox.model';
 import { ExperimentRunner, seedFrom } from '../../../engine/experimentRunner';
 import { simServer } from '../../../engine/simServer';
-import { safetyCheck } from '../analysers/runner';
+import { safetyCheck } from '../safety';
 import { detectLanguage } from '../../i18n/language';
 import { requireJunction } from './lookup';
 import { ToolError, objectSchema, type ToolDefinition, type ToolOutput } from './types';

@@ -34,7 +34,7 @@
 import { clamp, fmtClock } from './helpers';
 import { CONTROL } from './constants';
 import { makeVeh } from './vehicles';
-import type { LogEntry, LogTag, Move, Phase, SimState } from './types';
+import type { LogEntry, LogTag, Mode, Move, Phase, SimState } from './types';
 
 /** The fixed plan for a phase: the "thru" or "left" timing from the database. */
 export function planDur(S: SimState, pIdx: number = S.ctl.phase): number {
@@ -42,8 +42,13 @@ export function planDur(S: SimState, pIdx: number = S.ctl.phase): number {
 }
 
 /** The controller adapts in both adaptive modes; `ai` only changes its inputs. */
+/** Whether a mode plans its greens from the measured flow rather than a fixed time. */
+export function modeIsAdaptive(mode: Mode): boolean {
+  return mode === 'actuated' || mode === 'ai';
+}
+
 export function isAdaptive(S: SimState): boolean {
-  return S.ctl.mode === 'actuated' || S.ctl.mode === 'ai';
+  return modeIsAdaptive(S.ctl.mode);
 }
 
 function serves(ph: Phase, leg: number, mv: Move): boolean {

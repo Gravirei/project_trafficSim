@@ -2469,6 +2469,11 @@
         "ja": "Written by the AI in Japanese.",
         "zh": "Written by the AI in Chinese.",
         "ko": "Written by the AI in Korean."
+      },
+      "review": {
+        "title": "{code} · change {change}",
+        "whyWait": "Average wait {avgWait} s, longest {maxWait} s",
+        "whyQueue": "{queue} vehicles queued across {approaches} approaches"
       }
     },
     "maintainers": {

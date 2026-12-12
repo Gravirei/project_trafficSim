@@ -1,16 +1,23 @@
 import { AiModel } from '../../models/ai.model';
+import { InboxModel, type SuggestionRow } from '../../models/inbox.model';
+import { ExperimentRunner, seedFrom, type VariantParams } from '../../engine/experimentRunner';
 import { chat, ProviderError } from './provider';
 import {
   boundsFromLimits,
   cooldownRemaining,
   planSteps,
+  safetyCheck,
   validateProposal,
   type AiProposal,
 } from './safety';
 import { mayApplyAutomatically, modelUsable, type Action, type Limits } from './agentConfig';
 import { logger } from '../../config/logger';
+import { text } from '../i18n/text';
+import { KEYS } from '../i18n/keys/inbox';
+import { detectLanguage } from '../i18n/language';
+import { modeIsAdaptive } from '../../engine/sim/controller';
 import type { ControllerAdapter } from '../../engine/controllerAdapter';
-import type { SimState } from '../../engine/sim/types';
+import type { Mode, SimState } from '../../engine/sim/types';
 
 export interface ReviewOutcome {
   junctionId: string;
@@ -21,6 +28,8 @@ export interface ReviewOutcome {
   applied: AiProposal;
   costUsd: number;
   decisionId?: string;
+  /** The inbox row a person may approve, when the AI was not allowed to apply. */
+  suggestionId?: string;
 }
 
 const SYSTEM_PROMPT = `You tune the parameters of a traffic signal controller.
@@ -36,6 +45,13 @@ Reply with a JSON object and nothing else. Every field is optional:
 
 Only suggest a change the data justifies. If nothing needs changing, reply
 with an empty object.`;
+
+/** What the mode means for the fields, so the model is not asked to guess. */
+function modeNote(mode: Mode): string {
+  return modeIsAdaptive(mode)
+    ? '\nThis junction is under adaptive control, where the green comes from the measured flow: thru and left have no effect there, so do not propose them. Only minGreen, maxGreen and preferredPhase change anything.'
+    : '';
+}
 
 /** The state the model is shown. Also stored, so a decision can be replayed. */
 export function buildInputState(S: SimState): Record<string, unknown> {
@@ -152,6 +168,147 @@ async function applyTiming(
   return { applied };
 }
 
+/** How long a sandbox comparison runs for, in simulated seconds. */
+const REVIEW_TEST_SECONDS = 900;
+
+/**
+ * The simulator comparison that goes on the suggestion.
+ *
+ * The sandbox reproduces a junction in fixed or actuated control, so a change
+ * to the plan or the green bounds can be measured. It cannot reproduce AI mode
+ * or a phase preference, and says so rather than attaching a number that means
+ * nothing.
+ */
+async function sandboxTest(
+  S: SimState,
+  proposal: AiProposal
+): Promise<{ test: unknown; testReason: string | null }> {
+  const noTest = (reason: string) => ({ test: null, testReason: reason });
+
+  if (S.ctl.mode === 'ai') {
+    return noTest('this junction is in AI mode, which the sandbox cannot run');
+  }
+  if (S.ctl.mode === 'manual') {
+    return noTest('a junction held in manual cannot be compared in the simulator');
+  }
+  const comparable = ['thru', 'left', 'minGreen', 'maxGreen'] as const;
+  if (!comparable.some((param) => proposal[param] !== undefined)) {
+    return noTest('a phase preference cannot be compared in the single-junction simulator');
+  }
+
+  const current: VariantParams = {
+    thru: S.G.thru,
+    left: S.G.left,
+    minGreen: S.G.minGreen,
+    maxGreen: S.G.maxGreen,
+  };
+  const proposed: VariantParams = { ...current };
+  for (const param of comparable) {
+    const value = proposal[param];
+    if (value !== undefined) proposed[param] = value;
+  }
+
+  try {
+    const variant = await ExperimentRunner.runVariant({
+      junctionId: S.J.id,
+      name: `Review check: ${S.J.code}`,
+      seed: seedFrom(`${S.J.id}:review`),
+      durationS: REVIEW_TEST_SECONDS,
+      demand: S.G.demand,
+      current: { mode: S.ctl.mode, params: current },
+      proposed: { mode: S.ctl.mode, params: proposed },
+      createdBy: 1,
+    });
+    return {
+      test: {
+        experimentId: variant.experimentId,
+        now: {
+          avgWait: variant.current.avgWait,
+          p95Queue: variant.current.p95Queue,
+          served: variant.current.served,
+        },
+        proposed: {
+          avgWait: variant.proposed.avgWait,
+          p95Queue: variant.proposed.p95Queue,
+          served: variant.proposed.served,
+        },
+        changePct:
+          variant.current.avgWait > 0
+            ? ((variant.proposed.avgWait - variant.current.avgWait) / variant.current.avgWait) * 100
+            : 0,
+      },
+      testReason: null,
+    };
+  } catch (err) {
+    logger.warn({ err, junction: S.J.id }, 'review variant run failed');
+    return noTest(
+      err instanceof Error ? err.message : 'the simulator could not run this comparison'
+    );
+  }
+}
+
+/**
+ * Puts a proposal the AI may not apply into the Agent inbox, so it reaches a
+ * person instead of ending in the decision log.
+ *
+ * The key is the junction and the parameters, not the values: a second review
+ * that proposes something else for the same parameter updates the open row
+ * rather than adding a second one to decide between.
+ */
+async function raiseSuggestion(
+  S: SimState,
+  proposal: AiProposal,
+  limits: Limits
+): Promise<SuggestionRow> {
+  const action: Record<string, number> = {};
+  for (const param of ['thru', 'left', 'minGreen', 'maxGreen', 'preferredPhase'] as const) {
+    const value = proposal[param];
+    if (value !== undefined) action[param] = value;
+  }
+
+  const change = Object.entries(action)
+    .map(([param, value]) => `${param} ${value}${param === 'preferredPhase' ? '' : ' s'}`)
+    .join(', ');
+  const title = `${S.J.code} · change ${change}`;
+
+  const avgWait = S.stats.served > 0 ? Math.round((S.stats.waitSum / S.stats.served) * 10) / 10 : 0;
+  const maxWait = Math.round(S.stats.waitMax * 10) / 10;
+  const queue = S.vehs.filter((v) => v.s < v.path.stopS).length;
+  const why = [
+    `Average wait ${avgWait} s, longest ${maxWait} s`,
+    `${queue} vehicles queued across ${S.J.legs.length} approaches`,
+  ];
+  const whyI18n = [
+    text(KEYS.review.whyWait, why[0], { avgWait, maxWait }),
+    text(KEYS.review.whyQueue, why[1], { queue, approaches: S.J.legs.length }),
+  ];
+  // The model's own sentence cannot be keyed; the row says which language it
+  // is in, and the console says so when that is not the reader's.
+  const reasoning = proposal.reasoning?.trim();
+  if (reasoning) why.push(reasoning);
+
+  const { test, testReason } = await sandboxTest(S, proposal);
+
+  return InboxModel.upsertSuggestion({
+    key: `review:${S.J.id}:${Object.keys(action).sort().join('+')}`,
+    kind: 'timing',
+    junctionIds: [S.J.id],
+    title,
+    titleI18n: text(KEYS.review.title, title, { code: S.J.code, change }),
+    why,
+    whyI18n,
+    action,
+    test,
+    testReason,
+    safety: safetyCheck(action, limits),
+    confidence: 0.6,
+    risk: 'medium',
+    source: 'review',
+    analysisLanguage: reasoning ? detectLanguage(reasoning) : null,
+    expiresAt: new Date(Date.now() + 6 * 3_600_000),
+  });
+}
+
 /**
  * One review of one junction.
  *
@@ -204,7 +361,7 @@ export async function reviewJunction(
       apiKey: config.apiKey,
       model: config.model,
       modelMeta: config.modelMeta[config.model],
-      system: SYSTEM_PROMPT,
+      system: SYSTEM_PROMPT + modeNote(S.ctl.mode),
       user: JSON.stringify(inputState),
     });
     content = response.content;
@@ -250,7 +407,7 @@ export async function reviewJunction(
     return { ...empty, reason: 'malformed response', costUsd };
   }
 
-  const validation = validateProposal(parsed, S.J, boundsFromLimits(config.limits));
+  const validation = validateProposal(parsed, S.J, boundsFromLimits(config.limits), S.ctl.mode);
   if (!validation.ok) {
     await AiModel.recordDecision({
       junctionId,
@@ -308,15 +465,17 @@ export async function reviewJunction(
   }
 
   if (!(wantsTiming && mayApply.timing) && !(wantsPrefer && mayApply.prefer)) {
-    // Suggest only, or the policy for this action is not Auto: the proposal is
-    // recorded and nothing changes.
-    await AiModel.recordDecision({
+    // Suggest only, or the policy for this action is not Auto: the proposal
+    // waits in the Agent inbox for a person, and the decision log says so
+    // rather than claiming a change that never happened.
+    const suggestion = await raiseSuggestion(S, proposal, config.limits);
+    const decisionId = await AiModel.recordDecision({
       junctionId,
       inputState,
       proposed: proposal,
       applied: {},
-      accepted: true,
-      rejectReason: 'proposed only: autonomy or policy does not allow this action to be applied',
+      accepted: false,
+      rejectReason: 'awaiting approval',
       reasoning: proposal.reasoning ?? null,
       promptTokens,
       outputTokens,
@@ -325,7 +484,16 @@ export async function reviewJunction(
       costSource,
       latencyMs,
     });
-    return { junctionId, accepted: false, proposal, applied: {}, costUsd, reason: 'proposed only' };
+    return {
+      junctionId,
+      accepted: false,
+      proposal,
+      applied: {},
+      costUsd,
+      decisionId,
+      suggestionId: suggestion.id,
+      reason: 'awaiting approval',
+    };
   }
 
   const wait = cooldownRemaining(

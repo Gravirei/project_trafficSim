@@ -4,6 +4,7 @@ import { InboxModel } from '../../../models/inbox.model';
 import { ExperimentRunner, seedFrom } from '../../../engine/experimentRunner';
 import { simServer } from '../../../engine/simServer';
 import { boundsFromLimits, type Limits } from '../agentConfig';
+import { safetyCheck } from '../safety';
 import { logger } from '../../../config/logger';
 import { text } from '../../i18n/text';
 import { KEYS } from '../../i18n/keys/inbox';
@@ -43,50 +44,6 @@ export interface AnalyserRunResult {
   incidents: number;
   suggestions: number;
   briefed: boolean;
-}
-
-/** What an approval would do, checked against the configured limits. */
-export function safetyCheck(
-  action: Record<string, unknown>,
-  limits: Limits
-): { ok: boolean; text: string } {
-  const bounds = boundsFromLimits(limits);
-  const notes: string[] = [];
-
-  for (const key of ['thru', 'left', 'minGreen', 'maxGreen'] as const) {
-    const value = action[key];
-    if (value === undefined) continue;
-    const range = key === 'left' ? bounds.leftRange : bounds.thruRange;
-    if (typeof value !== 'number' || value < range[0] || value > range[1]) {
-      return { ok: false, text: `${key} ${String(value)} is outside ${range[0]}–${range[1]} s` };
-    }
-    notes.push(`${key} ${value} s`);
-  }
-
-  if (action.wave !== undefined) {
-    return {
-      ok: true,
-      text: 'Corridor offsets only — no signal timing is touched, and nothing is applied until coordinated control exists.',
-    };
-  }
-
-  if (action.mode !== undefined) {
-    notes.push('mode change only — no timing values touched');
-  }
-  if (action.rule !== undefined) {
-    notes.push('alert-rule change only — no signal timing touched');
-  }
-  if (action.debounceS !== undefined) {
-    notes.push(`debounce ${String(action.debounceS)} s`);
-  }
-
-  return {
-    ok: true,
-    text:
-      notes.length > 0
-        ? `${notes.join(', ')}; inside the configured limits.`
-        : 'No parameters to check.',
-  };
 }
 
 async function fetchAlerts(from: Date, includeMuted: boolean): Promise<AlertSample[]> {

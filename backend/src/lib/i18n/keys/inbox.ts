@@ -51,6 +51,12 @@ export const KEYS = {
     title: 'server.inbox.workOrder.title',
     why: 'server.inbox.workOrder.why',
   },
+  /** The suggestion an AI review left for a person to approve. */
+  review: {
+    title: 'server.inbox.review.title',
+    whyWait: 'server.inbox.review.whyWait',
+    whyQueue: 'server.inbox.review.whyQueue',
+  },
   /** What an AI decision row is called in the inbox. */
   decision: {
     title: 'server.inbox.decision.title',

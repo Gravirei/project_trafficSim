@@ -8,7 +8,8 @@ import { alertEngine } from '../engine/alertEngine';
 import { simServer } from '../engine/simServer';
 import { executeCommand } from '../lib/commands/service';
 import { draftWorkOrder } from '../lib/inbox/workOrder';
-import { safetyCheck, writeBriefing } from '../lib/ai/analysers/runner';
+import { writeBriefing } from '../lib/ai/analysers/runner';
+import { safetyCheck } from '../lib/ai/safety';
 import { revertApplied } from '../lib/ai/revert';
 import { canControlJunction, controllableJunctionIds } from '../lib/access';
 import type { Role } from '../models/user.model';
@@ -211,7 +212,7 @@ async function applyAction(
     }
   }
 
-  for (const param of ['minGreen', 'maxGreen'] as const) {
+  for (const param of ['minGreen', 'maxGreen', 'preferredPhase'] as const) {
     const value = action[param];
     if (typeof value !== 'number') continue;
     const current = simServer.greenBounds(junctionId)?.[param] ?? null;

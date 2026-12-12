@@ -2469,6 +2469,11 @@
         "ja": "AI가 일본어로 작성한 내용입니다.",
         "zh": "AI가 중국어로 작성한 내용입니다.",
         "ko": "AI가 한국어로 작성한 내용입니다."
+      },
+      "review": {
+        "title": "{code} · 변경 {change}",
+        "whyWait": "평균 대기 {avgWait}초, 최대 {maxWait}초",
+        "whyQueue": "{approaches}개 접근로에 {queue}대 대기 중"
       }
     },
     "maintainers": {

@@ -3,7 +3,7 @@ import { findJunctionIncidents } from '../src/lib/ai/analysers/junctionIncident'
 import { findModeMismatches } from '../src/lib/ai/analysers/modeMismatch';
 import { findMaxOuts } from '../src/lib/ai/analysers/maxOut';
 import { buildBriefing } from '../src/lib/ai/analysers/briefing';
-import { safetyCheck } from '../src/lib/ai/analysers/runner';
+import { safetyCheck } from '../src/lib/ai/safety';
 import { DEFAULT_LIMITS } from '../src/lib/ai/agentConfig';
 import type { AlertSample, JunctionSample } from '../src/lib/ai/analysers/types';
 

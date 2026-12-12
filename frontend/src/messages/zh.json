@@ -2469,6 +2469,11 @@
         "ja": "此内容由 AI 以日语撰写。",
         "zh": "此内容由 AI 以中文撰写。",
         "ko": "此内容由 AI 以韩语撰写。"
+      },
+      "review": {
+        "title": "{code} · 更改 {change}",
+        "whyWait": "平均等待 {avgWait} 秒，最长 {maxWait} 秒",
+        "whyQueue": "{approaches} 个方向共有 {queue} 辆车排队"
       }
     },
     "maintainers": {
