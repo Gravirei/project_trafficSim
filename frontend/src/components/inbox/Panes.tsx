@@ -8,7 +8,6 @@ import { ChartCanvas } from '@/components/charts/ChartCanvas';
 import { RULE_COLORS } from '@/components/charts/theme';
 import { renderMarkdown } from '@/components/agent/markdown';
 import { useAgent } from '@/components/agent/AgentContext';
-import { useSession } from '@/components/auth/SessionProvider';
 import { useServerText } from '@/lib/i18n/serverText';
 import { WaveDiagram } from './WaveDiagram';
 import type { ApiInboxItemDetail, ApiServerText } from '@/lib/api/types';
@@ -255,12 +254,12 @@ interface TestResult {
 }
 
 export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps) {
-  const { session } = useSession();
   const t = useTranslations('inbox');
   const format = useFormatter();
   const labels = useInboxLabels();
   const serverText = useServerText();
-  const mayDecide = session?.user.role === 'ADMIN';
+  // What this account may decide is the server's answer, not the role it holds.
+  const mayDecide = detail.act?.allowed ?? false;
   const data = detail.data;
   const why = (data.why as string[]) ?? [];
   const whyI18n = (data.whyI18n as ApiServerText[] | null) ?? [];
@@ -372,7 +371,7 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
 
       {waiting && !mayDecide ? (
         <div className="acts">
-          <span className="note">{t('suggestion.adminOnly')}</span>
+          <span className="note">{t('suggestion.adminDecides')}</span>
           <AskAi question="What needs my attention?" itemId={detail.id} />
         </div>
       ) : waiting ? (
@@ -467,7 +466,6 @@ interface Series {
 }
 
 export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
-  const { session } = useSession();
   const t = useTranslations('inbox');
   const format = useFormatter();
   const labels = useInboxLabels();
@@ -479,10 +477,9 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
   const [draft, setDraft] = useState(String(data.draftWorkOrder ?? ''));
   const [team, setTeam] = useState(TEAMS[0].value);
   const [note, setNote] = useState('');
-  // A maintainer who may take control of a junction may close what happened
-  // there and send a work order for it; the server decides either way.
-  const mayDecide =
-    session?.user.role === 'ADMIN' || (session?.permissions ?? []).includes('control');
+  // Closing what happened in their zones and sending a work order for it is a
+  // maintainer's to do; the server says whether this account may.
+  const mayDecide = detail.act?.allowed ?? false;
   const closedNote = data.closedNote ? String(data.closedNote) : null;
   const closedBy = data.closedBy ? String(data.closedBy) : null;
   const bucket = labels.bucket(series.bucket);
@@ -602,6 +599,11 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
             </button>
             {error && <span className="err">{error}</span>}
           </div>
+        </div>
+      ) : open && !mayDecide ? (
+        <div className="acts">
+          <span className="note">{t('incident.adminDecides')}</span>
+          <AskAi question="What needs my attention?" itemId={detail.id} />
         </div>
       ) : (
         <div className="acts">

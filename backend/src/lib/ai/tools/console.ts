@@ -2,6 +2,7 @@ import { z } from 'zod';
 import pool from '../../../config/db';
 import { AiModel } from '../../../models/ai.model';
 import { InboxListModel, type Folder } from '../../../models/inboxList.model';
+import { viewerFor } from '../../inbox/viewer';
 import { deviceSimulator } from '../../../engine/deviceSimulator';
 import { listMaintainers, maintainerDetail } from '../../maintainers/roster';
 import { coverage, schedule } from '../../maintainers/service';
@@ -295,16 +296,16 @@ const listInboxTool: ToolDefinition = {
     'triage',
   ],
   async run(ctx, args): Promise<ToolOutput> {
+    const viewer = await viewerFor({ id: ctx.userId, role: ctx.role });
     const list = await InboxListModel.list({
-      junctionIds: ctx.junctionIds,
+      viewer,
       folder: args.folder as Folder,
       query: '',
       cursor: 0,
-      userId: ctx.userId,
       limit: args.limit,
       read: new Set<string>(),
     });
-    const counts = await InboxListModel.counts(ctx.junctionIds, ctx.userId);
+    const counts = await InboxListModel.counts(viewer);
     return {
       folder: args.folder,
       needsYou: counts.needsYou,

@@ -6,6 +6,7 @@ import pool from '../src/config/db';
 import { env } from '../src/config/env';
 import { InboxModel } from '../src/models/inbox.model';
 import { InboxListModel } from '../src/models/inboxList.model';
+import type { Viewer } from '../src/lib/inbox/canAct';
 import { acquireDbLock, releaseDbLock } from './helpers/dbLock';
 
 /** The suites that share the database take a lock, so a hook may wait for another suite. */
@@ -19,8 +20,14 @@ jest.setTimeout(900_000);
 let adminToken = '';
 let maintainerToken = '';
 let maintainerId = 0;
-/** The account whose notices the model-level list calls show; it has none. */
-const readerId = 0;
+/** An administrator reads everything; a maintainer reads their own zones. */
+const adminViewer: Viewer = { id: 0, role: 'ADMIN', junctionIds: null, permissions: [] };
+let scopedViewer: Viewer = {
+  id: 0,
+  role: 'MAINTAINER',
+  junctionIds: [],
+  permissions: ['control', 'timing'],
+};
 let t01 = '';
 let t02 = '';
 /** A junction in another zone: T01 and T02 are both in West. */
@@ -58,6 +65,7 @@ beforeAll(async () => {
      SELECT $1, subsystem_id FROM junction_subsystem WHERE junction_id = $2`,
     [maintainerId, t01]
   );
+  scopedViewer = { ...scopedViewer, id: maintainerId, junctionIds: [t01] };
 });
 
 beforeEach(async () => {
@@ -122,25 +130,23 @@ describe('the merged inbox list', () => {
     await seed();
 
     const need = await InboxListModel.list({
-      junctionIds: null,
+      viewer: adminViewer,
       folder: 'need',
       query: '',
       cursor: 0,
       limit: 20,
       read: noRead,
-      userId: readerId,
     });
-    expect(need.items.map((item) => item.kind)).toEqual(['suggestion']);
-    expect(need.items[0].state).toBe('needs-approval');
+    expect(need.items.map((item) => item.kind).sort()).toEqual(['incident', 'suggestion']);
+    expect(need.items.find((item) => item.kind === 'suggestion')?.state).toBe('needs-approval');
 
     const all = await InboxListModel.list({
-      junctionIds: null,
+      viewer: adminViewer,
       folder: 'all',
       query: '',
       cursor: 0,
       limit: 20,
       read: noRead,
-      userId: readerId,
     });
     // The unmuted alert at T01 and the one at T02, the incident and the
     // suggestion — but not the muted one, which is summarised instead.
@@ -149,13 +155,12 @@ describe('the merged inbox list', () => {
     expect(all.muted).toMatchObject({ count: 1, incidentTitle: 'Several alerts at T01' });
 
     const alerts = await InboxListModel.list({
-      junctionIds: null,
+      viewer: adminViewer,
       folder: 'alert',
       query: '',
       cursor: 0,
       limit: 20,
       read: noRead,
-      userId: readerId,
     });
     expect(alerts.items).toHaveLength(3);
     expect(alerts.items.filter((item) => item.muted)).toHaveLength(1);
@@ -165,13 +170,12 @@ describe('the merged inbox list', () => {
   it('searches across the title, the preview and the junction codes', async () => {
     await seed();
     const found = await InboxListModel.list({
-      junctionIds: null,
+      viewer: adminViewer,
       folder: 'all',
       query: 't02',
       cursor: 0,
       limit: 20,
       read: noRead,
-      userId: readerId,
     });
     expect(found.items).toHaveLength(1);
     expect(found.items[0].junctions).toEqual(['T02']);
@@ -179,33 +183,33 @@ describe('the merged inbox list', () => {
 
   it('counts the folders and the unread items', async () => {
     await seed();
-    const counts = await InboxListModel.counts(null, 1);
-    expect(counts.needsYou).toBe(1);
+    const counts = await InboxListModel.counts(adminViewer);
+    // The waiting suggestion and the open incident both need an administrator.
+    expect(counts.needsYou).toBe(2);
     expect(counts.total.suggestion).toBe(1);
     expect(counts.total.incident).toBe(1);
     expect(counts.total.alert).toBe(3);
-    expect(counts.total.need).toBe(1);
+    expect(counts.total.need).toBe(2);
     // The muted alert is not counted in "all", so all = 1 + 1 + 2.
     expect(counts.total.all).toBe(4);
-    expect(counts.unread.need).toBe(1);
+    expect(counts.unread.need).toBe(2);
     expect(counts.next?.title).toBe('More green at T01');
   });
 
   it('shows a maintainer only their own junctions', async () => {
     await seed();
     const scoped = await InboxListModel.list({
-      junctionIds: [t01],
+      viewer: scopedViewer,
       folder: 'all',
       query: '',
       cursor: 0,
       limit: 20,
       read: noRead,
-      userId: readerId,
     });
     expect(scoped.items.every((item) => item.junctions.every((code) => code === 'T01'))).toBe(true);
     expect(scoped.items.some((item) => item.junctions.includes('T02'))).toBe(false);
 
-    const counts = await InboxListModel.counts([t01], maintainerId);
+    const counts = await InboxListModel.counts(scopedViewer);
     expect(counts.total.alert).toBe(2);
   });
 
@@ -219,28 +223,26 @@ describe('the merged inbox list', () => {
     ]);
 
     const scoped = await InboxListModel.list({
-      junctionIds: [t01],
+      viewer: scopedViewer,
       folder: 'need',
       query: '',
       cursor: 0,
       limit: 20,
       read: noRead,
-      userId: readerId,
     });
-    expect(scoped.items).toHaveLength(0);
+    expect(scoped.items.some((item) => item.kind === 'suggestion')).toBe(false);
 
     // A network-wide item touches no junction at all, so it is not theirs either.
     await pool.query("UPDATE suggestion SET junction_ids = '{}' WHERE id = $1", [suggestionId]);
     const networkWide = await InboxListModel.list({
-      junctionIds: [t01],
+      viewer: scopedViewer,
       folder: 'need',
       query: '',
       cursor: 0,
       limit: 20,
       read: noRead,
-      userId: readerId,
     });
-    expect(networkWide.items).toHaveLength(0);
+    expect(networkWide.items.some((item) => item.kind === 'suggestion')).toBe(false);
   });
 
   it('hides a snoozed suggestion until its hour has passed', async () => {
@@ -248,15 +250,14 @@ describe('the merged inbox list', () => {
     await InboxModel.snoozeSuggestion(suggestionId, 1, 60);
 
     const hidden = await InboxListModel.list({
-      junctionIds: null,
+      viewer: adminViewer,
       folder: 'need',
       query: '',
       cursor: 0,
       limit: 20,
       read: noRead,
-      userId: readerId,
     });
-    expect(hidden.items).toHaveLength(0);
+    expect(hidden.items.some((item) => item.kind === 'suggestion')).toBe(false);
 
     // Once the hour has passed it is waiting again, with no job to run.
     await pool.query(
@@ -264,16 +265,15 @@ describe('the merged inbox list', () => {
       [suggestionId]
     );
     const back = await InboxListModel.list({
-      junctionIds: null,
+      viewer: adminViewer,
       folder: 'need',
       query: '',
       cursor: 0,
       limit: 20,
       read: noRead,
-      userId: readerId,
     });
-    expect(back.items).toHaveLength(1);
-    expect(back.items[0].state).toBe('needs-approval');
+    const waiting = back.items.find((item) => item.kind === 'suggestion');
+    expect(waiting?.state).toBe('needs-approval');
   });
 
   it('marks a page as read', async () => {
@@ -292,13 +292,14 @@ describe('the inbox routes', () => {
       .get('/api/inbox?folder=need')
       .set('Authorization', `Bearer ${adminToken}`);
     expect(list.status).toBe(200);
-    expect(list.body.data.items).toHaveLength(1);
+    // The waiting suggestion and the open incident are both an administrator's.
+    expect(list.body.data.items).toHaveLength(2);
 
     const counts = await request(app)
       .get('/api/inbox/counts')
       .set('Authorization', `Bearer ${adminToken}`);
     expect(counts.status).toBe(200);
-    expect(counts.body.data.needsYou).toBe(1);
+    expect(counts.body.data.needsYou).toBe(2);
   });
 
   it('refuses an item outside the caller’s scope', async () => {

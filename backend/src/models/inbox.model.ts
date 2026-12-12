@@ -1,5 +1,6 @@
 import pool from '../config/db';
 import type { I18nText } from '../lib/i18n/text';
+import { canAct, type Viewer } from '../lib/inbox/canAct';
 
 /**
  * The Agent inbox: incidents, suggestions, briefings and their read state.
@@ -364,17 +365,36 @@ export const InboxModel = {
   },
 
   /** The newest suggestion waiting for a decision, for the bot's nudge. */
-  async newestPending(junctionIds: string[] | null): Promise<{ id: string; title: string } | null> {
+  /**
+   * The newest waiting suggestion this account could decide, so a nudge links
+   * to something the person can actually resolve.
+   */
+  async newestActionable(viewer: Viewer): Promise<{ id: string; title: string } | null> {
     const params: unknown[] = [];
     const scope =
-      junctionIds === null ? '' : `AND junction_ids && $${params.push(junctionIds)}::text[]`;
-    const result = await pool.query<{ id: string; title: string }>(
-      `SELECT id, title FROM suggestion WHERE status = 'pending' ${scope}
-        ORDER BY created_at DESC LIMIT 1`,
+      viewer.junctionIds === null
+        ? ''
+        : `AND junction_ids && $${params.push(viewer.junctionIds)}::text[]`;
+    const result = await pool.query<{
+      id: string;
+      title: string;
+      action: Record<string, unknown> | null;
+      junction_ids: string[];
+    }>(
+      `SELECT id, title, action, junction_ids FROM suggestion WHERE status = 'pending' ${scope}
+        ORDER BY created_at DESC LIMIT 50`,
       params
     );
-    const row = result.rows[0];
-    return row ? { id: String(row.id), title: String(row.title) } : null;
+    for (const row of result.rows) {
+      const acts = canAct(viewer, {
+        kind: 'suggestion',
+        open: true,
+        action: row.action ?? {},
+        junctionIds: row.junction_ids ?? [],
+      });
+      if (acts) return { id: String(row.id), title: String(row.title) };
+    }
+    return null;
   },
 
   async decideSuggestion(

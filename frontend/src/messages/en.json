@@ -1788,7 +1788,8 @@
       "waveBlocked": "Applying a green wave needs coordinated control, which this build does not have.",
       "undoWindow": "Undo from the audit log for 24 h.",
       "reasonPlaceholder": "Reason (kept in the audit log)",
-      "reasonLabel": "Reason for rejecting"
+      "reasonLabel": "Reason for rejecting",
+      "adminDecides": "An admin decides this."
     },
     "wave": {
       "ariaLabel": "Time-space diagram for a green wave on {road}",
@@ -1807,7 +1808,8 @@
       "close": "Close incident",
       "closeNote": "What was done",
       "closedNote": "What was done: “{note}”",
-      "closedByNote": "{name} closed it: “{note}”"
+      "closedByNote": "{name} closed it: “{note}”",
+      "adminDecides": "An admin decides this."
     },
     "team": {
       "fieldA": "Field team A",

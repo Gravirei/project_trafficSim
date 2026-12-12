@@ -1788,7 +1788,8 @@
       "waveBlocked": "그린 웨이브 적용에는 연계 제어가 필요한데, 이 빌드에는 없습니다.",
       "undoWindow": "24시간 이내에는 감사 로그에서 되돌릴 수 있습니다.",
       "reasonPlaceholder": "사유(감사 로그에 기록됨)",
-      "reasonLabel": "거부 사유"
+      "reasonLabel": "거부 사유",
+      "adminDecides": "관리자가 결정합니다."
     },
     "wave": {
       "ariaLabel": "{road} 그린 웨이브의 시공간 다이어그램",
@@ -1807,7 +1808,8 @@
       "close": "장애 종료",
       "closeNote": "조치 내용",
       "closedNote": "조치: “{note}”",
-      "closedByNote": "{name}님이 종료했습니다: “{note}”"
+      "closedByNote": "{name}님이 종료했습니다: “{note}”",
+      "adminDecides": "관리자가 결정합니다."
     },
     "team": {
       "fieldA": "현장팀 A",

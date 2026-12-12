@@ -5,9 +5,10 @@ import { InboxNoticeModel } from '../models/inboxNotice.model';
 import { InboxDetailModel, InboxListModel, FOLDERS } from '../models/inboxList.model';
 import { AiModel } from '../models/ai.model';
 import { AuditModel } from '../models/audit.model';
-import { UserModel } from '../models/user.model';
 import { draftWorkOrder } from '../lib/inbox/workOrder';
-import { approveSuggestion, isTimingOnly, rejectSuggestion } from '../lib/inbox/decide';
+import { approveSuggestion, rejectSuggestion } from '../lib/inbox/decide';
+import { whyNotAct } from '../lib/inbox/canAct';
+import { viewerFor } from '../lib/inbox/viewer';
 import { incidentActionRefusal, incidentRefusalText } from '../lib/inbox/incidentAccess';
 import { notifyAdmins } from '../lib/inbox/notify';
 import { actorName } from '../lib/timing/notify';
@@ -15,7 +16,6 @@ import { text } from '../lib/i18n/text';
 import { KEYS } from '../lib/i18n/keys/inbox';
 import { writeBriefing } from '../lib/ai/analysers/runner';
 import { revertApplied } from '../lib/ai/revert';
-import { controllableJunctionIds } from '../lib/access';
 import { authenticate, authorize, requireUsableAccount } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { asyncHandler, AppError } from '../lib/errors';
@@ -42,9 +42,8 @@ const listSchema = z.object({
 router.get(
   '/counts',
   asyncHandler(async (req: Request, res: Response) => {
-    const user = req.user!;
-    const junctionIds = await controllableJunctionIds(user.id, user.role);
-    res.json({ data: await InboxListModel.counts(junctionIds, user.id) });
+    const viewer = await viewerFor(req.user!);
+    res.json({ data: await InboxListModel.counts(viewer) });
   })
 );
 
@@ -55,22 +54,24 @@ router.get(
   asyncHandler(async (req: Request, res: Response) => {
     const user = req.user!;
     const { folder, q, cursor, limit } = req.query as unknown as z.infer<typeof listSchema>;
-    const [junctionIds, read] = await Promise.all([
-      controllableJunctionIds(user.id, user.role),
-      InboxModel.readSet(user.id),
-    ]);
+    const [viewer, read] = await Promise.all([viewerFor(user), InboxModel.readSet(user.id)]);
     const result = await InboxListModel.list({
-      junctionIds,
+      viewer,
       folder: folder as (typeof FOLDERS)[number],
       query: q ?? '',
       cursor,
       limit,
       read,
-      userId: user.id,
     });
     res.json({ data: result, meta: { folder, cursor, limit } });
   })
 );
+
+async function junctionIdsOf(kind: string, id: string): Promise<string[]> {
+  if (kind === 'suggestion') return (await InboxModel.getSuggestion(id))?.junction_ids ?? [];
+  if (kind === 'incident') return (await InboxModel.getIncident(id))?.junction_ids ?? [];
+  return [];
+}
 
 const itemParam = z.object({
   kind: z.enum(['suggestion', 'incident', 'alert', 'decision', 'briefing', 'notice']),
@@ -84,29 +85,35 @@ router.get(
   asyncHandler(async (req: Request, res: Response) => {
     const { kind, id } = req.params as z.infer<typeof itemParam>;
     const user = req.user!;
-    const junctionIds = await controllableJunctionIds(user.id, user.role);
-    const detail = await InboxDetailModel.get(kind, id, junctionIds, user.id);
+    const viewer = await viewerFor(user);
+    const detail = await InboxDetailModel.get(kind, id, viewer);
     if (!detail) throw new AppError(404, 'Item not found', 'NOT_FOUND');
 
-    // A suggestion this account may not approve is still readable; the panel
-    // says which permission it would need.
-    let approve: { allowed: boolean; reason?: string } | undefined;
-    if (kind === 'suggestion') {
-      const action = (detail as { data?: { action?: Record<string, unknown> } }).data?.action ?? {};
-      const timingOnly = isTimingOnly(action);
-      if (user.role === 'ADMIN') approve = { allowed: true };
-      else if (!timingOnly) approve = { allowed: false, reason: 'administrator' };
-      else {
-        const held = await UserModel.permissions(user.id);
-        const inZone = junctionIds === null || junctionIds.length > 0;
-        approve =
-          held.includes('timing') && inZone
-            ? { allowed: true }
-            : { allowed: false, reason: 'timing' };
-      }
-    }
+    // An item this account may not decide is still readable; the panel says
+    // who decides it.
+    const data = (detail as { data?: Record<string, unknown> }).data ?? {};
+    const item =
+      kind === 'suggestion'
+        ? {
+            kind,
+            open: String(data.status) === 'pending' || String(data.status) === 'snoozed',
+            action: (data.action as Record<string, unknown> | null) ?? {},
+            junctionIds: await junctionIdsOf(kind, id),
+          }
+        : kind === 'incident'
+          ? {
+              kind,
+              open: String(data.status) === 'open',
+              junctionIds: await junctionIdsOf(kind, id),
+            }
+          : { kind, open: false, junctionIds: [] };
+    const reason = whyNotAct(viewer, item);
+    const act = {
+      allowed: reason === null,
+      ...(reason && reason !== 'closed' ? { reason } : {}),
+    };
 
-    res.json({ data: { ...detail, ...(approve ? { approve } : {}) } });
+    res.json({ data: { ...detail, act } });
   })
 );
 

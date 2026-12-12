@@ -803,6 +803,7 @@ export interface ApiInboxItem {
   time: string;
   unread: boolean;
   state: string | null;
+  /** Waiting for this account to decide: it is open and this account may act. */
   need: boolean;
   muted: boolean;
 }
@@ -816,6 +817,8 @@ export interface ApiInboxList {
 export interface ApiInboxItemDetail {
   id: string;
   kind: ApiInboxKind;
+  /** Whether this account may decide the item, and who does when it may not. */
+  act?: { allowed: boolean; reason?: string };
   title: string;
   titleI18n?: ApiServerText | null;
   junctions: string[];

@@ -1788,7 +1788,8 @@
       "waveBlocked": "グリーンウェーブの適用には協調制御が必要ですが、このビルドにはありません。",
       "undoWindow": "24 時間以内なら監査ログから取り消せます。",
       "reasonPlaceholder": "理由（監査ログに記録されます）",
-      "reasonLabel": "却下の理由"
+      "reasonLabel": "却下の理由",
+      "adminDecides": "管理者が決定します。"
     },
     "wave": {
       "ariaLabel": "{road} のグリーンウェーブの時間距離図",
@@ -1807,7 +1808,8 @@
       "close": "インシデントをクローズ",
       "closeNote": "対応内容",
       "closedNote": "対応: 「{note}」",
-      "closedByNote": "{name} が閉じました: 「{note}」"
+      "closedByNote": "{name} が閉じました: 「{note}」",
+      "adminDecides": "管理者が決定します。"
     },
     "team": {
       "fieldA": "現場チーム A",

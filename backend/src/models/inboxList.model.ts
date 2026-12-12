@@ -2,6 +2,7 @@ import pool from '../config/db';
 import { InboxModel } from './inbox.model';
 import { InboxNoticeModel } from './inboxNotice.model';
 import { UserModel } from './user.model';
+import { canAct, type Viewer } from '../lib/inbox/canAct';
 import { text, type I18nText } from '../lib/i18n/text';
 import { KEYS as ALERT_KEYS } from '../lib/i18n/keys/alerts';
 import { KEYS as INBOX_KEYS } from '../lib/i18n/keys/inbox';
@@ -48,7 +49,9 @@ export interface InboxItem {
   time: string;
   unread: boolean;
   state: string | null;
-  /** Waiting for this account to decide. */
+  /** Still waiting for somebody to decide. */
+  open: boolean;
+  /** Waiting for this account to decide: open, and this account may act. */
   need: boolean;
   muted: boolean;
 }
@@ -135,6 +138,7 @@ interface Draft {
   junctionIds: string[];
   time: string;
   state: string | null;
+  open: boolean;
   need: boolean;
   muted: boolean;
 }
@@ -144,11 +148,9 @@ interface Draft {
  * bounded; folder totals are counted in SQL instead, so a folder holding
  * thousands of muted alerts still reports the right number.
  */
-async function collect(
-  junctionIds: string[] | null,
-  read: Set<string>,
-  userId: number
-): Promise<InboxItem[]> {
+async function collect(viewer: Viewer, read: Set<string>): Promise<InboxItem[]> {
+  const junctionIds = viewer.junctionIds;
+  const userId = viewer.id;
   const drafts: Draft[] = [];
 
   // Notices are addressed to one account, so the scope is the reader.
@@ -164,6 +166,7 @@ async function collect(
       junctionIds: row.junctionIds,
       time: row.createdAt,
       state: row.readAt === null ? 'unread' : 'read',
+      open: false,
       need: false,
       muted: false,
     });
@@ -183,6 +186,12 @@ async function collect(
     const id = String(row.id);
     const status = String(row.status);
     const waiting = status === 'pending' || status === 'snoozed';
+    const acts = canAct(viewer, {
+      kind: 'suggestion',
+      open: waiting,
+      action: (row.action as Record<string, unknown> | null) ?? {},
+      junctionIds: (row.junction_ids as string[]) ?? [],
+    });
     const why = (row.why as string[]) ?? [];
     drafts.push({
       id: `s:${id}`,
@@ -194,7 +203,8 @@ async function collect(
       junctionIds: (row.junction_ids as string[]) ?? [],
       time: iso(row.created_at),
       state: waiting ? 'needs-approval' : status,
-      need: waiting,
+      open: waiting,
+      need: acts,
       muted: false,
     });
   }
@@ -210,6 +220,11 @@ async function collect(
   for (const row of incidents.rows) {
     const id = String(row.id);
     const status = String(row.status);
+    const acts = canAct(viewer, {
+      kind: 'incident',
+      open: status === 'open',
+      junctionIds: (row.junction_ids as string[]) ?? [],
+    });
     drafts.push({
       id: `i:${id}`,
       kind: 'incident',
@@ -220,7 +235,8 @@ async function collect(
       junctionIds: (row.junction_ids as string[]) ?? [],
       time: iso(row.opened_at),
       state: status === 'open' ? null : status,
-      need: false,
+      open: status === 'open',
+      need: acts,
       muted: false,
     });
   }
@@ -246,6 +262,7 @@ async function collect(
       junctionIds: [String(row.junction_id)],
       time: iso(row.opened_at),
       state,
+      open: false,
       need: false,
       muted: row.muted === true,
     });
@@ -286,6 +303,7 @@ async function collect(
       junctionIds: row.junction_id === null ? [] : [String(row.junction_id)],
       time: iso(row.decided_at),
       state: hasApplied ? 'applied' : 'not-applied',
+      open: false,
       need: false,
       muted: false,
     });
@@ -309,6 +327,7 @@ async function collect(
       junctionIds: [],
       time: iso(row.created_at),
       state: null,
+      open: false,
       need: false,
       muted: false,
     });
@@ -338,6 +357,7 @@ async function collect(
         time: draft.time,
         unread: !read.has(`${kind}:${numericId}`),
         state: draft.state,
+        open: draft.open,
         need: draft.need,
         muted: draft.muted,
       };
@@ -347,8 +367,7 @@ async function collect(
 
 /** Whether an item has left the inbox's open state. */
 function isDone(item: InboxItem): boolean {
-  if (item.kind === 'suggestion') return !item.need && item.state !== 'snoozed';
-  if (item.kind === 'incident') return item.state !== null;
+  if (item.kind === 'suggestion' || item.kind === 'incident') return !item.open;
   return false;
 }
 
@@ -376,16 +395,16 @@ function inFolder(item: InboxItem, folder: Folder): boolean {
 
 export const InboxListModel = {
   async list(opts: {
-    junctionIds: string[] | null;
+    /** The account reading the inbox: its scope, its permissions, its notices. */
+    viewer: Viewer;
     folder: Folder;
     query: string;
     cursor: number;
     limit: number;
     read: Set<string>;
-    /** Whose notices to show; the reader of the inbox. */
-    userId: number;
   }): Promise<ListResult> {
-    const items = await collect(opts.junctionIds, opts.read, opts.userId);
+    const items = await collect(opts.viewer, opts.read);
+    const junctionIds = opts.viewer.junctionIds;
     const needle = opts.query.trim().toLowerCase();
     const matches = items.filter(
       (item) =>
@@ -410,7 +429,7 @@ export const InboxListModel = {
       }>(
         `SELECT COUNT(*)::text AS n, a.incident_id, i.title, i.title_i18n
            FROM alerts a LEFT JOIN incident i ON i.id = a.incident_id
-          WHERE a.muted ${scopeAny(params, opts.junctionIds, 'a.junction_id')}
+          WHERE a.muted ${scopeAny(params, junctionIds, 'a.junction_id')}
           GROUP BY a.incident_id, i.title, i.title_i18n
           ORDER BY COUNT(*) DESC LIMIT 1`,
         params
@@ -430,12 +449,15 @@ export const InboxListModel = {
   },
 
   /** Folder totals and unread counts, counted in SQL so they stay exact. */
-  async counts(junctionIds: string[] | null, userId: number): Promise<FolderCounts> {
+  async counts(viewer: Viewer): Promise<FolderCounts> {
+    const junctionIds = viewer.junctionIds;
+    const userId = viewer.id;
     const unreadSql = (kind: ItemKind) =>
       `NOT EXISTS (SELECT 1 FROM inbox_read r
                     WHERE r.user_id = $1 AND r.item_kind = '${kind}' AND r.item_id = t.id)`;
 
     // `$1` is the account; the scope parameters follow it.
+    const openParams: unknown[] = [userId];
     const suggestionParams: unknown[] = [userId];
     const suggestions = await pool.query<Record<string, unknown>>(
       `SELECT COUNT(*) FILTER (WHERE ${SUGGESTION_OPEN})::int AS open,
@@ -480,6 +502,35 @@ export const InboxListModel = {
 
     const noticeUnread = await InboxNoticeModel.countUnread(userId);
 
+    // "Needs you" is what this account could decide, not everything open.
+    const openRows = await pool.query<{
+      kind: string;
+      action: Record<string, unknown> | null;
+      junction_ids: string[];
+      unread: boolean;
+    }>(
+      `SELECT 'suggestion' AS kind, action, junction_ids,
+              NOT EXISTS (SELECT 1 FROM inbox_read r
+                           WHERE r.user_id = $1 AND r.item_kind = 'suggestion' AND r.item_id = t.id) AS unread
+         FROM suggestion t WHERE ${SUGGESTION_OPEN} ${scopeOverlap(openParams, junctionIds, 'junction_ids')}
+       UNION ALL
+       SELECT 'incident', NULL, junction_ids,
+              NOT EXISTS (SELECT 1 FROM inbox_read r
+                           WHERE r.user_id = $1 AND r.item_kind = 'incident' AND r.item_id = t.id)
+         FROM incident t WHERE status = 'open' ${scopeOverlap(openParams, junctionIds, 'junction_ids')}`,
+      openParams
+    );
+    const mine = openRows.rows.filter((row) =>
+      canAct(viewer, {
+        kind: row.kind,
+        open: true,
+        action: row.action,
+        junctionIds: row.junction_ids ?? [],
+      })
+    );
+    const needsYou = mine.length;
+    const unreadNeed = mine.filter((row) => row.unread).length;
+
     const s = suggestions.rows[0] ?? {};
     const i = incidents.rows[0] ?? {};
     const a = alerts.rows[0] ?? {};
@@ -494,9 +545,9 @@ export const InboxListModel = {
     const briefingTotal = num(b.total);
 
     return {
-      needsYou: openSuggestions,
+      needsYou,
       total: {
-        need: openSuggestions,
+        need: needsYou,
         all:
           openSuggestions +
           openIncidents +
@@ -512,7 +563,7 @@ export const InboxListModel = {
         done: num(s.done) + num(i.done),
       },
       unread: {
-        need: num(s.unread),
+        need: unreadNeed,
         all:
           num(s.unread) +
           num(i.unread) +
@@ -527,7 +578,7 @@ export const InboxListModel = {
         briefing: num(b.unread),
         done: 0,
       },
-      next: await InboxModel.newestPending(junctionIds),
+      next: await InboxModel.newestActionable(viewer),
     };
   },
 
@@ -608,12 +659,9 @@ export interface ItemDetail {
 }
 
 export const InboxDetailModel = {
-  async get(
-    kind: ItemKind,
-    numericId: string,
-    junctionIds: string[] | null,
-    userId: number
-  ): Promise<ItemDetail | null> {
+  async get(kind: ItemKind, numericId: string, viewer: Viewer): Promise<ItemDetail | null> {
+    const junctionIds = viewer.junctionIds;
+    const userId = viewer.id;
     const read = await InboxModel.readSet(userId);
     const codes = async (ids: string[]): Promise<string[]> => {
       if (ids.length === 0) return [];
@@ -643,7 +691,12 @@ export const InboxDetailModel = {
         junctions: await codes(row.junction_ids),
         time: row.created_at,
         state: row.status === 'pending' ? 'needs-approval' : row.status,
-        need: row.status === 'pending' || row.status === 'snoozed',
+        need: canAct(viewer, {
+          kind: 'suggestion',
+          open: row.status === 'pending' || row.status === 'snoozed',
+          action: row.action,
+          junctionIds: row.junction_ids,
+        }),
         unread: !read.has(`suggestion:${row.id}`),
         data: {
           suggestionKind: row.kind,
@@ -683,7 +736,11 @@ export const InboxDetailModel = {
         junctions: await codes(row.junction_ids),
         time: row.opened_at,
         state: row.status === 'open' ? null : row.status,
-        need: false,
+        need: canAct(viewer, {
+          kind: 'incident',
+          open: row.status === 'open',
+          junctionIds: row.junction_ids,
+        }),
         unread: !read.has(`incident:${row.id}`),
         data: {
           incidentKind: row.kind,

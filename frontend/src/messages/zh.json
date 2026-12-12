@@ -1788,7 +1788,8 @@
       "waveBlocked": "应用绿波需要协调控制，本版本不具备该功能。",
       "undoWindow": "24 小时内可在审计日志中撤销。",
       "reasonPlaceholder": "理由（记录在审计日志中）",
-      "reasonLabel": "拒绝理由"
+      "reasonLabel": "拒绝理由",
+      "adminDecides": "由管理员决定。"
     },
     "wave": {
       "ariaLabel": "{road} 绿波的时空图",
@@ -1807,7 +1808,8 @@
       "close": "关闭事件",
       "closeNote": "处理情况",
       "closedNote": "处理情况：“{note}”",
-      "closedByNote": "{name} 已关闭：“{note}”"
+      "closedByNote": "{name} 已关闭：“{note}”",
+      "adminDecides": "由管理员决定。"
     },
     "team": {
       "fieldA": "现场团队 A",

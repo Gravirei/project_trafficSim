@@ -621,7 +621,7 @@ describe('approving a timing suggestion', () => {
       .set('Authorization', `Bearer ${maintainerToken}`);
 
     expect(res.status).toBe(200);
-    expect(res.body.data.approve).toEqual({ allowed: false, reason: 'timing' });
+    expect(res.body.data.act).toEqual({ allowed: false, reason: 'timing' });
     await UserModel.setPermissions(maintainerId, [
       'control',
       'mode',
