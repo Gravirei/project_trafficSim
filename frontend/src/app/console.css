@@ -999,6 +999,12 @@
 .gw-console .toggle:disabled {
   opacity: 0.35;
 }
+/* A mode this account may not switch to: readable, with the reason on hover. */
+.gw-console .toggle[aria-disabled='true'] {
+  opacity: 0.45;
+  border-style: dashed;
+  cursor: not-allowed;
+}
 
 .gw-console .hud {
   display: grid;

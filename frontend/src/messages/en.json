@@ -482,7 +482,8 @@
       "fixed": "Fixed",
       "actuated": "Adaptive",
       "manual": "Manual",
-      "ai": "AI"
+      "ai": "AI",
+      "manualNeedsPermission": "Switching to manual needs the “Hold and advance phases in manual” permission. Without it you could not operate the junction once it is held."
     },
     "phase": "Phase",
     "advance": "Advance phase",
@@ -2133,8 +2134,8 @@
         "description": "Give green to an approach for an emergency vehicle."
       },
       "timing": {
-        "name": "Edit fixed timing plans",
-        "description": "Admins only for now."
+        "name": "Edit timing plans",
+        "description": "Change the green times and ranges for junctions in their zones. Granted per person; admins are told about every change and can undo it."
       },
       "approve": {
         "name": "Approve AI suggestions",

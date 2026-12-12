@@ -83,12 +83,51 @@ beforeEach(async () => {
 
 const maintainerToken = (): string => tokenFor(maintainerId, USERNAME, 'MAINTAINER');
 
+/**
+ * A refusal that names this permission, once the server has written it.
+ *
+ * The socket answers before it appends to the audit log, and a socket from the
+ * previous test can still be appending, so this waits for its own row rather
+ * than reading whichever row happens to be newest.
+ */
+async function refusalMentioning(needle: string): Promise<string | null> {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const rows = await pool.query<{ after: { reason?: string } }>(
+      `SELECT after FROM audit_log
+        WHERE action = 'command.refused' AND junction_id = $1 AND after->>'reason' LIKE $2
+        ORDER BY id DESC LIMIT 1`,
+      [junctionId, `%${needle}%`]
+    );
+    if (rows.rows[0]?.after.reason) return rows.rows[0].after.reason;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return null;
+}
+
 async function refused(): Promise<string | null> {
   const rows = await pool.query<{ after: { reason?: string } }>(
     "SELECT after FROM audit_log WHERE action = 'command.refused' AND junction_id = $1 ORDER BY id DESC LIMIT 1",
     [junctionId]
   );
   return rows.rows[0]?.after.reason ?? null;
+}
+
+/** Sends one command over the socket and reports whichever answer comes back. */
+async function socketCommand(
+  token: string,
+  command: unknown
+): Promise<{ ok?: unknown; error?: string }> {
+  const socket = await socketFor(token);
+  return new Promise((resolve) => {
+    const done = (outcome: { ok?: unknown; error?: string }) => {
+      socket.disconnect();
+      resolve(outcome);
+    };
+    socket.on('junction:error', (payload: { error: string }) => done({ error: payload.error }));
+    socket.on('junction:command-ok', (payload: unknown) => done({ ok: payload }));
+    socket.emit('junction:join', { id: junctionId });
+    setTimeout(() => socket.emit('junction:command', { id: junctionId, command }), 150);
+  });
 }
 
 function socketFor(token: string): Promise<Socket> {
@@ -125,17 +164,66 @@ describe('the REST command path', () => {
     expect(await refused()).toContain('mode');
   });
 
-  it('never lets a maintainer change timings', async () => {
+  it('refuses manual to a technician, and says which permission is missing', async () => {
     const res = await request(app)
       .post(`/api/commands/${junctionId}/set-mode`)
       .set('Authorization', `Bearer ${maintainerToken()}`)
       .send({ mode: 'manual' });
-    expect([200, 403]).toContain(res.status);
 
-    // There is no REST timing route for a maintainer to reach, so the socket
-    // test below covers it; here the permission itself must not exist.
+    expect(res.status).toBe(403);
+    expect(res.body.reason).toContain('manual');
+    expect(await refused()).toContain('manual');
+    expect((await simServer.snapshot(junctionId))?.mode).not.toBe('manual');
+  });
+
+  it('still lets a technician switch between adaptive, fixed and AI', async () => {
+    for (const mode of ['actuated', 'fixed', 'ai'] as const) {
+      const res = await request(app)
+        .post(`/api/commands/${junctionId}/set-mode`)
+        .set('Authorization', `Bearer ${maintainerToken()}`)
+        .send({ mode });
+      expect([mode, res.status]).toEqual([mode, 200]);
+    }
+  });
+
+  it('lets a senior technician switch to manual', async () => {
+    await UserModel.setPermissions(maintainerId, ['control', 'mode', 'manual', 'preempt']);
+
+    const res = await request(app)
+      .post(`/api/commands/${junctionId}/set-mode`)
+      .set('Authorization', `Bearer ${maintainerToken()}`)
+      .send({ mode: 'manual' });
+
+    expect(res.status).toBe(200);
+    expect((await simServer.snapshot(junctionId))?.mode).toBe('manual');
+  });
+
+  it('refuses manual to an account that may hold phases but not switch modes', async () => {
+    await UserModel.setPermissions(maintainerId, ['control', 'manual']);
+
+    const res = await request(app)
+      .post(`/api/commands/${junctionId}/set-mode`)
+      .set('Authorization', `Bearer ${maintainerToken()}`)
+      .send({ mode: 'manual' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.reason).toContain('mode');
+  });
+
+  it('gives a maintainer no timing permission until an admin grants one', async () => {
     const held = await UserModel.permissions(maintainerId);
     expect(held).not.toContain('timing');
+  });
+
+  it('tells the console which permissions this account holds', async () => {
+    await UserModel.setPermissions(maintainerId, ['control', 'mode']);
+
+    const res = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${maintainerToken()}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.permissions.sort()).toEqual(['control', 'mode']);
   });
 
   it('lets an administrator do everything', async () => {
@@ -188,24 +276,31 @@ describe('the socket command path', () => {
     socket.disconnect();
   });
 
-  it('never lets a maintainer change timings over the socket', async () => {
-    const socket = await socketFor(maintainerToken());
+  it('refuses a timing change over the socket without the timing permission', async () => {
+    const outcome = await socketCommand(maintainerToken(), { kind: 'setTiming', thru: 30 });
+    expect(outcome.error).toContain('timing');
+    expect(await refusalMentioning('timing')).toContain('timing');
+  });
 
-    const error = await new Promise<{ error: string }>((resolve) => {
-      socket.on('junction:error', resolve);
-      socket.emit('junction:join', { id: junctionId });
-      setTimeout(
-        () =>
-          socket.emit('junction:command', {
-            id: junctionId,
-            command: { kind: 'setTiming', thru: 30 },
-          }),
-        150
-      );
+  it('allows a timing change over the socket with it', async () => {
+    await UserModel.setPermissions(maintainerId, ['control', 'mode', 'preempt', 'timing']);
+
+    const outcome = await socketCommand(maintainerToken(), { kind: 'setTiming', thru: 30 });
+    expect(outcome.error).toBeUndefined();
+    expect(outcome.ok).toBeDefined();
+  });
+
+  it('refuses manual over the socket to a technician and allows it to a senior', async () => {
+    const refusedManual = await socketCommand(maintainerToken(), {
+      kind: 'setMode',
+      mode: 'manual',
     });
+    expect(refusedManual.error).toContain('manual');
+    expect(await refusalMentioning('manual')).toContain('manual');
 
-    expect(error.error).toContain('administrator');
-    socket.disconnect();
+    await UserModel.setPermissions(maintainerId, ['control', 'mode', 'manual', 'preempt']);
+    const allowed = await socketCommand(maintainerToken(), { kind: 'setMode', mode: 'manual' });
+    expect(allowed.error).toBeUndefined();
   });
 
   it('rejects a token minted before the account was suspended', async () => {

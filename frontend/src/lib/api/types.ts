@@ -80,12 +80,16 @@ export interface ApiUser {
   mustChangePassword: boolean;
 }
 
+/** The permissions a maintainer can hold. An administrator needs none of them. */
+export type ApiPermission = 'control' | 'mode' | 'manual' | 'preempt' | 'timing';
+
 export interface ApiLoginResponse {
   token: string;
   user: ApiUser;
   subsystemIds: number[];
   /** null means every junction, which is the administrator case. */
   controllableJunctionIds: string[] | null;
+  permissions: ApiPermission[];
 }
 
 /** Everything the console needs to render the right shell for this account. */
@@ -94,6 +98,8 @@ export interface ApiSession {
   subsystemIds: number[];
   /** null means every junction, which is the administrator case. */
   controllableJunctionIds: string[] | null;
+  /** What this account may do to a junction; an administrator holds none of them and passes anyway. */
+  permissions: ApiPermission[];
 }
 
 export interface ApiAdminUser {

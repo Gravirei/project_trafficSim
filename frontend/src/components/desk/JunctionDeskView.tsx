@@ -59,6 +59,12 @@ export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDesk
     return ids === null || ids.includes(junctionId);
   }, [session, junctionId]);
 
+  // Holding phases by hand is its own permission: an account that may switch
+  // modes but not hold a junction must not be able to strand it in manual.
+  const mayManual =
+    session?.user.role === 'ADMIN' || (session?.permissions ?? []).includes('manual');
+  const [lockedNote, setLockedNote] = useState<string | null>(null);
+
   const lock = feed.presence?.lock ?? null;
   const holdsLock = lock?.userId === session?.user.id;
   const canCommand =
@@ -302,19 +308,36 @@ export function JunctionDeskView({ junctionId, onBack, backLabel }: JunctionDesk
           </div>
           <div className="panel-b grid gap-3">
             <div className="flex flex-wrap gap-1.5">
-              {MODES.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`toggle ${snapshot?.mode === m ? 'on' : ''}`}
-                  aria-pressed={snapshot?.mode === m}
-                  disabled={!canCommand}
-                  onClick={() => feed.command({ kind: 'setMode', mode: m })}
-                >
-                  {t(`mode.${m}`)}
-                </button>
-              ))}
+              {MODES.map((m) => {
+                const locked = m === 'manual' && !mayManual;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`toggle ${snapshot?.mode === m ? 'on' : ''}`}
+                    aria-pressed={snapshot?.mode === m}
+                    aria-disabled={locked || undefined}
+                    disabled={!canCommand}
+                    title={locked ? t('mode.manualNeedsPermission') : undefined}
+                    onClick={() => {
+                      if (locked) {
+                        setLockedNote(t('mode.manualNeedsPermission'));
+                        return;
+                      }
+                      setLockedNote(null);
+                      feed.command({ kind: 'setMode', mode: m });
+                    }}
+                  >
+                    {t(`mode.${m}`)}
+                  </button>
+                );
+              })}
             </div>
+            {lockedNote && (
+              <p className="text-[12px] text-faint" role="status">
+                {lockedNote}
+              </p>
+            )}
             <div className="flex items-center justify-between gap-3">
               <span className="lbl">{t('phase')}</span>
               <button

@@ -235,6 +235,33 @@ describe('the roster and the lifecycle', () => {
     expect(Number(audit.rows[0].n)).toBe(1);
   });
 
+  it('grants the timing permission to one person, outside every template', async () => {
+    const created = await invite('link');
+
+    // The templates never carry it, so the invitation itself must not.
+    const before = await request(app)
+      .get(`/api/admin/maintainers/${created.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(before.body.data.permissions).not.toContain('timing');
+
+    const res = await request(app)
+      .patch(`/api/admin/maintainers/${created.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ permissions: ['control', 'mode', 'preempt', 'timing'] });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.permissions.sort()).toEqual(['control', 'mode', 'preempt', 'timing']);
+  });
+
+  it('refuses a permission the table does not have', async () => {
+    const created = await invite('link');
+    const res = await request(app)
+      .patch(`/api/admin/maintainers/${created.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ permissions: ['control', 'nonsense'] });
+    expect(res.status).toBe(400);
+  });
+
   it('suspends an account, which kills its tokens and leaves it no junctions', async () => {
     const created = await invite('temp');
     const login = await request(app)

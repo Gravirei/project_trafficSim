@@ -67,11 +67,12 @@ router.post(
       action: 'auth.login',
     });
 
-    // Assignments come back with the login so the client does not need a
-    // second round-trip before it can render the right shell.
-    const [subsystemIds, junctionIds] = await Promise.all([
+    // Assignments and permissions come back with the login so the client does
+    // not need a second round-trip before it can render the right shell.
+    const [subsystemIds, junctionIds, permissions] = await Promise.all([
       UserModel.subsystemIds(user.id),
       controllableJunctionIds(user.id, user.role),
+      UserModel.permissions(user.id),
     ]);
 
     res.json({
@@ -85,6 +86,7 @@ router.post(
       },
       subsystemIds,
       controllableJunctionIds: junctionIds,
+      permissions,
     });
   })
 );
@@ -94,9 +96,10 @@ router.get(
   authenticate,
   asyncHandler(async (req: Request, res: Response) => {
     const user = req.user!;
-    const [subsystemIds, junctionIds] = await Promise.all([
+    const [subsystemIds, junctionIds, permissions] = await Promise.all([
       UserModel.subsystemIds(user.id),
       controllableJunctionIds(user.id, user.role),
+      UserModel.permissions(user.id),
     ]);
 
     res.json({
@@ -109,6 +112,7 @@ router.get(
       // null means every junction, which is the administrator case.
       subsystemIds,
       controllableJunctionIds: junctionIds,
+      permissions,
     });
   })
 );

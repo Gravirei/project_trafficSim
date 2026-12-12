@@ -55,7 +55,6 @@ const PERMISSIONS: Array<{
     key: 'timing',
     nameKey: 'permissions.timing.name',
     descriptionKey: 'permissions.timing.description',
-    lock: 'admin',
   },
   {
     key: 'approve',

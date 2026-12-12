@@ -49,8 +49,8 @@ const patchSchema = z
     title: z.string().trim().max(80).nullable().optional(),
     zones: z.array(zoneAssignment).max(16).optional(),
     permissions: z
-      .array(z.enum(['control', 'mode', 'manual', 'preempt']))
-      .max(4)
+      .array(z.enum(['control', 'mode', 'manual', 'preempt', 'timing']))
+      .max(5)
       .optional(),
   })
   .strict();

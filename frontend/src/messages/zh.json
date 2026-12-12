@@ -482,7 +482,8 @@
       "fixed": "定时",
       "actuated": "自适应",
       "manual": "手动",
-      "ai": "AI"
+      "ai": "AI",
+      "manualNeedsPermission": "切换到手动需要“手动保持并推进相位”权限。没有该权限，进入手动后将无法操作路口。"
     },
     "phase": "相位",
     "advance": "切换相位",
@@ -2133,8 +2134,8 @@
         "description": "为紧急车辆给某个进口放绿灯。"
       },
       "timing": {
-        "name": "编辑定时方案",
-        "description": "目前仅限管理员。"
+        "name": "编辑配时方案",
+        "description": "修改所辖路口的绿灯时间和范围。按人授予；每次修改都会通知管理员，管理员可以撤销。"
       },
       "approve": {
         "name": "批准 AI 建议",
