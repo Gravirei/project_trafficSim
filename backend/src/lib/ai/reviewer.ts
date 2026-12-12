@@ -6,13 +6,17 @@ import { chat, ProviderError } from './provider';
 import {
   boundsFromLimits,
   cooldownRemaining,
+  DEFAULT_BOUNDS,
+  effectiveRange,
   planSteps,
   safetyCheck,
   validateProposal,
   type AiPhaseProposal,
   type AiProposal,
+  type Bounds,
 } from './safety';
 import {
+  DEFAULT_LIMITS,
   mayApplyAutomatically,
   mayPropose,
   modelUsable,
@@ -53,8 +57,10 @@ Reply with a JSON object and nothing else. Every field is optional:
   reasoning      one or two sentences an operator can read and challenge
 
 The limits for each phase were set by people, and so were the fixed greens:
-you may move your own range anywhere inside a phase's limits and nowhere else.
-If a phase needs a wider limit, say so in your reasoning — a person decides.
+you may move your own range anywhere inside a phase's "effective" box — its
+limits narrowed to your own bounds — and nowhere else. A phase whose effective
+box is null is not yours to tune. If a phase needs a wider limit, say so in
+your reasoning — a person decides.
 
 Only suggest a change the data justifies. If nothing needs changing, reply
 with an empty object.`;
@@ -67,7 +73,10 @@ function modeNote(mode: Mode): string {
 }
 
 /** The state the model is shown. Also stored, so a decision can be replayed. */
-export function buildInputState(S: SimState): Record<string, unknown> {
+export function buildInputState(
+  S: SimState,
+  bounds: Bounds = DEFAULT_BOUNDS
+): Record<string, unknown> {
   const queues = S.J.legs.map(
     (_, leg) => S.vehs.filter((v) => v.path.legA === leg && v.s < v.path.stopS).length
   );
@@ -82,14 +91,22 @@ export function buildInputState(S: SimState): Record<string, unknown> {
     avgWait: S.stats.served > 0 ? Math.round((S.stats.waitSum / S.stats.served) * 10) / 10 : 0,
     maxWait: Math.round(S.stats.waitMax * 10) / 10,
     timing: { yellow: S.G.yellow, allred: S.G.allred },
-    phases: S.J.phases.map((p, i) => ({
-      index: i,
-      name: p.name,
-      kind: p.dur,
-      fixedGreen: S.G.greens[i],
-      limits: [S.G.minGreens[i], S.G.maxGreens[i]],
-      aiRange: [S.G.aiMin[i] ?? S.G.minGreens[i], S.G.aiMax[i] ?? S.G.maxGreens[i]],
-    })),
+    phases: S.J.phases.map((p, i) => {
+      const box = effectiveRange(
+        { minGreen: S.G.minGreens[i], maxGreen: S.G.maxGreens[i] },
+        bounds
+      );
+      return {
+        index: i,
+        name: p.name,
+        kind: p.dur,
+        fixedGreen: S.G.greens[i],
+        limits: [S.G.minGreens[i], S.G.maxGreens[i]],
+        // The box the AI may tune inside: the limits, narrowed to its bounds.
+        effective: box ? [box.min, box.max] : null,
+        aiRange: [S.G.aiMin[i] ?? S.G.minGreens[i], S.G.aiMax[i] ?? S.G.maxGreens[i]],
+      };
+    }),
   };
 }
 
@@ -336,7 +353,12 @@ const WIDEN_STEP = 10;
  * traffic. The AI cannot change a limit, so it asks — and it never applies the
  * answer itself.
  */
-async function askToWiden(S: SimState, limits: Limits, allowed: boolean): Promise<string | null> {
+async function askToWiden(
+  S: SimState,
+  limits: Limits,
+  bounds: Bounds,
+  allowed: boolean
+): Promise<string | null> {
   if (!allowed || S.ctl.mode !== 'ai') return null;
 
   const declined = await InboxModel.listSuggestions([S.J.id], 50, ['rejected', 'dismissed']);
@@ -361,9 +383,18 @@ async function askToWiden(S: SimState, limits: Limits, allowed: boolean): Promis
     );
     if (recently) continue;
 
+    // A phase the AI does not tune is not one it can ask about, and widening
+    // a limit the AI's own ceiling already sits below would change nothing.
+    const box = effectiveRange(
+      { minGreen: S.G.minGreens[idx], maxGreen: S.G.maxGreens[idx] },
+      bounds
+    );
+    if (!box) continue;
     const from = S.G.maxGreens[idx];
-    const to = Math.min(S.G.maxGreens[idx] + WIDEN_STEP, TIMING_LIMITS.range.max);
+    const to = Math.min(from + WIDEN_STEP, TIMING_LIMITS.range.max);
     if (to <= from) continue;
+    const wider = effectiveRange({ minGreen: S.G.minGreens[idx], maxGreen: to }, bounds);
+    if (!wider || wider.max <= box.max) continue;
 
     const action = { phases: [{ idx, maxGreen: to }] };
     const title = `Widen P${idx + 1}'s longest-green limit ${from} → ${to} s`;
@@ -373,7 +404,7 @@ async function askToWiden(S: SimState, limits: Limits, allowed: boolean): Promis
       `The AI can tune inside the limit but never past it, so it is asking`,
     ];
     const { test, testReason } = await sandboxTest(S, {
-      phases: [{ idx, aiMinGreen: S.G.minGreens[idx], aiMaxGreen: to }],
+      phases: [{ idx, aiMinGreen: wider.min, aiMaxGreen: wider.max }],
     });
 
     const suggestion = await InboxModel.upsertSuggestion({
@@ -418,10 +449,11 @@ export async function reviewJunction(
   _adapter: ControllerAdapter
 ): Promise<ReviewOutcome> {
   const junctionId = S.J.id;
-  const inputState = buildInputState(S);
+  const config = await AiModel.getConfig();
+  const bounds = boundsFromLimits(config?.limits ?? DEFAULT_LIMITS);
+  const inputState = buildInputState(S, bounds);
   const empty = { junctionId, accepted: false, applied: {}, costUsd: 0, widenRequestId: null };
 
-  const config = await AiModel.getConfig();
   if (!config) return { ...empty, reason: 'AI layer not configured' };
   if (config.autonomy === 'off') return { ...empty, reason: 'AI autonomy is off' };
   if (!config.capabilities.review) return { ...empty, reason: 'AI review is disabled' };
@@ -433,7 +465,7 @@ export async function reviewJunction(
   // Asking a person for a wider limit needs no model: the evidence is the
   // controller's own window, so it happens whether or not a model answers.
   const widen = {
-    widenRequestId: await askToWiden(S, config.limits, mayPropose(config, 'timing')),
+    widenRequestId: await askToWiden(S, config.limits, bounds, mayPropose(config, 'timing')),
   };
 
   const spend = await AiModel.spendToday();
@@ -511,7 +543,7 @@ export async function reviewJunction(
   }
 
   const validation = validateProposal(parsed, S.J, {
-    bounds: boundsFromLimits(config.limits),
+    bounds,
     mode: S.ctl.mode,
     phaseLimits: S.J.phases.map((_, idx) => ({
       minGreen: S.G.minGreens[idx],

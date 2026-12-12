@@ -2445,7 +2445,8 @@
         "workOrderOff": "AI 控制中已关闭 AI 的工单。",
         "preferOff": "AI 控制中已关闭 AI 的相位优先。",
         "waveOff": "AI 控制中已关闭 AI 的绿波。",
-        "ruleOff": "AI 控制中已关闭 AI 的告警规则修改。"
+        "ruleOff": "AI 控制中已关闭 AI 的告警规则修改。",
+        "needsManual": "切换到手动需要手动控制权限。"
       },
       "fix": {
         "swap": "将{w, select, mon {周一 {n}日} tue {周二 {n}日} wed {周三 {n}日} thu {周四 {n}日} fri {周五 {n}日} sat {周六 {n}日} sun {周日 {n}日} other {}}与 {name} 调换：{mine, select, M {早班} E {晚班} N {夜班} other {}} ↔ {theirs, select, M {早班} E {晚班} N {夜班} other {}}"
@@ -2579,7 +2580,8 @@
       "edit": "编辑配时方案",
       "editHintAdmin": "拥有“编辑配时方案”权限的维护人员也可以修改；每次修改都会通知管理员。",
       "editHintMaintainer": "你在此区域拥有“编辑配时方案”权限。修改立即生效，管理员会收到通知并可以撤销。",
-      "readOnly": "仅查看。修改配时方案需要该路口所在区域的“编辑配时方案”权限，由管理员授予。你可以让助手提出修改建议。"
+      "readOnly": "仅查看。修改配时方案需要该路口所在区域的“编辑配时方案”权限，由管理员授予。你可以让助手提出修改建议。",
+      "aiOutsideBounds": "超出 AI 范围 — AI 不调整该相位"
     },
     "notice": {
       "changed": "{name} 修改了本方案",

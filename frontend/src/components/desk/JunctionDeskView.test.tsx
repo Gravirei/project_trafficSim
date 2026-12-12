@@ -228,6 +228,7 @@ const plan = (canEdit: boolean): ApiTimingPlan => ({
       aiMinGreen: null,
       aiMaxGreen: null,
       aiSetAt: null,
+      effective: { min: 5, max: 60 },
     },
   ],
   limits: {
@@ -237,6 +238,7 @@ const plan = (canEdit: boolean): ApiTimingPlan => ({
     allred: { min: 1, max: 4 },
     range: { min: 5, max: 60 },
   },
+  aiBounds: { min: 5, max: 60 },
   updatedAt: null,
   updatedBy: null,
   canEdit,

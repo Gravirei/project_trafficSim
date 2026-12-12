@@ -995,6 +995,8 @@ export interface ApiTimingPhase {
   aiMinGreen: number | null;
   aiMaxGreen: number | null;
   aiSetAt: string | null;
+  /** The box the AI may tune inside: the limits, narrowed to the AI bounds. */
+  effective: { min: number; max: number } | null;
 }
 
 /** The values of a plan, without the phases' names or the limits. */
@@ -1048,6 +1050,8 @@ export interface ApiTimingPlan {
   allred: number;
   phases: ApiTimingPhase[];
   limits: ApiTimingLimits;
+  /** The AI's own bounds, from AI control. */
+  aiBounds: { min: number; max: number };
   updatedAt: string | null;
   updatedBy: string | null;
   canEdit: boolean;

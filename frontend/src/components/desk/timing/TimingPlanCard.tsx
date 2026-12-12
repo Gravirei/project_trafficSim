@@ -139,7 +139,10 @@ export function TimingPlanCard({
                     {format.number(phase.minGreen)}–{format.number(phase.maxGreen)}{' '}
                     {t('unitSeconds')}
                   </b>
-                  {ai && aiRange && (
+                  {ai && phase.effective === null && (
+                    <small className="warn">{t('plan.aiOutsideBounds')}</small>
+                  )}
+                  {ai && phase.effective !== null && aiRange && (
                     <small>{t('plan.aiNow', { from: aiRange.from, to: aiRange.to })}</small>
                   )}
                 </span>

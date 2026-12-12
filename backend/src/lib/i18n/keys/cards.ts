@@ -165,6 +165,7 @@ export const KEYS = {
     adminsNotified: 'server.cards.check.adminsNotified',
     nextCycle: 'server.cards.check.nextCycle',
     needsMode: 'server.cards.check.needsMode',
+    needsManual: 'server.cards.check.needsManual',
     nothingToUndo: 'server.cards.check.nothingToUndo',
     noRequest: 'server.cards.check.noRequest',
     requestGone: 'server.cards.check.requestGone',

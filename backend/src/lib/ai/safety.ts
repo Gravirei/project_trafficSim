@@ -46,6 +46,22 @@ export interface Bounds {
   leftRange: [number, number];
 }
 
+/**
+ * The box the AI may tune a phase inside: the limits people set for that
+ * phase, narrowed to the AI's own bounds.
+ *
+ * Null when the two do not overlap — the administrator put the phase's limits
+ * outside what the AI may ever use — and the AI then leaves that phase alone.
+ */
+export function effectiveRange(
+  limits: { minGreen: number; maxGreen: number },
+  bounds: Bounds
+): { min: number; max: number } | null {
+  const min = Math.max(limits.minGreen, bounds.minGreenFloor);
+  const max = Math.min(limits.maxGreen, bounds.maxGreenCeiling);
+  return min < max ? { min, max } : null;
+}
+
 export const DEFAULT_BOUNDS: Bounds = {
   minGreenFloor: 5,
   maxGreenCeiling: 60,
@@ -75,7 +91,9 @@ export function aiModeAllowed(currentCount: number, aiModeMax: number): boolean 
 /** What an approval would do, checked against the configured limits. */
 export function safetyCheck(
   action: Record<string, unknown>,
-  limits: Limits
+  limits: Limits,
+  /** The limits people set for each phase, when the caller knows them. */
+  phaseLimits?: ReadonlyArray<{ minGreen: number; maxGreen: number }>
 ): { ok: boolean; text: string } {
   const bounds = boundsFromLimits(limits);
   const notes: string[] = [];
@@ -95,6 +113,28 @@ export function safetyCheck(
     ? (action.phases as Array<Record<string, unknown>>)
     : [];
   for (const phase of phaseList) {
+    // The AI's own range for a phase sits inside the box the limits people set
+    // leave it, never outside the AI's bounds either.
+    const idx = typeof phase.idx === 'number' ? phase.idx : -1;
+    const human = phaseLimits?.[idx];
+    const box = effectiveRange(
+      human ?? { minGreen: bounds.minGreenFloor, maxGreen: bounds.maxGreenCeiling },
+      bounds
+    );
+    if (!box) {
+      return {
+        ok: false,
+        text: `phase ${idx + 1}: its limits are outside what the AI may use (${bounds.minGreenFloor}–${bounds.maxGreenCeiling} s)`,
+      };
+    }
+    for (const key of ['aiMinGreen', 'aiMaxGreen'] as const) {
+      const value = phase[key];
+      if (value === undefined) continue;
+      if (typeof value !== 'number' || value < box.min || value > box.max) {
+        return { ok: false, text: `${key} ${String(value)} is outside ${box.min}–${box.max} s` };
+      }
+      notes.push(`${key} ${value} s`);
+    }
     for (const key of ['green', 'minGreen', 'maxGreen'] as const) {
       const value = phase[key];
       if (value === undefined) continue;
@@ -209,15 +249,25 @@ export function validateProposal(
         return { ok: false, reason: `phase ${String(idx)} is not one this junction defines` };
       }
       const limits = options.phaseLimits?.[idx];
-      const lo = limits?.minGreen ?? bounds.minGreenFloor;
-      const hi = limits?.maxGreen ?? bounds.maxGreenCeiling;
+      const box = effectiveRange(
+        limits ?? { minGreen: bounds.minGreenFloor, maxGreen: bounds.maxGreenCeiling },
+        bounds
+      );
+      if (!box) {
+        return {
+          ok: false,
+          reason: `phase ${idx + 1}: its limits (${limits?.minGreen}–${limits?.maxGreen} s) are outside what the AI may use (${bounds.minGreenFloor}–${bounds.maxGreenCeiling} s), so the AI does not tune it`,
+        };
+      }
+      const lo = box.min;
+      const hi = box.max;
       const phase: AiPhaseProposal = { idx };
 
       if (row.aiMinGreen !== undefined) {
         if (!inRange(row.aiMinGreen, [lo, hi])) {
           return {
             ok: false,
-            reason: `phase ${idx + 1}: an AI range must sit inside the limits people set (${lo}–${hi} s)`,
+            reason: `phase ${idx + 1}: an AI range must sit inside the limits people set, narrowed to the AI's own bounds (${lo}–${hi} s)`,
           };
         }
         phase.aiMinGreen = row.aiMinGreen;
@@ -226,7 +276,7 @@ export function validateProposal(
         if (!inRange(row.aiMaxGreen, [lo, hi])) {
           return {
             ok: false,
-            reason: `phase ${idx + 1}: an AI range must sit inside the limits people set (${lo}–${hi} s)`,
+            reason: `phase ${idx + 1}: an AI range must sit inside the limits people set, narrowed to the AI's own bounds (${lo}–${hi} s)`,
           };
         }
         phase.aiMaxGreen = row.aiMaxGreen;

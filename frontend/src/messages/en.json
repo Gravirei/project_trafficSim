@@ -2445,7 +2445,8 @@
         "workOrderOff": "Work orders by the AI are switched off in AI control.",
         "preferOff": "Phase preferences by the AI are switched off in AI control.",
         "waveOff": "Green waves by the AI are switched off in AI control.",
-        "ruleOff": "Alert-rule changes by the AI are switched off in AI control."
+        "ruleOff": "Alert-rule changes by the AI are switched off in AI control.",
+        "needsManual": "Switching to manual needs the manual control permission."
       },
       "fix": {
         "swap": "Swap{w, select, mon { Mon {n}} tue { Tue {n}} wed { Wed {n}} thu { Thu {n}} fri { Fri {n}} sat { Sat {n}} sun { Sun {n}} other {}} with {name}:{mine, select, M { morning} E { evening} N { night} other {}} ↔{theirs, select, M { morning} E { evening} N { night} other {}}"
@@ -2579,7 +2580,8 @@
       "edit": "Edit timing plan",
       "editHintAdmin": "Maintainers with “Edit timing plans” can change it too; admins are notified of every change.",
       "editHintMaintainer": "You have “Edit timing plans” for this zone. Changes apply straight away; admins are notified and can undo.",
-      "readOnly": "Read only. Changing a timing plan needs the “Edit timing plans” permission for this junction’s zone, which an admin grants. You can ask the assistant to propose a change."
+      "readOnly": "Read only. Changing a timing plan needs the “Edit timing plans” permission for this junction’s zone, which an admin grants. You can ask the assistant to propose a change.",
+      "aiOutsideBounds": "outside the AI bounds — the AI does not tune this phase"
     },
     "notice": {
       "changed": "{name} changed this plan",

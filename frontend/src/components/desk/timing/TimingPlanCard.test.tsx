@@ -46,6 +46,7 @@ const plan = (over: Partial<ApiTimingPlan> = {}): ApiTimingPlan => ({
       aiMinGreen: null,
       aiMaxGreen: null,
       aiSetAt: null,
+      effective: { min: 5, max: 60 },
     },
     {
       idx: 1,
@@ -58,9 +59,11 @@ const plan = (over: Partial<ApiTimingPlan> = {}): ApiTimingPlan => ({
       aiMinGreen: null,
       aiMaxGreen: null,
       aiSetAt: null,
+      effective: { min: 5, max: 60 },
     },
   ],
   limits,
+  aiBounds: { min: 5, max: 60 },
   updatedAt: '2026-12-12T10:00:00.000Z',
   updatedBy: 'admin',
   canEdit: true,
@@ -261,6 +264,24 @@ describe('the AI’s request to widen a limit', () => {
     expect(container.textContent).toContain('-20%');
     // The limits column carries what the AI uses now.
     expect(container.querySelector('.tm-table .rng small')!.textContent).toContain('AI 6–28');
+  });
+
+  it('says so when a phase falls outside the AI bounds', () => {
+    draw(
+      plan({
+        phases: [
+          { ...plan().phases[0], minGreen: 40, maxGreen: 60, effective: null },
+          plan().phases[1],
+        ],
+        aiBounds: { min: 5, max: 30 },
+      }),
+      'ai'
+    );
+
+    const first = container.querySelectorAll('.tm-table > div')[1];
+    expect(first.querySelector('.rng small')!.textContent).toContain(
+      'the AI does not tune this phase'
+    );
   });
 
   it('widens the limit, and tells the person what changed', async () => {

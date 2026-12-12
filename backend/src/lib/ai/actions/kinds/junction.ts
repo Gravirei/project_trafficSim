@@ -128,6 +128,24 @@ const setModeAction: ActionDefinition<typeof setModeSchema> = {
     const outside = scopeRefusal(ctx, [junction.id]);
     if (outside) return refusal([outside]);
 
+    // Holding a junction by hand is its own permission: an account that may
+    // switch modes but not hold phases could not operate it once it was held.
+    if (
+      params.mode === 'manual' &&
+      ctx.actor.role !== 'ADMIN' &&
+      !ctx.actor.permissions.includes('manual')
+    ) {
+      return refusal([
+        {
+          level: 'bad',
+          text: text(
+            KEYS.check.needsManual,
+            'Switching to manual needs the manual control permission.'
+          ),
+        },
+      ]);
+    }
+
     const snapshot = simServer.snapshot(junction.id);
     const current = snapshot?.mode ?? 'fixed';
     const checks: Check[] = [];

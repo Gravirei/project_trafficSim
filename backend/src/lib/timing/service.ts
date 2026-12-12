@@ -2,6 +2,9 @@ import pool from '../../config/db';
 import { simServer } from '../../engine/simServer';
 import { TIMING_LIMITS } from '../../engine/sim/constants';
 import { InboxModel } from '../../models/inbox.model';
+import { AiModel } from '../../models/ai.model';
+import { DEFAULT_LIMITS, boundsFromLimits } from '../ai/agentConfig';
+import { effectiveRange } from '../ai/safety';
 import { PhaseTimingModel } from '../../models/phaseTiming.model';
 import { UserModel, type Role } from '../../models/user.model';
 import type { JunctionDef } from '../../models/junction.model';
@@ -75,8 +78,12 @@ export interface TimingView {
     aiMinGreen: number | null;
     aiMaxGreen: number | null;
     aiSetAt: string | null;
+    /** The box the AI may tune inside: the limits, narrowed to the AI bounds. */
+    effective: { min: number; max: number } | null;
   }>;
   limits: typeof TIMING_LIMITS;
+  /** The AI's own bounds, from AI control. */
+  aiBounds: { min: number; max: number };
   updatedAt: Date | null;
   updatedBy: string | null;
   canEdit: boolean;
@@ -168,6 +175,8 @@ export async function timingView(
     [id]
   );
   const canEdit = await mayEditTiming(user, id);
+  const config = await AiModel.getPublicConfig();
+  const bounds = boundsFromLimits(config?.limits ?? DEFAULT_LIMITS);
 
   return {
     yellow: current?.yellow ?? 3,
@@ -184,8 +193,16 @@ export async function timingView(
       aiMinGreen: rows[idx]?.ai_min_green ?? plan?.aiMin[idx] ?? null,
       aiMaxGreen: rows[idx]?.ai_max_green ?? plan?.aiMax[idx] ?? null,
       aiSetAt: rows[idx]?.ai_set_at?.toISOString() ?? null,
+      effective: effectiveRange(
+        {
+          minGreen: current?.minGreens[idx] ?? rows[idx]?.min_green ?? 5,
+          maxGreen: current?.maxGreens[idx] ?? rows[idx]?.max_green ?? 60,
+        },
+        bounds
+      ),
     })),
     limits: TIMING_LIMITS,
+    aiBounds: { min: bounds.minGreenFloor, max: bounds.maxGreenCeiling },
     updatedAt,
     updatedBy: last.rows[0]?.username ?? null,
     canEdit,
