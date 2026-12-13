@@ -300,6 +300,13 @@
                     </div>
                   </div>
                   <div id="phases" style="margin-top: 8px"></div>
+                  <a
+                    class="btn solid"
+                    id="editTiming"
+                    href="timing-editor.html#/T14?from=desk&edit=1"
+                    style="margin-top: 10px; display: inline-block"
+                    >Edit timing plan</a
+                  >
                 </div>
               </section>
               <section class="panel">
@@ -570,6 +577,15 @@
         GW.html($('log'), S.log.map((l) => `<b>+${l.t.toFixed(0)}s</b> ${l.msg}`).join('<br>'));
       }
       requestAnimationFrame(frame);
+    </script>
+    <script>
+      // The desk's "Edit timing plan" opens this junction on the Timing plans page.
+      setTimeout(function () {
+        var m = /T\d{2}/.exec(document.title + ' ' + document.body.innerText.slice(0, 400));
+        if (m)
+          document.getElementById('editTiming').href =
+            'timing-editor.html#/' + m[0] + '?from=desk&edit=1';
+      }, 300);
     </script>
   </body>
 </html>

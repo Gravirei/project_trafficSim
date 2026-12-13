@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Timing plan editor — GREENWAVE junction desk (demo)</title>
+    <title>Timing plans — GREENWAVE console (demo)</title>
     <script>
       (function () {
         var r = document.documentElement,
@@ -904,6 +904,409 @@
           transition: none;
         }
       }
+
+      /* ---------- the list of junctions ---------- */
+      .tsearch {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border: 2px solid var(--rule);
+        background: var(--surface);
+        padding: 6px 10px;
+        min-width: 260px;
+      }
+      .tsearch input {
+        border: 0;
+        background: none;
+        outline: none;
+        color: var(--ink);
+        font: 13px var(--sans);
+        width: 100%;
+      }
+      .mchip {
+        font: 700 9.5px var(--sans);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        padding: 3px 7px;
+        border: 1.5px solid var(--rule);
+        color: var(--ink-2);
+        justify-self: start;
+      }
+      .mchip.fixed {
+        border-color: var(--mint-2);
+        color: var(--ink);
+      }
+      .mchip.ai {
+        border-color: #7d8cff;
+        color: #8e9bff;
+      }
+      .mchip.manual {
+        border-color: #f2c14b;
+      }
+      .flags {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .flag {
+        font: 700 9.5px var(--sans);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        padding: 2px 6px;
+      }
+      .flag.hot {
+        background: color-mix(in srgb, var(--pink) 18%, transparent);
+        color: var(--hot-ink);
+      }
+      .flag.ai {
+        background: color-mix(in srgb, #7d8cff 18%, transparent);
+        color: #8e9bff;
+      }
+      .flag.ch {
+        background: color-mix(in srgb, #f2c14b 20%, transparent);
+        color: var(--ink);
+      }
+      .empty {
+        padding: 28px;
+        text-align: center;
+        color: var(--ink-3);
+        font-size: 13px;
+      }
+      /* ---------- list v2: cards by zone ---------- */
+      .hello .who {
+        font: 700 18px var(--pixel);
+      }
+      .tfbar {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+        position: sticky;
+        top: 0;
+        z-index: 4;
+        background: var(--bg);
+        padding: 8px 0;
+      }
+      .tfbar .sp {
+        flex: 1;
+      }
+      .seg {
+        display: inline-flex;
+        border: 2px solid var(--rule);
+        background: var(--surface);
+      }
+      .seg button {
+        border: 0;
+        background: none;
+        color: var(--ink-2);
+        font: 600 12px var(--sans);
+        padding: 6px 11px;
+        cursor: pointer;
+        border-right: 1.5px solid var(--rule);
+      }
+      .seg button:last-child {
+        border-right: 0;
+      }
+      .seg button[aria-pressed='true'] {
+        background: var(--mint);
+        color: #0d1030;
+      }
+      .needbtn {
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+        border: 2px solid var(--pink-2);
+        background: color-mix(in srgb, var(--pink) 8%, transparent);
+        color: var(--ink);
+        font: 600 12.5px var(--sans);
+        padding: 6px 11px;
+        cursor: pointer;
+      }
+      .needbtn i {
+        width: 8px;
+        height: 8px;
+        background: var(--pink-2);
+      }
+      .needbtn b {
+        font: 700 12px var(--mono);
+        color: var(--hot-ink);
+      }
+      .needbtn[aria-pressed='true'] {
+        background: var(--pink-2);
+        color: #fff;
+      }
+      .needbtn[aria-pressed='true'] b {
+        color: #fff;
+      }
+      .needbtn[aria-pressed='true'] i {
+        background: #fff;
+      }
+      .sortsel {
+        font-size: 12px;
+        color: var(--ink-3);
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .sortsel select {
+        font: 600 12px var(--sans);
+        color: var(--ink);
+        background: var(--surface);
+        border: 2px solid var(--rule);
+        padding: 5px 6px;
+      }
+      .tlegend {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--ink-2);
+      }
+      .tlegend i {
+        display: inline-block;
+        width: 14px;
+        height: 6px;
+        margin-right: 6px;
+        vertical-align: middle;
+      }
+      .zone {
+        display: grid;
+        gap: 12px;
+      }
+      .zh {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+      }
+      .zname {
+        font: 700 20px var(--pixel);
+      }
+      .zmeta {
+        font-size: 12.5px;
+        color: var(--ink-3);
+      }
+      .zmeta b {
+        color: var(--hot-ink);
+        font-weight: 600;
+      }
+      .zline {
+        flex: 1;
+        height: 2px;
+        background: var(--rule);
+        align-self: center;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+        gap: 14px;
+      }
+      .jcard {
+        border: 2px solid var(--rule);
+        background: var(--surface);
+        padding: 12px 14px;
+        display: grid;
+        gap: 10px;
+        cursor: pointer;
+        box-shadow: 4px 4px 0 var(--frame-2);
+        transition:
+          transform 0.12s,
+          box-shadow 0.12s;
+        position: relative;
+      }
+      .jcard:hover,
+      .jcard:focus-visible {
+        transform: translate(-2px, -2px);
+        box-shadow: 6px 6px 0 var(--mint-2);
+        outline: none;
+      }
+      .jcard.att {
+        border-color: var(--pink-2);
+      }
+      .jcard.att::before {
+        content: '';
+        position: absolute;
+        left: -2px;
+        top: -2px;
+        bottom: -2px;
+        width: 5px;
+        background: var(--pink-2);
+      }
+      .jc-top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .jc-top .mchip {
+        margin-left: auto;
+      }
+      .jc-code {
+        font: 700 20px var(--pixel);
+        letter-spacing: 0.02em;
+      }
+      .jc-name {
+        font-size: 13px;
+        color: var(--ink-2);
+        margin-top: -6px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .jc-mid {
+        display: grid;
+        grid-template-columns: 76px 1fr;
+        gap: 12px;
+        align-items: center;
+      }
+      .glyph {
+        width: 76px;
+        height: 76px;
+        display: block;
+      }
+      .glyph .gbg {
+        fill: var(--surface-2);
+      }
+      .glyph .gr {
+        stroke: var(--ink-3);
+        fill: var(--ink-3);
+        opacity: 0.55;
+      }
+      :root[data-theme='dark'] .glyph .gr {
+        stroke: #3a4596;
+        fill: #3a4596;
+        opacity: 1;
+      }
+      .jc-nums {
+        display: grid;
+        grid-template-columns: repeat(3, auto);
+        gap: 6px 10px;
+      }
+      .jc-nums div {
+        display: grid;
+        gap: 1px;
+      }
+      .jc-nums b {
+        font: 600 19px var(--mono);
+        line-height: 1.1;
+      }
+      .jc-nums small {
+        font-size: 11px;
+        color: var(--ink-3);
+        margin-left: 1px;
+      }
+      .jc-nums span {
+        font-size: 10.5px;
+        color: var(--ink-3);
+        white-space: nowrap;
+      }
+      .strip {
+        display: flex;
+        height: 18px;
+        gap: 0;
+        border: 1.5px solid var(--rule);
+        min-width: 0;
+      }
+      .strip .sg {
+        display: grid;
+        place-items: center;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .strip .sg span {
+        font: 700 9px var(--mono);
+        color: #0d1030;
+      }
+      .strip .sc {
+        background: var(--bg);
+        min-width: 3px;
+      }
+      .jc-foot {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 20px;
+      }
+      .jc-foot .flags {
+        flex: 1;
+      }
+      .jc-go {
+        font: 700 10.5px var(--sans);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--good-ink);
+        white-space: nowrap;
+      }
+      .tbl.compact {
+        display: grid;
+      }
+      .crow {
+        display: grid;
+        grid-template-columns: 54px minmax(220px, 1.4fr) 84px minmax(220px, 1.5fr) 60px minmax(
+            160px,
+            1fr
+          ) 70px;
+        gap: 14px;
+        align-items: center;
+        padding: 9px 14px;
+        border-bottom: 1.5px dashed var(--rule);
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .crow:last-child {
+        border-bottom: 0;
+      }
+      .crow:hover,
+      .crow:focus-visible {
+        background: color-mix(in srgb, var(--mint) 7%, transparent);
+        outline: none;
+      }
+      .crow .code {
+        font: 700 13px var(--mono);
+      }
+      .crow .num {
+        font: 600 12.5px var(--mono);
+      }
+      .crow .jc-go {
+        justify-self: end;
+      }
+
+      .listview {
+        display: grid;
+        gap: 14px;
+      }
+      .deskhead {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+      .deskhead .jt {
+        font: 700 20px var(--pixel);
+      }
+      .deskhead .sp {
+        flex: 1;
+      }
+      .back {
+        border: 0;
+        background: none;
+        color: var(--good-ink);
+        font: 700 11px var(--sans);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        cursor: pointer;
+        padding: 4px 0;
+      }
+      .ro {
+        border: 2px solid var(--rule);
+        background: var(--surface);
+        padding: 10px 12px;
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+      [hidden] {
+        display: none !important;
+      }
     </style>
   </head>
   <body>
@@ -913,8 +1316,6 @@
         <header class="statusbar" id="statusbar"></header>
         <main class="content">
           <div class="bar-top">
-            <span class="lbl2">Junction</span>
-            <div class="chips" id="jPick"></div>
             <span class="sp"></span>
             <span class="lbl2">Demo: view as</span>
             <div class="chips" id="rolePick">
@@ -923,89 +1324,101 @@
                 class="chip"
                 data-r="eng"
                 aria-pressed="false"
-                title="Mahbub Hasan · senior technician, granted “Edit timing plans”"
+                title="Mahbub Hasan · senior technician, North and Central, granted “Edit timing plans”"
               >
-                Maintainer + timing permission</button
+                Mahbub · senior + timing</button
               ><button
                 class="chip"
                 data-r="maint"
                 aria-pressed="false"
-                title="Nusrat Jahan · signal technician"
+                title="Nusrat Jahan · signal technician, North"
               >
-                Maintainer
+                Nusrat · technician
               </button>
             </div>
           </div>
 
-          <div class="desk">
-            <!-- live preview -->
-            <section class="card preview" aria-label="Cycle preview">
-              <div class="h">
-                <b>Cycle preview</b><span class="src" id="srcTag">Current plan</span>
-              </div>
-              <div class="b">
-                <svg
-                  id="jx"
-                  viewBox="0 0 560 420"
-                  role="img"
-                  aria-label="Junction with its signal heads cycling through the plan"
-                ></svg>
-                <div class="cyclebar" id="cyclebar"><span class="head" id="head"></span></div>
-                <div class="cycleaxis"><span>0 s</span><span id="cycleLen"></span></div>
-                <div class="playrow">
-                  <button class="btn ghost" id="play">Pause</button>
-                  <div class="chips" id="speed">
-                    <button class="chip" data-s="1" aria-pressed="false">1×</button
-                    ><button class="chip" data-s="4" aria-pressed="true">4×</button>
+          <div id="listView" class="listview"></div>
+
+          <div id="deskView" hidden>
+            <div class="deskhead" id="deskHead"></div>
+            <div class="ro" id="blocked" hidden></div>
+            <div id="deskBody">
+              <div class="desk">
+                <!-- live preview -->
+                <section class="card preview" aria-label="Cycle preview">
+                  <div class="h">
+                    <b>Cycle preview</b><span class="src" id="srcTag">Current plan</span>
                   </div>
-                  <span class="hint" id="nowTxt"></span>
-                </div>
-                <div class="hint">
-                  This is the <b>fixed-mode</b> cycle: every phase gets exactly its green, in ring
-                  order, whatever the queues. While the editor is open the preview plays your draft.
+                  <div class="b">
+                    <svg
+                      id="jx"
+                      viewBox="0 0 560 420"
+                      role="img"
+                      aria-label="Junction with its signal heads cycling through the plan"
+                    ></svg>
+                    <div class="cyclebar" id="cyclebar"><span class="head" id="head"></span></div>
+                    <div class="cycleaxis"><span>0 s</span><span id="cycleLen"></span></div>
+                    <div class="playrow">
+                      <button class="btn ghost" id="play">Pause</button>
+                      <div class="chips" id="speed">
+                        <button class="chip" data-s="1" aria-pressed="false">1×</button
+                        ><button class="chip" data-s="4" aria-pressed="true">4×</button>
+                      </div>
+                      <span class="hint" id="nowTxt"></span>
+                    </div>
+                    <div class="hint">
+                      This is the <b>fixed-mode</b> cycle: every phase gets exactly its green, in
+                      ring order, whatever the queues. While the editor is open the preview plays
+                      your draft.
+                    </div>
+                  </div>
+                </section>
+
+                <!-- controls column -->
+                <div style="display: grid; gap: 16px">
+                  <section class="card" aria-label="Control mode">
+                    <div class="h"><b>Control mode</b></div>
+                    <div class="b">
+                      <div class="hint" id="modeWho"></div>
+                      <div class="modes" id="modes">
+                        <button data-m="actuated">Adaptive</button
+                        ><button data-m="fixed">Fixed</button><button data-m="ai">AI</button
+                        ><button data-m="manual">Manual</button>
+                      </div>
+                      <div id="manualBox"></div>
+                    </div>
+                  </section>
+
+                  <section class="card" aria-label="Timing plan">
+                    <div class="h">
+                      <b>Timing plan</b><span class="hint" id="planUpdated"></span>
+                    </div>
+                    <div class="b">
+                      <div class="plansum" id="planSum"></div>
+                      <div class="uses" id="usesNote"></div>
+                      <div id="noticeBox" class="notices"></div>
+                      <div id="editRow" class="editrow"></div>
+                    </div>
+                  </section>
+
+                  <section class="card" aria-label="Changes">
+                    <div class="h">
+                      <b>Recent changes</b><span class="hint">from the audit log</span>
+                    </div>
+                    <div class="b"><div class="hist" id="hist"></div></div>
+                  </section>
                 </div>
               </div>
-            </section>
 
-            <!-- controls column -->
-            <div style="display: grid; gap: 16px">
-              <section class="card" aria-label="Control mode">
-                <div class="h"><b>Control mode</b></div>
-                <div class="b">
-                  <div class="hint" id="modeWho"></div>
-                  <div class="modes" id="modes">
-                    <button data-m="actuated">Adaptive</button><button data-m="fixed">Fixed</button
-                    ><button data-m="ai">AI</button><button data-m="manual">Manual</button>
-                  </div>
-                  <div id="manualBox"></div>
-                </div>
-              </section>
-
-              <section class="card" aria-label="Timing plan">
-                <div class="h"><b>Timing plan</b><span class="hint" id="planUpdated"></span></div>
-                <div class="b">
-                  <div class="plansum" id="planSum"></div>
-                  <div class="uses" id="usesNote"></div>
-                  <div id="noticeBox" class="notices"></div>
-                  <div id="editRow" class="editrow"></div>
-                </div>
-              </section>
-
-              <section class="card" aria-label="Changes">
-                <div class="h">
-                  <b>Recent changes</b><span class="hint">from the audit log</span>
-                </div>
-                <div class="b"><div class="hist" id="hist"></div></div>
-              </section>
+              <p class="datanote">
+                Design demo. Junction codes, leg angles, phase layouts, default timings (14 / 7 / 3
+                / 2 s) and the safety limits match the real system; traffic volumes are
+                illustrative. The impact numbers use Webster's formula as an estimate; the simulator
+                result is illustrative.
+              </p>
             </div>
           </div>
-
-          <p class="datanote">
-            Design demo. Junction codes, leg angles, phase layouts, default timings (14 / 7 / 3 / 2
-            s) and the safety limits match the real system; traffic volumes are illustrative. The
-            impact numbers use Webster's formula as an estimate; the simulator result is
-            illustrative.
-          </p>
         </main>
       </div>
     </div>
@@ -1025,6 +1438,7 @@
 
     <script src="network-data.js"></script>
     <script src="console.js"></script>
+    <script src="timing-editor-data.js"></script>
     <script src="timing-editor.js"></script>
   </body>
 </html>

@@ -36,6 +36,8 @@
     inbox:
       '<path d="M1.5 9l2-6.5h9l2 6.5v4.5h-13z" fill="none"/><path d="M1.5 9h4l1 2h3l1-2h4" fill="none"/>',
     audit: '<path d="M3 1.5h7l3 3v10H3z" fill="none"/><path d="M5.5 7h5M5.5 10h5"/>',
+    timing:
+      '<rect x="5" y="1" width="6" height="14" rx="1.5" fill="none"/><circle cx="8" cy="4.5" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="8" cy="11.5" r="1.3"/>',
   };
   const icon = (k) =>
     `<svg viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4" fill="currentColor" aria-hidden="true">${ICONS[k]}</svg>`;
@@ -50,6 +52,7 @@
           ${item('dashboard', 'Dashboard', 'dashboard.html')}
           ${item('inbox', 'Agent inbox', 'inbox.html', '<span class="badge">7</span>')}
           ${item('map', 'Network map', 'network-map.html')}
+          ${item('timing', 'Timing plans', 'timing-editor.html')}
           ${item('analytics', 'Analytics', 'analytics.html')}
           ${item('experiments', 'Experiments', 'experiments.html')}
           ${item('history', 'History', 'history.html')}

@@ -4,7 +4,7 @@
    limit set by people and the AI tunes inside it. Limits match the backend's
    TIMING_LIMITS (engine/sim/constants.ts) and the AI bounds (lib/ai/safety.ts). */
 (function () {
-  GW.shell({ active: 'map', title: 'Junction desk', crumb: 'Operations · Rajshahi network' });
+  GW.shell({ active: 'timing', title: 'Timing plans', crumb: 'Operations · Rajshahi network' });
   const $ = (id) => document.getElementById(id);
   const toast = (m) => {
     document.querySelectorAll('.toast').forEach((x) => x.remove());
@@ -35,89 +35,95 @@
     yellow: DEF.yellow,
     allred: DEF.allred,
   });
-  const J = {
-    T01: {
-      name: 'Greater Road',
-      lanes: 2,
-      mode: 'actuated',
-      updated: '9 Dec 18:10 · seed',
-      legs: [
-        { k: 'E', a: 99, q: 672 },
-        { k: 'S', a: 176, q: 360 },
-        { k: 'W', a: 277, q: 624 },
-        { k: 'N', a: 355, q: 288 },
-      ],
-      phases: [
-        { n: 'E · W through + left', kind: 'thru', mv: 'T', legs: ['E', 'W'] },
-        { n: 'E · W right', kind: 'left', mv: 'R', legs: ['E', 'W'] },
-        { n: 'S · N through + left', kind: 'thru', mv: 'T', legs: ['S', 'N'] },
-        { n: 'S · N right', kind: 'left', mv: 'R', legs: ['S', 'N'] },
-      ],
-    },
-    T14: {
-      name: 'Jalaluddin Ahmad Road',
-      lanes: 1,
-      mode: 'fixed',
-      updated: '10 Dec 13:15 · rebuild-phases',
-      legs: [
-        { k: 'N', a: 19, q: 528 },
-        { k: 'E', a: 101, q: 192 },
-        { k: 'S', a: 198, q: 432 },
-        { k: 'W', a: 279, q: 144 },
-      ],
-      phases: [
-        { n: 'N all movements', kind: 'thru', mv: 'A', legs: ['N'] },
-        { n: 'E all movements', kind: 'thru', mv: 'A', legs: ['E'] },
-        { n: 'S all movements', kind: 'thru', mv: 'A', legs: ['S'] },
-        { n: 'W all movements', kind: 'thru', mv: 'A', legs: ['W'] },
-      ],
-    },
-    T02: {
-      name: 'Ghosh Para Road',
-      lanes: 1,
-      mode: 'ai',
-      updated: '11 Dec 09:02 · admin',
-      legs: [
-        { k: 'N', a: 5, q: 240 },
-        { k: 'E', a: 94, q: 456 },
-        { k: 'W', a: 272, q: 408 },
-      ],
-      phases: [
-        { n: 'N all movements', kind: 'thru', mv: 'A', legs: ['N'] },
-        { n: 'E all movements', kind: 'thru', mv: 'A', legs: ['E'] },
-        { n: 'W all movements', kind: 'thru', mv: 'A', legs: ['W'] },
-      ],
-    },
-  };
-  Object.values(J).forEach((j) => (j.plan = mkPlan(j.phases)));
-  // T02: people narrowed E's limit to 35 s; the AI tunes inside and is asking to widen it
-  J.T02.plan.hi = [45, 35, 45];
-  J.T02.ai = { lo: [6, 10, 8], hi: [28, 35, 32], at: '14:20' };
+  // the 28 real junctions (codes, names, zones, road angles, phase layouts, per-phase timings from the DB)
+  const J = {},
+    HIST = {};
+  GW_TIMING.junctions.forEach((r) => {
+    const turns = r.phases.some((p) => p.dur === 'left');
+    J[r.code] = {
+      code: r.code,
+      name: r.name,
+      zone: r.zone,
+      mode: r.mode,
+      lanes: turns ? 2 : 1,
+      legs: r.legs,
+      updated: '10 Dec 13:15 · system',
+      phases: r.phases.map((p) => ({
+        n: p.n,
+        kind: p.dur,
+        mv: p.dur === 'left' ? 'R' : turns ? 'T' : 'A',
+        legs: p.legs,
+      })),
+      plan: {
+        g: r.g.slice(),
+        lo: r.lo.slice(),
+        hi: r.hi.slice(),
+        yellow: r.yellow,
+        allred: r.allred,
+      },
+    };
+    HIST[r.code] = [
+      ['10 Dec 13:15', 'system', 'Phases rebuilt; every phase starts at its default'],
+    ];
+  });
+  // illustrative state on top of the real plans
+  GW_TIMING.aiCodes.forEach((c, k) => {
+    const j = J[c];
+    j.ai = {
+      lo: j.phases.map((_, i) => 5 + ((k + 1 + i) % 4)),
+      hi: j.phases.map((_, i) => 24 + (((k + 1) * 7 + i * 5) % 14)),
+      at: '14:20',
+    };
+  });
+  J.T02.plan.hi = J.T02.phases.map((_, i) => (i === 1 ? 35 : 45));
+  J.T02.ai.lo[1] = 10;
+  J.T02.ai.hi[1] = 35;
   J.T02.aiReq = {
     p: 1,
     from: 35,
     to: 45,
     text: 'E all movements reached its longest green (35 s) in 18 of the last 20 cycles between 17:00 and 19:00, and its queue kept growing. Tested in the simulator: average wait at T02 −14% with a 45 s limit.',
   };
-  const HIST = {
-    T01: [
-      ['10 Dec 14:20', 'admin', 'Longest green, E · W through 45 → 60 s'],
-      ['9 Dec 18:10', 'system', 'Plan created with defaults'],
-    ],
-    T14: [
-      ['10 Dec 15:04', 'tanvir', 'Mode adaptive → fixed (no note)'],
-      [
-        '10 Dec 13:15',
-        'system',
-        'Phases rebuilt: one approach at a time; every phase starts at 14 s',
-      ],
-    ],
-    T02: [
-      ['14:20', 'AI', 'Tuned inside the limits: P2 E 8–30 → 10–35 s (approved by admin)'],
-      ['11 Dec 09:02', 'admin', 'Mode adaptive → AI; limit P2 E 5–60 → 5–35 s'],
-    ],
-  };
+  HIST.T02.unshift(['11 Dec 09:02', 'admin', 'Mode adaptive → AI; limit P2 5–60 → 5–35 s']);
+  HIST.T14.unshift(['10 Dec 15:04', 'tanvir', 'Mode adaptive → fixed (no note)']);
+  {
+    const j = J.T16,
+      from = structuredClone(j.plan);
+    j.plan.g[1] = 18;
+    j.prev = from;
+    j.changed24 = true;
+    j.updated = 'today 13:40 · mahbub';
+    HIST.T16.unshift([
+      'today 13:40',
+      'mahbub',
+      'Plan: green P2 14 → 18 s — “School traffic at the gate, 13:00–14:00”',
+    ]);
+    j.notice = {
+      who: 'Mahbub Hasan',
+      when: 'today 13:40',
+      keys: ['g.1'],
+      from,
+      to: structuredClone(j.plan),
+      why: 'School traffic at the gate, 13:00–14:00',
+    };
+  }
+  J.T05.changed24 = true;
+  HIST.T05.unshift([
+    'today 09:12',
+    'AI',
+    'Tuned inside the limits: P1 6–24 → 7–28 s (approved by admin)',
+  ]);
   const WHO = { admin: 'admin', eng: 'mahbub', maint: 'nusrat' };
+  // demo people: Mahbub holds "Edit timing plans" for North and Central; Nusrat is a technician in North
+  const PEOPLE = {
+    admin: { who: 'Head administrator', sub: 'admin · all junctions', zones: null },
+    eng: {
+      who: 'Mahbub Hasan',
+      sub: 'senior technician · North, Central',
+      zones: ['North', 'Central'],
+    },
+    maint: { who: 'Nusrat Jahan', sub: 'signal technician · North', zones: ['North'] },
+  };
   let code = 'T14',
     role = 'admin',
     draft = null,
@@ -128,7 +134,14 @@
   const MODE_NAME = { actuated: 'adaptive', fixed: 'fixed', ai: 'AI', manual: 'manual' };
   const legOf = (j, k) => j.legs.find((l) => l.k === k);
   const hasTurns = (j) => j.phases.some((p) => p.mv === 'R');
-  const canEdit = () => role !== 'maint';
+  const sees = (j) => PEOPLE[role].zones === null || PEOPLE[role].zones.includes(j.zone);
+  const mayEdit = (j) => role !== 'maint' && sees(j);
+  const canEdit = () => mayEdit(jx());
+  const visible = () =>
+    Object.keys(J)
+      .sort()
+      .map((c) => J[c])
+      .filter(sees);
   const isAi = (j) => j.mode === 'ai' && j.ai;
 
   // ---------- the cycle and its estimates ----------
@@ -409,6 +422,10 @@
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    if (view !== 'desk' || !$('deskView') || $('deskBody').hidden) {
+      requestAnimationFrame(frame);
+      return;
+    }
     let plan = shownPlan();
     const j = jx();
     if (!playable(plan)) plan = j.plan;
@@ -692,17 +709,17 @@
       if (i) i.focus();
     }, 60);
   }
-  function closeEditor() {
+  function closeEditor(quiet) {
     $('drawer').classList.remove('open');
     $('scrim').classList.remove('open');
     $('drawer').setAttribute('aria-hidden', 'true');
     draft = null;
     renderCycleBar();
     const eb = $('editBtn');
-    if (eb) eb.focus();
+    if (eb && quiet !== true) eb.focus();
   }
-  $('dClose').onclick = closeEditor;
-  $('scrim').onclick = closeEditor;
+  $('dClose').onclick = () => closeEditor();
+  $('scrim').onclick = () => closeEditor();
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && $('drawer').classList.contains('open')) closeEditor();
   });
@@ -964,46 +981,289 @@
     };
   }
 
-  // ---------- pickers ----------
-  $('jPick').innerHTML = Object.entries(J)
-    .map(
-      ([c, j]) =>
-        `<button class="chip" data-c="${c}" aria-pressed="${c === code}">${c} · ${j.name} <span class="hint">${j.phases.length} ph</span></button>`
-    )
-    .join('');
-  $('jPick')
-    .querySelectorAll('button')
-    .forEach(
-      (b) =>
-        (b.onclick = () => {
-          code = b.dataset.c;
-          t = 0;
-          idle = 0;
-          $('jPick')
-            .querySelectorAll('button')
-            .forEach((x) => x.setAttribute('aria-pressed', x === b));
-          renderAll();
-        })
+  // ---------- one page: #/ = every junction you can see, #/T14 = that junction's timing ----------
+  const esc = (s) =>
+    String(s).replace(
+      /[&<>"]/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
     );
+  const loadCol = (x) => (x >= 1 ? 'var(--pink-2)' : x >= 0.9 ? '#f2c14b' : 'var(--mint-2)');
+  let view = 'list',
+    fromDesk = false,
+    cardsView = 'cards',
+    sortBy = 'attention';
+  let filter = { q: '', zone: 'all', mode: 'all', need: false };
+  const parse = () => {
+    const m = /^#\/?([A-Z]\d+)?(?:\?(.*))?$/.exec(location.hash || '');
+    const q = new URLSearchParams((m && m[2]) || '');
+    return { code: m && m[1] ? m[1] : null, from: q.get('from'), edit: q.get('edit') === '1' };
+  };
+  function nav(h) {
+    if (location.hash === h) route();
+    else location.hash = h;
+  }
+  window.addEventListener('hashchange', route);
+  function route() {
+    const r = parse();
+    if ($('drawer').classList.contains('open')) closeEditor(true);
+    if (!r.code) {
+      view = 'list';
+      renderList();
+      show();
+      return;
+    }
+    view = 'desk';
+    fromDesk = r.from === 'desk';
+    if (!J[r.code] || !sees(J[r.code])) {
+      renderBlocked(r.code);
+      show();
+      return;
+    }
+    code = r.code;
+    t = 0;
+    idle = 0;
+    drawnFor = null;
+    renderDeskHead();
+    renderAll();
+    show();
+    if (r.edit && canEdit()) openEditor();
+    // the URL keeps the junction, not the open panel: closing the panel leaves you here
+    if (r.edit) history.replaceState(null, '', `#/${code}${fromDesk ? '?from=desk' : ''}`);
+  }
+  function show() {
+    $('listView').hidden = view !== 'list';
+    $('deskView').hidden = view !== 'desk';
+    document.querySelector('.statusbar h1').textContent =
+      view === 'list' ? 'Timing plans' : `Timing plans · ${code}`;
+    window.scrollTo(0, 0);
+  }
+  function paintMe() {
+    const me = document.querySelector('.side .me'),
+      p = PEOPLE[role];
+    if (me)
+      me.innerHTML = `<span class="av">${p.who[0]}</span><div><div style="font-weight:600">${p.who}</div><div class="faint" style="font-size:11px">${p.sub}</div></div>`;
+  }
+  function renderBlocked(c) {
+    $('deskHead').innerHTML = `<button class="back" id="backBtn">← All timing plans</button>`;
+    $('blocked').hidden = false;
+    $('deskBody').hidden = true;
+    $('blocked').innerHTML = J[c]
+      ? `${c} · ${esc(J[c].name)} is in the ${J[c].zone} zone, which isn't one of yours. Ask an admin if you need it.`
+      : `There is no junction “${esc(c)}”.`;
+    $('backBtn').onclick = () => nav('#/');
+  }
+  function renderDeskHead() {
+    const j = jx(),
+      list = visible(),
+      i = list.indexOf(j),
+      prev = list[(i - 1 + list.length) % list.length],
+      next = list[(i + 1) % list.length];
+    $('blocked').hidden = true;
+    $('deskBody').hidden = false;
+    $('deskHead').innerHTML =
+      `<button class="back" id="backBtn">← ${fromDesk ? 'Junction desk' : 'All timing plans'}</button>
+      <span class="jt">${code} · ${esc(j.name)}</span><span class="hint">${j.zone} zone · ${j.phases.length} phases</span>
+      ${fromDesk ? `<a class="hint" href="#/">All timing plans</a>` : ''}<span class="sp"></span>
+      <button class="btn ghost sm" id="prevJ" title="${prev.code} · ${esc(prev.name)}">← ${prev.code}</button><button class="btn ghost sm" id="nextJ" title="${next.code} · ${esc(next.name)}">${next.code} →</button>`;
+    $('backBtn').onclick = () => (fromDesk ? (location.href = 'junction.html') : nav('#/'));
+    $('prevJ').onclick = () => nav('#/' + prev.code);
+    $('nextJ').onclick = () => nav('#/' + next.code);
+  }
+
+  // ---------- the list: cards by zone ----------
+  function rowInfo(j) {
+    const e = estimate(j.plan, j);
+    return {
+      e,
+      hot: e.worst.x >= 0.9,
+      ai: !!(j.aiReq && isAi(j)),
+      ch: !!(j.changed24 || j.notice),
+    };
+  }
+  const needs = (j, i) => i.hot || i.ai || (role === 'admin' && !!j.notice);
+  function glyph(j, e) {
+    const loadOf = (k) => Math.max(...j.phases.map((p, i) => (p.legs.includes(k) ? e.P[i].x : 0)));
+    const roads = j.legs
+      .map((l) => {
+        const a = (l.a * Math.PI) / 180,
+          x = 40 + Math.sin(a) * 34,
+          y = 40 - Math.cos(a) * 34;
+        return `<line x1="40" y1="40" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="gr" stroke-width="${j.lanes === 2 ? 11 : 8}"/><line x1="${(40 + Math.sin(a) * 13).toFixed(1)}" y1="${(40 - Math.cos(a) * 13).toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${loadCol(loadOf(l.k))}" stroke-width="3" stroke-linecap="square"/>`;
+      })
+      .join('');
+    return `<svg class="glyph" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="38" class="gbg"/>${roads}<circle cx="40" cy="40" r="${j.lanes === 2 ? 9 : 7}" class="gr"/></svg>`;
+  }
+  function strip(j, e) {
+    return `<div class="strip" title="Fixed cycle ${e.C} s">${j.phases
+      .map((p, i) => {
+        const x = e.P[i].x;
+        return `<i class="sg" style="flex:${j.plan.g[i]};background:${loadCol(x)}" title="P${i + 1} ${esc(p.n)} · ${j.plan.g[i]} s · load ${Math.round(x * 100)}%"><span>P${i + 1}</span></i><i class="sc" style="flex:${j.plan.yellow + j.plan.allred}"></i>`;
+      })
+      .join('')}</div>`;
+  }
+  function renderList() {
+    paintMe();
+    const vis = visible(),
+      info = new Map(vis.map((j) => [j.code, rowInfo(j)]));
+    const zones = [...new Set(vis.map((j) => j.zone))].sort();
+    const match = (j) => {
+      const i = info.get(j.code),
+        q = filter.q.trim().toLowerCase();
+      return (
+        (!q || j.code.toLowerCase().includes(q) || j.name.toLowerCase().includes(q)) &&
+        (filter.zone === 'all' || j.zone === filter.zone) &&
+        (filter.mode === 'all' || j.mode === filter.mode) &&
+        (!filter.need || needs(j, i))
+      );
+    };
+    const rows = vis.filter(match).sort((a, b) => {
+      const ia = info.get(a.code),
+        ib = info.get(b.code);
+      if (sortBy === 'load') return ib.e.worst.x - ia.e.worst.x;
+      if (sortBy === 'code') return a.code.localeCompare(b.code);
+      return (needs(b, ib) ? 1 : 0) - (needs(a, ia) ? 1 : 0) || ib.e.worst.x - ia.e.worst.x;
+    });
+    const nNeed = vis.filter((j) => needs(j, info.get(j.code))).length,
+      P0 = PEOPLE[role];
+    const who =
+      P0.zones === null
+        ? `All ${vis.length} junctions`
+        : `Your ${vis.length} junctions · ${P0.zones.join(' & ')}`;
+    const rights =
+      P0.zones === null
+        ? 'You can edit every plan.'
+        : role === 'eng'
+          ? 'You can edit these plans; admins are notified of each change.'
+          : 'Read only — editing needs “Edit timing plans”.';
+    const flagsOf = (j, i) =>
+      `${i.hot ? `<span class="flag hot">${i.e.worst.x >= 1 ? 'over' : 'near'} capacity</span>` : ''}${i.ai ? '<span class="flag ai">AI asks</span>' : ''}${j.notice && role === 'admin' ? `<span class="flag ch">changed by ${j.notice.who.split(' ')[0]}</span>` : i.ch ? '<span class="flag ch">changed today</span>' : ''}`;
+    const go = (j) => `${mayEdit(j) ? 'Edit' : 'View'} →`;
+    const card = (j) => {
+      const i = info.get(j.code),
+        x = i.e.worst.x;
+      return `<article class="jcard ${needs(j, i) ? 'att' : ''}" tabindex="0" role="link" data-c="${j.code}" aria-label="${j.code} ${esc(j.name)}">
+        <div class="jc-top"><span class="jc-code">${j.code}</span><span class="mchip ${j.mode}">${MODE_NAME[j.mode]}</span></div>
+        <div class="jc-name">${esc(j.name)}</div>
+        <div class="jc-mid">${glyph(j, i.e)}<div class="jc-nums"><div><b>${i.e.C}<small>s</small></b><span>cycle</span></div><div><b style="color:${x >= 1 ? 'var(--hot-ink)' : x >= 0.9 ? '#d9a21b' : 'inherit'}">${Math.round(x * 100)}<small>%</small></b><span>busiest · P${i.e.worst.i + 1}</span></div><div><b>${i.e.wait > CAP_WAIT ? '3m+' : Math.round(i.e.wait)}<small>${i.e.wait > CAP_WAIT ? '' : 's'}</small></b><span>est. wait</span></div></div></div>
+        ${strip(j, i.e)}
+        <div class="jc-foot"><span class="flags">${flagsOf(j, i) || `<span class="hint">${j.phases.length} phases · saved ${j.updated.split(' · ')[0]}</span>`}</span><span class="jc-go">${go(j)}</span></div></article>`;
+    };
+    const groups = (filter.zone === 'all' ? zones : [filter.zone])
+      .map((z) => ({ z, items: rows.filter((j) => j.zone === z) }))
+      .filter((g) => g.items.length);
+    const body = !rows.length
+      ? `<div class="empty">No junction matches. <button class="linkbtn" id="clear">Clear filters</button></div>`
+      : cardsView === 'cards'
+        ? groups
+            .map((g) => {
+              const n = g.items.filter((j) => needs(j, info.get(j.code))).length;
+              return `<section class="zone"><header class="zh"><span class="zname">${g.z}</span><span class="zmeta">${g.items.length} junction${g.items.length > 1 ? 's' : ''}${n ? ` · <b>${n} need${n > 1 ? '' : 's'} attention</b>` : ''}</span><span class="zline"></span></header><div class="cards">${g.items.map(card).join('')}</div></section>`;
+            })
+            .join('')
+        : `<div class="tbl compact">${rows
+            .map((j) => {
+              const i = info.get(j.code);
+              return `<div class="crow" tabindex="0" role="link" data-c="${j.code}"><span class="code">${j.code}</span><span class="cn">${esc(j.name)} <span class="hint">· ${j.zone}</span></span><span class="mchip ${j.mode}">${MODE_NAME[j.mode]}</span>${strip(j, i.e)}<span class="num">${i.e.C} s</span><span class="flags">${flagsOf(j, i)}</span><span class="jc-go">${go(j)}</span></div>`;
+            })
+            .join('')}</div>`;
+    $('listView').innerHTML = `
+      <div class="hello"><div class="who">${who}</div><div class="hint">${rights}</div></div>
+      <div class="tfbar">
+        <label class="tsearch"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg><input id="q" placeholder="Search code or road" value="${esc(filter.q)}" aria-label="Search junctions"/></label>
+        <button class="needbtn" id="needBtn" aria-pressed="${filter.need}"><i></i>Needs attention <b>${nNeed}</b></button>
+        <div class="seg" id="zonePick" aria-label="Zone"><button data-z="all" aria-pressed="${filter.zone === 'all'}">All</button>${zones.map((z) => `<button data-z="${z}" aria-pressed="${filter.zone === z}">${z}</button>`).join('')}</div>
+        <div class="seg" id="modePick" aria-label="Mode">${['all', 'actuated', 'fixed', 'ai'].map((m) => `<button data-m="${m}" aria-pressed="${filter.mode === m}">${m === 'all' ? 'Any mode' : MODE_NAME[m][0].toUpperCase() + MODE_NAME[m].slice(1)}</button>`).join('')}</div>
+        <span class="sp"></span>
+        <label class="sortsel">Sort <select id="sortSel"><option value="attention" ${sortBy === 'attention' ? 'selected' : ''}>Needs attention first</option><option value="load" ${sortBy === 'load' ? 'selected' : ''}>Busiest first</option><option value="code" ${sortBy === 'code' ? 'selected' : ''}>Code</option></select></label>
+        <div class="seg" id="viewPick" aria-label="View"><button data-v="cards" aria-pressed="${cardsView === 'cards'}" title="Cards by zone">▦</button><button data-v="compact" aria-pressed="${cardsView === 'compact'}" title="Compact list">☰</button></div>
+      </div>
+      <div class="tlegend"><span><i style="background:var(--mint-2)"></i>under 90% load</span><span><i style="background:#f2c14b"></i>90–100%</span><span><i style="background:var(--pink-2)"></i>over capacity</span><span class="hint">Roads and cycle blocks are coloured by the load of the phase that serves them (fixed-mode estimate). Block width = green seconds.</span></div>
+      ${body}
+      <p class="datanote">Design demo. Junction codes, names, zones, road angles, phase layouts and per-phase timings come from the local database. Modes and traffic volumes are illustrative; loads and waits are Webster estimates for fixed mode.</p>`;
+    const q = $('q');
+    q.oninput = () => {
+      filter.q = q.value;
+      const pos = q.selectionStart;
+      renderList();
+      const n = $('q');
+      n.focus();
+      n.setSelectionRange(pos, pos);
+    };
+    $('needBtn').onclick = () => {
+      filter.need = !filter.need;
+      renderList();
+    };
+    $('zonePick')
+      .querySelectorAll('button')
+      .forEach(
+        (b) =>
+          (b.onclick = () => {
+            filter.zone = b.dataset.z;
+            renderList();
+          })
+      );
+    $('modePick')
+      .querySelectorAll('button')
+      .forEach(
+        (b) =>
+          (b.onclick = () => {
+            filter.mode = b.dataset.m;
+            renderList();
+          })
+      );
+    $('viewPick')
+      .querySelectorAll('button')
+      .forEach(
+        (b) =>
+          (b.onclick = () => {
+            cardsView = b.dataset.v;
+            renderList();
+          })
+      );
+    $('sortSel').onchange = (e) => {
+      sortBy = e.target.value;
+      renderList();
+    };
+    const cl = $('clear');
+    if (cl)
+      cl.onclick = () => {
+        filter = { q: '', zone: 'all', mode: 'all', need: false };
+        renderList();
+      };
+    // opening a junction you may edit opens the editor panel straight away
+    $('listView')
+      .querySelectorAll('[data-c]')
+      .forEach((r) => {
+        const open = () => nav(`#/${r.dataset.c}${mayEdit(J[r.dataset.c]) ? '?edit=1' : ''}`);
+        r.onclick = open;
+        r.onkeydown = (e) => {
+          if (e.key === 'Enter') open();
+        };
+      });
+  }
+
   $('rolePick')
     .querySelectorAll('button')
     .forEach(
       (b) =>
         (b.onclick = () => {
+          if ($('drawer').classList.contains('open')) closeEditor(true);
           role = b.dataset.r;
           $('rolePick')
             .querySelectorAll('button')
             .forEach((x) => x.setAttribute('aria-pressed', x === b));
-          renderAll();
+          paintMe();
+          route();
         })
     );
 
   function renderAll() {
+    paintMe();
     renderModes();
     renderPlan();
     renderHist();
     renderCycleBar();
   }
-  renderAll();
+  route();
   requestAnimationFrame(frame);
 })();
