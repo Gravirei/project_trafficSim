@@ -175,6 +175,13 @@ afterAll(async () => {
   await pool.query('DELETE FROM briefing');
   await pool.query('DELETE FROM suggestion');
   await pool.query('DELETE FROM incident');
+  // Approving a suggestion applies it, and what the AI applied outlives the suggestion.
+  await pool.query('DELETE FROM ai_applied WHERE junction_id = ANY($1::text[])', [
+    [junctionId, otherJunctionId],
+  ]);
+  await pool.query('DELETE FROM ai_decision WHERE junction_id = ANY($1::text[])', [
+    [junctionId, otherJunctionId],
+  ]);
   await pool.query('DELETE FROM metrics_snapshots WHERE junction_id = ANY($1::text[])', [
     [junctionId, otherJunctionId],
   ]);
@@ -204,6 +211,13 @@ beforeEach(async () => {
   await pool.query('DELETE FROM briefing');
   await pool.query('DELETE FROM suggestion');
   await pool.query('DELETE FROM incident');
+  // Approving a suggestion applies it, and what the AI applied outlives the suggestion.
+  await pool.query('DELETE FROM ai_applied WHERE junction_id = ANY($1::text[])', [
+    [junctionId, otherJunctionId],
+  ]);
+  await pool.query('DELETE FROM ai_decision WHERE junction_id = ANY($1::text[])', [
+    [junctionId, otherJunctionId],
+  ]);
   await pool.query('DELETE FROM metrics_snapshots WHERE junction_id = ANY($1::text[])', [
     [junctionId, otherJunctionId],
   ]);
