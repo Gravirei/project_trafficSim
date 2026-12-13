@@ -70,6 +70,7 @@ import type {
   ApiSnapshot,
   ApiSparkPoint,
   ApiTimingHistoryRow,
+  ApiTimingOverviewRow,
   ApiTimingPatch,
   ApiTimingPlan,
   ApiTimingSuggestion,
@@ -157,6 +158,7 @@ export interface ApiClient {
   testTiming(id: string, draft: ApiTimingPatch): Promise<ApiTimingTest>;
   undoTiming(id: string): Promise<ApiTimingPlan>;
   getTimingHistory(id: string): Promise<ApiTimingHistoryRow[]>;
+  getTimingOverview(): Promise<ApiTimingOverviewRow[]>;
   getEvents(id: string, sinceMs?: number, limit?: number): Promise<ApiEvent[]>;
   getSpark(id: string): Promise<ApiSparkPoint[]>;
   getAnalyticsSummary(window?: AnalyticsWindow, junctionId?: string): Promise<ApiAnalyticsSummary>;
@@ -579,6 +581,10 @@ export function createApi(opts: ApiClientOptions): ApiClient {
         'GET',
         `/api/junctions/${id}/timing/history`
       );
+      return res.data;
+    },
+    getTimingOverview: async () => {
+      const res = await call<{ data: ApiTimingOverviewRow[] }>('GET', '/api/timing/overview');
       return res.data;
     },
     getEvents: async (id, sinceMs = 0, limit = 70) => {

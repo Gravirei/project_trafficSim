@@ -5,6 +5,7 @@ import '../console.css';
 import '@/components/agent/agent.css';
 import '@/components/inbox/inbox.css';
 import '@/components/desk/timing/timing.css';
+import '@/components/timing/timingPlans.css';
 import '@/components/admin/ai/aiControl.css';
 import '@/components/admin/maintainers/maintainers.css';
 

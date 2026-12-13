@@ -1,0 +1,541 @@
+/* ---------- Timing plans: the list of junctions ----------
+ * Cards by zone, a compact table, and the filter bar above them. Every rule is
+ * scoped to .tp so nothing here reaches the rest of the console, and every
+ * colour is one of the console's tokens.
+ */
+
+.gw-console .tp-list {
+  display: grid;
+  gap: 14px;
+}
+
+.gw-console .tp-hint {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+
+.gw-console .tp-hello .tp-who {
+  font-family: var(--font-pixel), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.gw-console .tp-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  opacity: 0.8;
+}
+
+.gw-console .tp-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--good-ink);
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* ---- the filter bar ---- */
+
+.gw-console .tp-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--bg);
+  padding: 8px 0;
+}
+
+.gw-console .tp-bar .tp-sp {
+  flex: 1;
+}
+
+.gw-console .tp-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 2px solid var(--rule);
+  background: var(--surface);
+  padding: 6px 10px;
+  min-width: 260px;
+}
+
+.gw-console .tp-search input {
+  border: 0;
+  background: none;
+  outline: none;
+  color: var(--ink);
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 13px;
+  width: 100%;
+}
+
+.gw-console .tp-seg {
+  display: inline-flex;
+  border: 2px solid var(--rule);
+  background: var(--surface);
+}
+
+.gw-console .tp-seg button {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-right: 1.5px solid var(--rule);
+  background: none;
+  color: var(--ink-2);
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 12px;
+  padding: 6px 11px;
+  cursor: pointer;
+}
+
+.gw-console .tp-seg button:last-child {
+  border-right: 0;
+}
+
+.gw-console .tp-seg button[aria-pressed='true'] {
+  background: var(--mint);
+  color: #0d1030;
+}
+
+.gw-console .tp-need {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  border: 2px solid var(--pink-2);
+  background: color-mix(in srgb, var(--pink) 8%, transparent);
+  color: var(--ink);
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 12.5px;
+  padding: 6px 11px;
+  cursor: pointer;
+}
+
+.gw-console .tp-need i {
+  width: 8px;
+  height: 8px;
+  background: var(--pink-2);
+}
+
+.gw-console .tp-need b {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--hot-ink);
+}
+
+.gw-console .tp-need[aria-pressed='true'] {
+  background: var(--pink-2);
+  color: #fff;
+}
+
+.gw-console .tp-need[aria-pressed='true'] b {
+  color: #fff;
+}
+
+.gw-console .tp-need[aria-pressed='true'] i {
+  background: #fff;
+}
+
+.gw-console .tp-sort {
+  font-size: 12px;
+  color: var(--ink-3);
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.gw-console .tp-sort select {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 2px solid var(--rule);
+  padding: 5px 6px;
+}
+
+/* ---- the colour key ---- */
+
+.gw-console .tp-legend {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.gw-console .tp-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 6px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+/* ---- a zone and its cards ---- */
+
+.gw-console .tp-zone {
+  display: grid;
+  gap: 12px;
+}
+
+.gw-console .tp-zh {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.gw-console .tp-zname {
+  font-family: var(--font-pixel), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 20px;
+}
+
+.gw-console .tp-zmeta {
+  display: inline-flex;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.gw-console .tp-zmeta b {
+  color: var(--hot-ink);
+  font-weight: 600;
+}
+
+.gw-console .tp-zline {
+  flex: 1;
+  height: 2px;
+  background: var(--rule);
+  align-self: center;
+}
+
+.gw-console .tp-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+  gap: 14px;
+}
+
+.gw-console .tp-card {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  border: 2px solid var(--rule);
+  background: var(--surface);
+  padding: 12px 14px;
+  color: inherit;
+  text-decoration: none;
+  box-shadow: 4px 4px 0 var(--frame-2);
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+
+.gw-console .tp-card:hover,
+.gw-console .tp-card:focus-visible {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--mint-2);
+  outline: none;
+}
+
+.gw-console .tp-card.tp-att {
+  border-color: var(--pink-2);
+}
+
+.gw-console .tp-card.tp-att::before {
+  content: '';
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  bottom: -2px;
+  width: 5px;
+  background: var(--pink-2);
+}
+
+.gw-console .tp-card.tp-skeleton {
+  min-height: 168px;
+  border-style: dashed;
+  box-shadow: none;
+  opacity: 0.6;
+}
+
+.gw-console .tp-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gw-console .tp-top .tp-mchip {
+  margin-left: auto;
+}
+
+.gw-console .tp-code {
+  font-family: var(--font-pixel), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: 0.02em;
+}
+
+.gw-console .tp-name {
+  font-size: 13px;
+  color: var(--ink-2);
+  margin-top: -6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gw-console .tp-mid {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+
+.gw-console .tp-glyph {
+  width: 76px;
+  height: 76px;
+  display: block;
+}
+
+.gw-console .tp-glyph .tp-gbg {
+  fill: var(--surface-2);
+}
+
+.gw-console .tp-glyph .tp-gr {
+  stroke: var(--ink-3);
+  fill: var(--ink-3);
+  opacity: 0.55;
+}
+
+[data-theme='dark'] .gw-console .tp-glyph .tp-gr {
+  stroke: #3a4596;
+  fill: #3a4596;
+  opacity: 1;
+}
+
+.gw-console .tp-nums {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 6px 10px;
+}
+
+.gw-console .tp-nums div {
+  display: grid;
+  gap: 1px;
+}
+
+.gw-console .tp-nums b {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 600;
+  font-size: 19px;
+  line-height: 1.1;
+}
+
+.gw-console .tp-nums small,
+.gw-console .tp-num small {
+  font-size: 11px;
+  color: var(--ink-3);
+  margin-left: 1px;
+}
+
+.gw-console .tp-nums span {
+  font-size: 10.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* ---- the cycle strip ---- */
+
+.gw-console .tp-strip {
+  display: flex;
+  height: 18px;
+  border: 1.5px solid var(--rule);
+  min-width: 0;
+}
+
+.gw-console .tp-strip .tp-sg {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.gw-console .tp-strip .tp-sg span {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 9px;
+  color: #0d1030;
+}
+
+.gw-console .tp-strip .tp-sc {
+  background: var(--bg);
+  min-width: 3px;
+}
+
+/* ---- flags, the footer and the call to action ---- */
+
+.gw-console .tp-mchip {
+  justify-self: start;
+  border: 1.5px solid var(--rule);
+  color: var(--ink-2);
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 3px 7px;
+}
+
+.gw-console .tp-mchip.tp-fixed {
+  border-color: var(--mint-2);
+  color: var(--ink);
+}
+
+.gw-console .tp-mchip.tp-ai {
+  border-color: #7d8cff;
+  color: #8e9bff;
+}
+
+.gw-console .tp-mchip.tp-manual {
+  border-color: #f2c14b;
+}
+
+.gw-console .tp-flags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.gw-console .tp-flag {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+}
+
+.gw-console .tp-flag.tp-hot {
+  background: color-mix(in srgb, var(--pink) 18%, transparent);
+  color: var(--hot-ink);
+}
+
+.gw-console .tp-flag.tp-ai {
+  background: color-mix(in srgb, #7d8cff 18%, transparent);
+  color: #8e9bff;
+}
+
+.gw-console .tp-flag.tp-ch {
+  background: color-mix(in srgb, #f2c14b 20%, transparent);
+  color: var(--ink);
+}
+
+.gw-console .tp-saved::before {
+  content: '·';
+  margin: 0 5px;
+}
+
+.gw-console .tp-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+}
+
+.gw-console .tp-foot .tp-flags {
+  flex: 1;
+}
+
+.gw-console .tp-go {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--good-ink);
+  white-space: nowrap;
+}
+
+/* ---- the compact table ---- */
+
+.gw-console .tp-table {
+  display: grid;
+}
+
+.gw-console .tp-row {
+  display: grid;
+  grid-template-columns:
+    54px minmax(220px, 1.4fr) 84px minmax(220px, 1.5fr) 60px minmax(160px, 1fr)
+    70px;
+  gap: 14px;
+  align-items: center;
+  padding: 9px 14px;
+  border-bottom: 1.5px dashed var(--rule);
+  font-size: 13px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.gw-console .tp-row:last-child {
+  border-bottom: 0;
+}
+
+.gw-console .tp-row:hover,
+.gw-console .tp-row:focus-visible {
+  background: color-mix(in srgb, var(--mint) 7%, transparent);
+  outline: none;
+}
+
+.gw-console .tp-row .tp-code {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.gw-console .tp-row .tp-zone {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.gw-console .tp-row .tp-zone::before {
+  content: '·';
+  margin: 0 6px;
+}
+
+.gw-console .tp-row .tp-num {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.gw-console .tp-row .tp-go {
+  justify-self: end;
+}
+
+/* ---- nothing to show ---- */
+
+.gw-console .tp-state {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  padding: 28px;
+  text-align: center;
+  color: var(--ink-3);
+  font-size: 13px;
+}

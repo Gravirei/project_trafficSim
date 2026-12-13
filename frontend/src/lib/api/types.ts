@@ -1108,3 +1108,39 @@ export interface ApiTimingHistoryRow {
   plan: { before: ApiTimingValues | null; after: ApiTimingValues | null } | null;
   mode: { before: string | null; after: string | null } | null;
 }
+
+/** One phase on a Timing plans card: what it serves, its green and its load. */
+export interface ApiTimingOverviewPhase {
+  idx: number;
+  name: string;
+  kind: 'thru' | 'left';
+  legs: number[];
+  green: number;
+  load: number;
+}
+
+/** One junction on the Timing plans list, with the load its plan carries. */
+export interface ApiTimingOverviewRow {
+  id: string;
+  code: string;
+  name: string;
+  zone: string;
+  mode: string;
+  lanes: number;
+  legs: Array<{ name: string; angle: number }>;
+  phases: ApiTimingOverviewPhase[];
+  yellow: number;
+  allred: number;
+  cycle: number;
+  busiest: { idx: number; load: number };
+  /** Seconds, or null past three minutes, where the estimate says nothing. */
+  estWait: number | null;
+  updatedAt: string | null;
+  flags: {
+    nearCapacity: boolean;
+    aiRequest: boolean;
+    changedAt: string | null;
+    changedBy: { name: string } | null;
+  };
+  canEdit: boolean;
+}

@@ -48,6 +48,12 @@ check it before it ships.
 | Fixed green     | Fixed green     | 固定の青時間       | 固定绿灯时长 | 고정 녹색 시간      | `timing.plan.colGreen`             |
 | Load            | Load            | 負荷               | 负荷         | 부하                | `timing.plan.colLoad`              |
 | All-red         | All-red         | 全赤               | 全红         | 전적색              | `timing.plan.yellowAllred`         |
+| Timing plans    | Timing plans    | タイミング計画     | 配时方案     | 타이밍 계획         | `nav.timingPlans`                  |
+| Needs attention | Needs attention | 要確認             | 需要关注     | 확인 필요           | `timing.list.needsAttention`       |
+| Cycle           | Cycle           | サイクル           | 周期         | 주기                | `timing.list.cycle`                |
+| Est. wait       | Est. wait       | 推定待ち           | 预计等待     | 예상 대기           | `timing.list.estWait`              |
+| Near capacity   | Near capacity   | 容量間近           | 接近通行能力 | 용량 근접           | `timing.list.flagNear`             |
+| Over capacity   | Over capacity   | 容量超過           | 超出通行能力 | 용량 초과           | `timing.list.flagOver`             |
 
 ## Rules that go with it
 

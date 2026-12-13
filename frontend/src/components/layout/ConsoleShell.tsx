@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   Map as MapIcon,
   MapPin,
+  Timer,
   Users,
   BarChart3,
   FlaskConical,
@@ -41,6 +42,7 @@ const OPERATIONS: NavEntry[] = [
   { href: '/app', labelKey: 'dashboard', icon: <LayoutGrid className={ICON} /> },
   { href: '/app/inbox', labelKey: 'agentInbox', icon: <Inbox className={ICON} /> },
   { href: '/app/map', labelKey: 'networkMap', icon: <MapIcon className={ICON} /> },
+  { href: '/app/timing', labelKey: 'timingPlans', icon: <Timer className={ICON} /> },
   {
     href: '/app/my-junctions',
     labelKey: 'myJunctions',
