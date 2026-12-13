@@ -336,7 +336,7 @@ describe('the editor panel', () => {
 
     click(container.querySelector('.tm-xbtn')!);
     expect(drawer()).toBeNull();
-    expect(text('.tp-jt')).toBe('T14 · Jalaluddin Ahmad Road');
+    expect(text('.pagehead h1')).toBe('T14 · Jalaluddin Ahmad Road');
     expect(router.push).not.toHaveBeenCalled();
     expect(window.location.pathname).toBe('/app/timing/T14');
   });
@@ -380,6 +380,14 @@ describe('the editor panel', () => {
 /* ------------------------------------------------------------- the header */
 
 describe('the way back', () => {
+  it('sits in the console page wrapper, under its own heading', async () => {
+    await draw();
+
+    expect(container.firstElementChild?.className).toContain('content');
+    expect(text('.pagehead .crumb')).toBe('Timing plans');
+    expect(text('.pagehead h1')).toBe('T14 · Jalaluddin Ahmad Road');
+  });
+
   it('returns to the list, keeping the filters it was opened with', async () => {
     window.history.replaceState(null, '', '/app/timing/T14?zone=North&need=1');
     await draw();
@@ -412,7 +420,7 @@ describe('the way back', () => {
       '/app/timing/T15',
     ]);
     expect(steps[0].getAttribute('title')).toBe('T13 · Fultola Ghat Road');
-    expect(text('.tp-jt')).toBe('T14 · Jalaluddin Ahmad Road');
+    expect(text('.pagehead h1')).toBe('T14 · Jalaluddin Ahmad Road');
     expect(text('.tp-head .tp-hint')).toBe('North zone · 2 phases');
   });
 });

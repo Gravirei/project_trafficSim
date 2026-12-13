@@ -120,7 +120,14 @@ export function TimingPlansView() {
       : t('rightsReadOnly');
 
   return (
-    <div className="tp-list">
+    <div className="content tp-list">
+      <div className="pagehead">
+        <div>
+          <div className="crumb">{t('crumb')}</div>
+          <h1>{t('heading')}</h1>
+        </div>
+      </div>
+
       <div className="tp-hello">
         <div className="tp-who">{who}</div>
         <div className="tp-hint">{rights}</div>
@@ -146,7 +153,7 @@ export function TimingPlansView() {
           {t('needsAttention')}
           <b>{attention}</b>
         </button>
-        <div className="tp-seg" role="group" aria-label={t('zoneLabel')}>
+        <div className="seg" role="group" aria-label={t('zoneLabel')}>
           <button
             type="button"
             aria-pressed={filters.zone === 'all'}
@@ -165,7 +172,7 @@ export function TimingPlansView() {
             </button>
           ))}
         </div>
-        <div className="tp-seg" role="group" aria-label={t('modeLabel')}>
+        <div className="seg" role="group" aria-label={t('modeLabel')}>
           {MODES.map((mode) => (
             <button
               key={mode}
@@ -189,7 +196,7 @@ export function TimingPlansView() {
             <option value="code">{t('sortCode')}</option>
           </select>
         </label>
-        <div className="tp-seg" role="group" aria-label={t('viewLabel')}>
+        <div className="seg" role="group" aria-label={t('viewLabel')}>
           <button
             type="button"
             aria-pressed={filters.view === 'cards'}

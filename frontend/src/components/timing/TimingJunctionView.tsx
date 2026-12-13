@@ -57,9 +57,11 @@ export function TimingJunctionView({ param }: { param: string }) {
 
   if (rows === null || junctions === null) {
     return (
-      <p className="tp-state" role="status">
-        {t('loading')}
-      </p>
+      <div className="content tp-page">
+        <p className="tp-state" role="status">
+          {t('loading')}
+        </p>
+      </div>
     );
   }
 
@@ -67,8 +69,8 @@ export function TimingJunctionView({ param }: { param: string }) {
   // says which zone it is in, and the page offers the way back.
   if (!mine) {
     return (
-      <div className="tp-page">
-        <header className="tp-head">
+      <div className="content tp-page">
+        <header className="tp-head pagehead">
           <Link className="tp-back" href={list}>
             {t('backToList')}
           </Link>
@@ -210,17 +212,20 @@ function JunctionBody({
   }, [close, unsaved]);
 
   return (
-    <div className="tp-page">
-      <header className="tp-head">
+    <div className="content tp-page">
+      <header className="tp-head pagehead">
+        <div>
+          <div className="crumb">{t('crumb')}</div>
+          <h1>
+            {row.code} · {row.name}
+          </h1>
+        </div>
         <Link
           className="tp-back"
           href={fromDesk ? `/app/map?junction=${junctionId}` : listHref(search)}
         >
           {fromDesk ? t('backToDesk') : t('backToList')}
         </Link>
-        <span className="tp-jt">
-          {row.code} · {row.name}
-        </span>
         <span className="tp-hint">
           {t('zonePhases', { zone: row.zone, count: row.phases.length })}
         </span>

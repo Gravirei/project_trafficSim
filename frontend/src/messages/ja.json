@@ -2829,7 +2829,9 @@
       "clearFilters": "フィルターを解除",
       "loading": "タイミング計画を読み込んでいます…",
       "requestFailed": "タイミング計画を読み込めませんでした。",
-      "retry": "再試行"
+      "retry": "再試行",
+      "crumb": "運用 · Rajshahi network",
+      "heading": "タイミング計画"
     },
     "page": {
       "loading": "交差点を表示しています…",
@@ -2843,7 +2845,8 @@
       "discardTitle": "変更を破棄しますか？",
       "discardQuestion": "この計画の変更はまだ適用されていません。",
       "keepEditing": "編集を続ける",
-      "discard": "破棄"
+      "discard": "破棄",
+      "crumb": "タイミング計画"
     }
   }
 }

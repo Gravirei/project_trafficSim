@@ -2829,7 +2829,9 @@
       "clearFilters": "Clear filters",
       "loading": "Loading timing plans…",
       "requestFailed": "The timing plans could not be loaded.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "crumb": "Operations · Rajshahi network",
+      "heading": "Timing plans"
     },
     "page": {
       "loading": "Opening the junction…",
@@ -2843,7 +2845,8 @@
       "discardTitle": "Discard your changes?",
       "discardQuestion": "Your edits to this plan have not been applied.",
       "keepEditing": "Keep editing",
-      "discard": "Discard"
+      "discard": "Discard",
+      "crumb": "Timing plans"
     }
   }
 }

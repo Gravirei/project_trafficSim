@@ -2829,7 +2829,9 @@
       "clearFilters": "필터 지우기",
       "loading": "타이밍 계획을 불러오는 중…",
       "requestFailed": "타이밍 계획을 불러오지 못했습니다.",
-      "retry": "다시 시도"
+      "retry": "다시 시도",
+      "crumb": "운영 · Rajshahi network",
+      "heading": "타이밍 계획"
     },
     "page": {
       "loading": "교차로를 여는 중…",
@@ -2843,7 +2845,8 @@
       "discardTitle": "변경을 버릴까요?",
       "discardQuestion": "이 계획의 변경 사항이 아직 적용되지 않았습니다.",
       "keepEditing": "계속 편집",
-      "discard": "버리기"
+      "discard": "버리기",
+      "crumb": "타이밍 계획"
     }
   }
 }

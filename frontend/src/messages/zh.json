@@ -2829,7 +2829,9 @@
       "clearFilters": "清除筛选",
       "loading": "正在加载配时方案…",
       "requestFailed": "无法加载配时方案。",
-      "retry": "重试"
+      "retry": "重试",
+      "crumb": "运营 · Rajshahi network",
+      "heading": "配时方案"
     },
     "page": {
       "loading": "正在打开路口…",
@@ -2843,7 +2845,8 @@
       "discardTitle": "放弃更改？",
       "discardQuestion": "你对该方案的更改尚未应用。",
       "keepEditing": "继续编辑",
-      "discard": "放弃"
+      "discard": "放弃",
+      "crumb": "配时方案"
     }
   }
 }

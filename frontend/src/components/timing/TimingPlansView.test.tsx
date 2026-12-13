@@ -159,6 +159,15 @@ afterEach(() => {
 /* --------------------------------------------------------------- the list */
 
 describe('what an account is shown', () => {
+  it('sits in the console page wrapper, under its own heading', async () => {
+    account.rows = [row()];
+    await draw();
+
+    expect(container.firstElementChild?.className).toContain('content');
+    expect(text('.pagehead .crumb')).toBe('Operations · Rajshahi network');
+    expect(text('.pagehead h1')).toBe('Timing plans');
+  });
+
   it('is every junction by zone for an administrator, each one editable', async () => {
     account.rows = [
       row(),
