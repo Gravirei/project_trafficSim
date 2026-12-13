@@ -1,5 +1,3 @@
-import type { ApiTimingOverviewRow } from '@/lib/api/types';
-
 /** The list's own filters, carried to a junction and back again. */
 const LIST_PARAMS = ['q', 'zone', 'mode', 'need', 'sort', 'view'];
 
@@ -26,11 +24,4 @@ export function listHref(search: string): string {
 /** One junction's page, with the filters the reader had. */
 export function junctionHref(code: string, search: string): string {
   return withQuery(`/app/timing/${code}`, carried(search));
-}
-
-/** The same, asking for the editor when the reader may change the plan. */
-export function timingHref(row: ApiTimingOverviewRow, search: string): string {
-  const query = carried(search);
-  if (row.canEdit) query.set('edit', '1');
-  return withQuery(`/app/timing/${row.code}`, query);
 }

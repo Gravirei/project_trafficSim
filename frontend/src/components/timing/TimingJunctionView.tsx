@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { MonitorDot } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
@@ -96,7 +97,6 @@ export function TimingJunctionView({ param }: { param: string }) {
       prev={prev}
       next={next}
       search={search}
-      fromDesk={params.get('from') === 'desk'}
       openEditor={params.get('edit') === '1'}
     />
   );
@@ -108,7 +108,6 @@ function JunctionBody({
   prev,
   next,
   search,
-  fromDesk,
   openEditor,
 }: {
   junctionId: string;
@@ -116,10 +115,10 @@ function JunctionBody({
   prev: ApiTimingOverviewRow;
   next: ApiTimingOverviewRow;
   search: string;
-  fromDesk: boolean;
   openEditor: boolean;
 }) {
   const t = useTranslations('timing.page');
+  const tTiming = useTranslations('timing');
   const { session, status } = useSession();
   const router = useRouter();
   const pathname = usePathname();
@@ -133,6 +132,8 @@ function JunctionBody({
   /** The draft the editor is playing, for the cycle preview and for the discard check. */
   const [draft, setDraft] = useState<TimingValues | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  /** What the question is about: closing the panel, or leaving for the desk. */
+  const [leavingFor, setLeavingFor] = useState<'close' | 'desk'>('close');
   const [toast, setToast] = useState<string | null>(null);
 
   const def = feed.def;
@@ -207,14 +208,28 @@ function JunctionBody({
 
   const requestClose = useCallback(() => {
     if (unsaved) {
+      setLeavingFor('close');
       setConfirmDiscard(true);
       return;
     }
     close();
   }, [close, unsaved]);
 
+  // The desk is a link, so it opens in a new tab like any other; an unsaved
+  // draft would be lost, so that one asks first.
+  const deskHref = `/app/map?junction=${junctionId}`;
+  const onDesk = useCallback(
+    (event: React.MouseEvent<HTMLAnchorElement>) => {
+      if (!unsaved) return;
+      event.preventDefault();
+      setLeavingFor('desk');
+      setConfirmDiscard(true);
+    },
+    [unsaved]
+  );
+
   return (
-    <div className="content tp-page">
+    <div className="content tp-page" data-editor={editor.open ? 'open' : 'closed'}>
       <header className="tp-head pagehead">
         <div>
           <div className="crumb">{t('crumb')}</div>
@@ -222,20 +237,12 @@ function JunctionBody({
             {row.code} · {row.name}
           </h1>
         </div>
-        <Link
-          className="tp-back"
-          href={fromDesk ? `/app/map?junction=${junctionId}` : listHref(search)}
-        >
-          {fromDesk ? t('backToDesk') : t('backToList')}
+        <Link className="tp-back" href={listHref(search)}>
+          {t('backToList')}
         </Link>
         <span className="tp-hint">
           {t('zonePhases', { zone: row.zone, count: row.phases.length })}
         </span>
-        {fromDesk ? (
-          <Link className="tp-hint" href={listHref(search)}>
-            {t('allPlans')}
-          </Link>
-        ) : null}
         <span className="tp-sp" />
         <Link
           className="btn ghost sm"
@@ -250,6 +257,10 @@ function JunctionBody({
           title={`${next.code} · ${next.name}`}
         >
           {next.code} <span aria-hidden="true">→</span>
+        </Link>
+        <Link className="btn ghost tp-desk-go" href={deskHref} onClick={onDesk}>
+          <MonitorDot className="tp-icon" aria-hidden="true" />
+          {tTiming('goToDesk')}
         </Link>
       </header>
 
@@ -356,6 +367,7 @@ function JunctionBody({
                 onClick={() => {
                   setConfirmDiscard(false);
                   close();
+                  if (leavingFor === 'desk') router.push(deskHref);
                 }}
               >
                 {t('discard')}

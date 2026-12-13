@@ -588,7 +588,9 @@ async function junctionIdFor(ctx: ToolContext, code: string): Promise<string> {
 async function buildHref(
   ctx: ToolContext,
   page: Page,
-  params: Record<string, string>
+  params: Record<string, string>,
+  /** The person asked to change the timing, so the editor opens with the page. */
+  edit = false
 ): Promise<{ href: string; path: string; title: I18nText; note?: I18nText }> {
   const query = new URLSearchParams();
   const put = (key: string, value: string) => query.set(key, value);
@@ -634,9 +636,9 @@ async function buildHref(
         name: junction.name,
       });
       // The page opens the editor itself when the link asks for it, and only
-      // an account that may change the plan is shown one.
+      // an account that may change the plan is ever shown one.
       const mayEdit = ctx.role === 'ADMIN' || (ctx.permissions ?? []).includes('timing');
-      if (mayEdit) put('edit', '1');
+      if (edit && mayEdit) put('edit', '1');
       break;
     }
     case 'timing-plans': {
@@ -775,7 +777,8 @@ const NAV_PARAMS: Record<string, string> = {
 const navigateTool: ToolDefinition = {
   name: 'navigate',
   description:
-    "Opens a console page with the right filters. Pages: dashboard, map, junction (junction), timing (junction — that junction's timing plan, with the editor open for an account that may change it), timing-plans (every junction's plan), analytics (range, metric, junction), history (junction, from, window), experiments (id), inbox (folder, item), maintainers (tab, person), zones, ai-control (tab), audit. " +
+    "Opens a console page with the right filters. Pages: dashboard, map, junction (junction), timing (junction — that junction's timing plan), timing-plans (every junction's plan), analytics (range, metric, junction), history (junction, from, window), experiments (id), inbox (folder, item), maintainers (tab, person), zones, ai-control (tab), audit. " +
+    'Timing opens the plan with the editor closed. Set edit to true only when the person asked to change or edit the timing — "edit", "change", "set", "adjust" and their equivalents in the language they wrote in — and never to open a plan they only want to read. ' +
     'Settings is not a page: it opens the language and theme menu in the sidebar, which is the only settings there are. ' +
     `For History, "the last N hours" is window — or last — with no from: the page then opens from now minus the window to now. ` +
     `History windows are ${WINDOW_LABELS.join(', ')}; any other duration, such as "120", "90 minutes" or "half an hour", opens the nearest of those and the card says so. ` +
@@ -784,11 +787,17 @@ const navigateTool: ToolDefinition = {
     .object({
       page: z.enum(PAGES),
       params: z.record(z.string().max(40), z.string().max(200)).default({}),
+      edit: z.boolean().default(false),
     })
     .strict(),
   parameters: objectSchema(
     {
       page: { type: 'string', enum: [...PAGES], description: 'The page to open.' },
+      edit: {
+        type: 'boolean',
+        description:
+          'Timing only: true when the person asked to change or edit the timing, which opens the editor with the page.',
+      },
       params: {
         type: 'object',
         description: 'The filters the page reads, for example {"junction": "T14", "window": "2h"}.',
@@ -823,7 +832,7 @@ const navigateTool: ToolDefinition = {
       // there is no link to build: the panel opens the menu itself.
       return { openSettings: true, opening: 'the language and theme menu' };
     }
-    const target = await buildHref(ctx, args.page, args.params);
+    const target = await buildHref(ctx, args.page, args.params, args.edit);
     // The panel renders the card from this; the model only needs to know it happened.
     return { navigate: target, opening: target.title.text ?? '', path: target.path };
   },

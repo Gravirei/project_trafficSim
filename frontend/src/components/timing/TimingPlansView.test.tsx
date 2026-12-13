@@ -229,17 +229,30 @@ describe('what an account is shown', () => {
     );
   });
 
-  it('links a card to its junction, with the editor only for someone who may edit', async () => {
+  it('links a card to its junction, carrying the filters and never asking for the editor', async () => {
     account.rows = [
       row({ code: 'T14', canEdit: true }),
       row({ id: 'osm2', code: 'T15', canEdit: false }),
     ];
+    window.history.replaceState(null, '', '/app/timing?zone=North');
     await draw();
 
     expect(cards().map((card) => card.getAttribute('href'))).toEqual([
-      '/app/timing/T14?edit=1',
-      '/app/timing/T15',
+      '/app/timing/T14?zone=North',
+      '/app/timing/T15?zone=North',
     ]);
+    // The footer still says what the reader may do there.
+    expect(calls()).toEqual(['Edit →', 'View →']);
+  });
+
+  it('links a compact row the same way', async () => {
+    account.rows = [row({ code: 'T14', canEdit: true })];
+    window.history.replaceState(null, '', '/app/timing?view=compact');
+    await draw();
+
+    expect(container.querySelector('.tp-row')?.getAttribute('href')).toBe(
+      '/app/timing/T14?view=compact'
+    );
   });
 });
 

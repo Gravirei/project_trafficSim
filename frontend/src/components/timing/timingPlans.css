@@ -528,6 +528,26 @@
   flex: 1;
 }
 
+/* The desk button is the one head control that stays reachable while the
+   editor is open: it rises above the editor's scrim and panel, and stands to
+   the panel's left, where the page is still visible. The hint beside it goes,
+   so the button never sits on top of text — the panel's own subtitle already
+   says how many phases the junction has. */
+.gw-console .tp-desk-go {
+  position: relative;
+  z-index: 72;
+}
+
+.gw-console .tp-page[data-editor='open'] .tp-head .tp-hint {
+  visibility: hidden;
+}
+
+@media (min-width: 1100px) {
+  .gw-console .tp-page[data-editor='open'] .tp-desk-go {
+    transform: translateX(-620px);
+  }
+}
+
 .gw-console .tp-back {
   padding: 4px 0;
   color: var(--good-ink);

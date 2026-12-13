@@ -2843,8 +2843,6 @@
       "loading": "正在打开路口…",
       "connecting": "正在连接路口…",
       "backToList": "← 全部配时方案",
-      "backToDesk": "← 路口工作台",
-      "allPlans": "全部配时方案",
       "zonePhases": "{zone} 区域 · {count, plural, other {# 个相位}}",
       "blocked": "{code} · {name} 位于 {zone} 区域，不在你的范围内。如需访问请联系管理员。",
       "unknown": "没有编号为“{code}”的路口。",
@@ -2853,7 +2851,8 @@
       "keepEditing": "继续编辑",
       "discard": "放弃",
       "crumb": "配时方案"
-    }
+    },
+    "goToDesk": "前往路口工作台"
   },
   "junction": {
     "compass": {

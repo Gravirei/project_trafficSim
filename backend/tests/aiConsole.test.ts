@@ -179,33 +179,43 @@ describe('opening a page', () => {
     });
   });
 
-  it('opens a junction timing plan with the editor, for an account that may change it', async () => {
+  it('opens a junction timing plan with the editor closed', async () => {
     const plan = await tool('navigate', { page: 'timing', params: { junction: 'T14' } });
     expect(plan.ok).toBe(true);
     const { navigate } = JSON.parse(plan.content);
-    expect(navigate.href).toBe(`/app/timing/${t14}?edit=1`);
+    expect(navigate.href).toBe(`/app/timing/${t14}`);
     expect(navigate.title).toMatchObject({
       key: 'server.assistant.nav.timingPlan',
       params: { code: 'T14' },
     });
   });
 
-  it('opens the same plan for a maintainer who holds timing', async () => {
+  it('opens the editor with the plan when the person asked to change it', async () => {
+    const plan = await tool('navigate', {
+      page: 'timing',
+      params: { junction: 'T14' },
+      edit: true,
+    });
+    expect(plan.ok).toBe(true);
+    expect(JSON.parse(plan.content).navigate.href).toBe(`/app/timing/${t14}?edit=1`);
+  });
+
+  it('opens the editor for a maintainer who holds timing and asked to change it', async () => {
     const ctx = { ...maintainerCtx, permissions: ['timing'] };
     const result = await callTool(
       'navigate',
       ctx,
-      JSON.stringify({ page: 'timing', params: { junction: 'T01' } })
+      JSON.stringify({ page: 'timing', params: { junction: 'T01' }, edit: true })
     );
     expect(result.ok).toBe(true);
     expect(JSON.parse(result.content).navigate.href).toBe(`/app/timing/${t01}?edit=1`);
   });
 
-  it('leaves the editor closed for an account that may not change the plan', async () => {
+  it('never opens the editor for an account that may not change the plan', async () => {
     const result = await callTool(
       'navigate',
       maintainerCtx,
-      JSON.stringify({ page: 'timing', params: { junction: 'T01' } })
+      JSON.stringify({ page: 'timing', params: { junction: 'T01' }, edit: true })
     );
     expect(result.ok).toBe(true);
     expect(JSON.parse(result.content).navigate.href).toBe(`/app/timing/${t01}`);

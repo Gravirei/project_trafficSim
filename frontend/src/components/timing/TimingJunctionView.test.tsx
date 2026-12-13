@@ -27,7 +27,10 @@ const api = vi.hoisted(() => ({
   testTiming: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn() }));
-const account = vi.hoisted(() => ({ role: 'ADMIN' as 'ADMIN' | 'MAINTAINER' }));
+const account = vi.hoisted(() => ({
+  role: 'ADMIN' as 'ADMIN' | 'MAINTAINER',
+  permissions: ['timing'] as string[],
+}));
 const state = vi.hoisted(() => ({
   plan: null as ApiTimingPlan | null,
   suggest: null as ApiTimingSuggestion | null,
@@ -40,7 +43,7 @@ vi.mock('@/components/auth/SessionProvider', () => ({
     status: 'ready',
     session: {
       user: { id: 1, role: account.role },
-      permissions: ['timing'],
+      permissions: account.permissions,
       controllableJunctionIds: null,
     },
     api,
@@ -57,6 +60,9 @@ vi.mock('next/navigation', () => ({
   useRouter: () => router,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
+
+// The icons resolve to the workspace's other copy of React, which this renderer cannot share.
+vi.mock('lucide-react', () => ({ MonitorDot: () => null }));
 
 vi.mock('next/link', async () => {
   const { createElement } = await import('react');
@@ -313,6 +319,7 @@ function type(field: HTMLInputElement, value: string): void {
 beforeEach(() => {
   window.history.replaceState(null, '', '/app/timing/T14');
   account.role = 'ADMIN';
+  account.permissions = ['timing'];
   state.plan = plan();
   state.suggest = suggest;
   state.def = def;
@@ -398,6 +405,21 @@ describe('the editor panel', () => {
     expect(drawer()).toBeNull();
   });
 
+  it('stays closed when no link asked for it', async () => {
+    await draw();
+
+    expect(drawer()).toBeNull();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('opens for the link the junction desk builds', async () => {
+    window.history.replaceState(null, '', '/app/timing/T14?from=desk&edit=1');
+    await draw();
+
+    expect(drawer()).not.toBeNull();
+    expect(window.location.search).toBe('?from=desk');
+  });
+
   it('does not open for an account that may not change the plan', async () => {
     state.plan = plan({ canEdit: false });
     window.history.replaceState(null, '', '/app/timing/T14?edit=1');
@@ -429,23 +451,72 @@ describe('the way back', () => {
     expect(text('.tp-back')).toBe('← All timing plans');
   });
 
-  it('returns to the junction desk when the desk opened it', async () => {
-    window.history.replaceState(null, '', '/app/timing/T14?from=desk');
+  it('is the same however the page was opened', async () => {
+    window.history.replaceState(null, '', '/app/timing/T14?from=desk&zone=North&need=1');
     await draw();
 
-    expect(container.querySelector('.tp-back')?.getAttribute('href')).toBe(
-      '/app/map?junction=osm2157270760'
+    const back = [...container.querySelectorAll('.tp-head a')].filter(
+      (link) => link.getAttribute('href') === '/app/timing?zone=North&need=1'
     );
-    expect(text('.tp-back')).toBe('← Junction desk');
-    const all = [...container.querySelectorAll('.tp-head a')].find(
-      (link) => link.getAttribute('href') === '/app/timing'
+    expect(back).toHaveLength(1);
+    expect(back[0].textContent).toBe('← All timing plans');
+    expect(container.querySelector('.tp-back')).toBe(back[0]);
+    // The desk is the button on the right, and the only way there from here.
+    const desk = [...container.querySelectorAll('.tp-head a')].filter((link) =>
+      link.getAttribute('href')?.startsWith('/app/map?junction=')
     );
-    expect(all?.textContent).toBe('All timing plans');
+    expect(desk).toHaveLength(1);
+    expect(desk[0].getAttribute('href')).toBe('/app/map?junction=osm2157270760');
+    expect(desk[0].textContent).toBe('Go to junction desk');
+    expect([...container.querySelectorAll('.tp-head > *')].at(-1)).toBe(desk[0]);
+  });
+
+  it.each([
+    ['an administrator', 'ADMIN', ['timing']],
+    ['a maintainer with timing', 'MAINTAINER', ['timing']],
+    ['a technician', 'MAINTAINER', []],
+  ])('offers the desk to %s', async (_who, role, permissions) => {
+    account.role = role as 'ADMIN' | 'MAINTAINER';
+    account.permissions = permissions as string[];
+    await draw();
+
+    const desk = [...container.querySelectorAll('.tp-head a')].find(
+      (link) => link.getAttribute('href') === '/app/map?junction=osm2157270760'
+    );
+    expect(desk?.textContent).toBe('Go to junction desk');
+  });
+
+  it('asks before leaving for the desk with an unsaved draft', async () => {
+    window.history.replaceState(null, '', '/app/timing/T14?from=desk&edit=1');
+    await draw();
+
+    const green = container.querySelector<HTMLInputElement>(
+      'input[type="number"][aria-label="Green, P1 N · S · through in seconds"]'
+    );
+    if (!green) throw new Error('no green field');
+    type(green, '30');
+
+    const desk = [...container.querySelectorAll('.tp-head a')].find(
+      (link) => link.getAttribute('href') === '/app/map?junction=osm2157270760'
+    )!;
+    click(desk);
+    expect(container.querySelector('[role="alertdialog"]')).not.toBeNull();
+    expect(router.push).not.toHaveBeenCalled();
+
+    // Keeping the draft stays on the page with the panel open.
+    click([...container.querySelectorAll('.tp-confirm button')][0]);
+    expect(drawer()).not.toBeNull();
+    expect(router.push).not.toHaveBeenCalled();
+
+    // Discarding leaves for the desk.
+    click(desk);
+    click([...container.querySelectorAll('.tp-confirm button')][1]);
+    expect(router.push).toHaveBeenCalledWith('/app/map?junction=osm2157270760');
   });
 
   it('steps through the junctions the reader can see, in code order', async () => {
     await draw();
-    const steps = [...container.querySelectorAll('.tp-head a.btn')];
+    const steps = [...container.querySelectorAll('.tp-head a.btn.sm')];
     expect(steps.map((link) => link.getAttribute('href'))).toEqual([
       '/app/timing/T13',
       '/app/timing/T15',

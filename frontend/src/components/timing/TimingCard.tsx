@@ -6,7 +6,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 import type { ApiTimingOverviewRow } from '@/lib/api/types';
 import { fmtDay } from '@/lib/format';
 import { CycleStrip } from './CycleStrip';
-import { timingHref } from './links';
+import { junctionHref } from './links';
 import { PlanGlyph } from './PlanGlyph';
 
 /** A change this recent reads as "changed today" on a card. */
@@ -83,7 +83,7 @@ export function TimingCard({
   return (
     <Link
       className={`tp-card${needsAttention(row) ? ' tp-att' : ''}`}
-      href={timingHref(row, search)}
+      href={junctionHref(row.code, search)}
       aria-label={t('cardLabel', { code: row.code, name: row.name })}
     >
       <div className="tp-top">
@@ -146,7 +146,7 @@ export function TimingRow({
   return (
     <Link
       className="tp-row"
-      href={timingHref(row, search)}
+      href={junctionHref(row.code, search)}
       aria-label={t('cardLabel', { code: row.code, name: row.name })}
     >
       <span className="tp-code">{row.code}</span>
