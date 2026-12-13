@@ -49,8 +49,10 @@ export { idParamSchema, durationPatchSchema };
 router.get(
   '/',
   asyncHandler(async (_req: Request, res: Response) => {
-    const junctions = await JunctionModel.getAll();
-    res.json({ data: junctions });
+    const [junctions, zones] = await Promise.all([JunctionModel.getAll(), JunctionModel.zones()]);
+    res.json({
+      data: junctions.map((junction) => ({ ...junction, zone: zones.get(junction.id) ?? null })),
+    });
   })
 );
 

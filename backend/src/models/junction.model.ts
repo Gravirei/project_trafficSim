@@ -79,6 +79,16 @@ export const JunctionModel = {
     return result.rows[0] || null;
   },
 
+  /** The zone each junction belongs to, by junction id. */
+  async zones(): Promise<Map<string, string>> {
+    const result = await pool.query<{ junction_id: string; name: string }>(
+      `SELECT js.junction_id, s.name
+         FROM junction_subsystem js
+         JOIN subsystems s ON s.id = js.subsystem_id`
+    );
+    return new Map(result.rows.map((row) => [row.junction_id, row.name]));
+  },
+
   async upsert(def: Omit<JunctionDef, 'created_at'>): Promise<JunctionDef> {
     const result = await pool.query<JunctionDefRow>(
       `INSERT INTO junction_def

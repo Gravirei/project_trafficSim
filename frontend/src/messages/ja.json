@@ -2828,6 +2828,20 @@
       "loading": "タイミング計画を読み込んでいます…",
       "requestFailed": "タイミング計画を読み込めませんでした。",
       "retry": "再試行"
+    },
+    "page": {
+      "loading": "交差点を表示しています…",
+      "connecting": "交差点に接続しています…",
+      "backToList": "← タイミング計画一覧",
+      "backToDesk": "← 交差点デスク",
+      "allPlans": "タイミング計画一覧",
+      "zonePhases": "{zone} ゾーン · {count, plural, other {# 現示}}",
+      "blocked": "{code} · {name} は {zone} ゾーンにあり、担当外です。必要なら管理者に依頼してください。",
+      "unknown": "交差点「{code}」はありません。",
+      "discardTitle": "変更を破棄しますか？",
+      "discardQuestion": "この計画の変更はまだ適用されていません。",
+      "keepEditing": "編集を続ける",
+      "discard": "破棄"
     }
   }
 }

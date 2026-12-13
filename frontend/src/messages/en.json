@@ -2828,6 +2828,20 @@
       "loading": "Loading timing plans…",
       "requestFailed": "The timing plans could not be loaded.",
       "retry": "Try again"
+    },
+    "page": {
+      "loading": "Opening the junction…",
+      "connecting": "Connecting to the junction…",
+      "backToList": "← All timing plans",
+      "backToDesk": "← Junction desk",
+      "allPlans": "All timing plans",
+      "zonePhases": "{zone} zone · {count, plural, one {# phase} other {# phases}}",
+      "blocked": "{code} · {name} is in the {zone} zone, which isn't one of yours. Ask an admin if you need it.",
+      "unknown": "There is no junction “{code}”.",
+      "discardTitle": "Discard your changes?",
+      "discardQuestion": "Your edits to this plan have not been applied.",
+      "keepEditing": "Keep editing",
+      "discard": "Discard"
     }
   }
 }

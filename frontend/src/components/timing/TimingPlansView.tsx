@@ -52,6 +52,7 @@ export function TimingPlansView() {
   const { status, session } = useSession();
   const pathname = usePathname();
   const params = useSearchParams();
+  const search = params.toString();
   const [filters, setFilters] = useState<Filters>(() => readFilters(params));
   const { rows, loading, error, reload } = useTimingOverview(status === 'ready');
 
@@ -266,7 +267,7 @@ export function TimingPlansView() {
               </header>
               <div className="tp-cards">
                 {group.rows.map((row) => (
-                  <TimingCard key={row.id} row={row} now={now} />
+                  <TimingCard key={row.id} row={row} now={now} search={search} />
                 ))}
               </div>
             </section>
@@ -275,7 +276,7 @@ export function TimingPlansView() {
       ) : (
         <div className="tp-table">
           {visible.map((row) => (
-            <TimingRow key={row.id} row={row} now={now} />
+            <TimingRow key={row.id} row={row} now={now} search={search} />
           ))}
         </div>
       )}

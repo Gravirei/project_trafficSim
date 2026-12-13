@@ -539,3 +539,91 @@
   color: var(--ink-3);
   font-size: 13px;
 }
+
+/* ---------- Timing plans: one junction ---------- */
+
+.gw-console .tp-page {
+  display: grid;
+  gap: 16px;
+}
+
+.gw-console .tp-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.gw-console .tp-head .tp-sp {
+  flex: 1;
+}
+
+.gw-console .tp-back {
+  padding: 4px 0;
+  color: var(--good-ink);
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.gw-console .tp-jt {
+  font-family: var(--font-pixel), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 20px;
+}
+
+.gw-console .tp-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 1300px) {
+  .gw-console .tp-desk {
+    grid-template-columns: 1fr;
+  }
+}
+
+.gw-console .tp-side {
+  display: grid;
+  gap: 16px;
+}
+
+.gw-console .tp-blocked {
+  border: 2px solid var(--rule);
+  background: var(--surface);
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+/* The question sits above the editor's own scrim. */
+.gw-console .tp-confirm-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--deep) 45%, transparent);
+}
+
+.gw-console .tp-confirm {
+  display: grid;
+  gap: 12px;
+  max-width: 340px;
+  border: 2px solid var(--rule);
+  background: var(--surface);
+  padding: 16px 18px;
+  box-shadow: 4px 4px 0 var(--frame-2);
+  font-size: 13px;
+}
+
+.gw-console .tp-confirm-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

@@ -6,15 +6,11 @@ import { useFormatter, useTranslations } from 'next-intl';
 import type { ApiTimingOverviewRow } from '@/lib/api/types';
 import { fmtDay } from '@/lib/format';
 import { CycleStrip } from './CycleStrip';
+import { timingHref } from './links';
 import { PlanGlyph } from './PlanGlyph';
 
 /** A change this recent reads as "changed today" on a card. */
 const DAY_MS = 24 * 3_600_000;
-
-/** The junction's page, with the editor opened when the reader may edit it. */
-export function timingHref(row: ApiTimingOverviewRow): string {
-  return `/app/timing/${row.code}${row.canEdit ? '?edit=1' : ''}`;
-}
 
 /** What brings a card forward: a phase near capacity, the AI asking, an unread change. */
 export function needsAttention(row: ApiTimingOverviewRow): boolean {
@@ -70,7 +66,15 @@ function ModeTag({ mode }: { mode: string }) {
   return <span className={`tp-mchip tp-${mode}`}>{tDesk(`mode.${mode}`)}</span>;
 }
 
-export function TimingCard({ row, now }: { row: ApiTimingOverviewRow; now: number }) {
+export function TimingCard({
+  row,
+  now,
+  search,
+}: {
+  row: ApiTimingOverviewRow;
+  now: number;
+  search: string;
+}) {
   const t = useTranslations('timing.list');
   const tTiming = useTranslations('timing');
   const format = useFormatter();
@@ -79,7 +83,7 @@ export function TimingCard({ row, now }: { row: ApiTimingOverviewRow; now: numbe
   return (
     <Link
       className={`tp-card${needsAttention(row) ? ' tp-att' : ''}`}
-      href={timingHref(row)}
+      href={timingHref(row, search)}
       aria-label={t('cardLabel', { code: row.code, name: row.name })}
     >
       <div className="tp-top">
@@ -127,14 +131,22 @@ export function TimingCard({ row, now }: { row: ApiTimingOverviewRow; now: numbe
   );
 }
 
-export function TimingRow({ row, now }: { row: ApiTimingOverviewRow; now: number }) {
+export function TimingRow({
+  row,
+  now,
+  search,
+}: {
+  row: ApiTimingOverviewRow;
+  now: number;
+  search: string;
+}) {
   const t = useTranslations('timing.list');
   const tTiming = useTranslations('timing');
 
   return (
     <Link
       className="tp-row"
-      href={timingHref(row)}
+      href={timingHref(row, search)}
       aria-label={t('cardLabel', { code: row.code, name: row.name })}
     >
       <span className="tp-code">{row.code}</span>

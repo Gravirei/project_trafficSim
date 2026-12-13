@@ -196,6 +196,7 @@ jest.mock('../src/models/junction.model', () => ({
     }),
     upsert: jest.fn().mockImplementation(async (def: JunctionDef) => def),
     delete: jest.fn().mockResolvedValue(true),
+    zones: jest.fn().mockResolvedValue(new Map<string, string>()),
   },
 }));
 

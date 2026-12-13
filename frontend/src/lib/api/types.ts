@@ -19,6 +19,8 @@ export interface ApiJunction {
   id: string;
   code: string;
   name: string;
+  /** The zone it belongs to, on the list endpoint. */
+  zone?: string | null;
   shape: 'cross' | 'round' | 'y' | 't' | 'penta';
   legs: number;
   leg_angles: number[];

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useJunctionFeed } from './useJunctionFeed';
+import { ControlModeCard } from './ControlModeCard';
 import { DeskCanvas } from './DeskCanvas';
 import { AiPanel } from './AiPanel';
 import { CyclePreview } from './timing/CyclePreview';
@@ -15,9 +16,6 @@ import { buildJunctionGeometry } from '@/lib/sim/junctionGeometry';
 import type { Mode } from '@/lib/sim/types';
 import { valuesFromApi, valuesFromPlan, type TimingValues } from '@/lib/timing/plan';
 
-const MODES: Mode[] = ['fixed', 'actuated', 'manual', 'ai'];
-/** Starting demand per approach; matches the backend's live default (DEFAULT_DEMAND[0]). */
-const DEFAULT_APPROACH_DEMAND = 20;
 /** Vehicle classes the feed counts; the label of each comes from `desk.fleet`. */
 const FLEET = ['car', 'cng', 'bus', 'truck', 'bike'] as const;
 const INTERVAL_KEY: Record<string, string> = { G: 'green', Y: 'yellow', R: 'allRed', WALK: 'walk' };
@@ -59,9 +57,6 @@ export function JunctionDeskView({
   const { session, status } = useSession();
   const feed = useJunctionFeed(junctionId);
   const timing = useTimingData(junctionId);
-  const [simOpen, setSimOpen] = useState(false);
-  const [demand, setDemand] = useState<number[]>([]);
-  const [preemptLeg, setPreemptLeg] = useState(0);
   const [labels, setLabels] = useState(true);
   const [detectors, setDetectors] = useState(true);
   const [paths, setPaths] = useState(false);
@@ -92,7 +87,6 @@ export function JunctionDeskView({
   // modes but not hold a junction must not be able to strand it in manual.
   const mayManual =
     session?.user.role === 'ADMIN' || (session?.permissions ?? []).includes('manual');
-  const [lockedNote, setLockedNote] = useState<string | null>(null);
 
   const lock = feed.presence?.lock ?? null;
   const holdsLock = lock?.userId === session?.user.id;
@@ -107,10 +101,6 @@ export function JunctionDeskView({
     () => (timing.plan ? valuesFromPlan(timing.plan) : null),
     [timing.plan]
   );
-
-  useEffect(() => {
-    setDemand(def ? def.legs.map(() => DEFAULT_APPROACH_DEMAND) : []);
-  }, [def]);
 
   useEffect(() => {
     if (!toast) return;
@@ -413,136 +403,19 @@ export function JunctionDeskView({
           </div>
         </section>
 
-        <section className="panel">
-          <div className="panel-h">
-            <span className="t">{t('control')}</span>
-            <span className="r">
-              <span className={`dot ${feed.connected ? 'online' : 'offline'}`} />
-              {feed.connected ? t('live') : t('offline')}
-            </span>
-          </div>
-          <div className="panel-b grid gap-3">
-            <div className="flex flex-wrap gap-1.5">
-              {MODES.map((m) => {
-                const locked = m === 'manual' && !mayManual;
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    className={`toggle ${snapshot?.mode === m ? 'on' : ''}`}
-                    aria-pressed={snapshot?.mode === m}
-                    aria-disabled={locked || undefined}
-                    disabled={!canCommand}
-                    title={locked ? t('mode.manualNeedsPermission') : undefined}
-                    onClick={() => {
-                      if (locked) {
-                        setLockedNote(t('mode.manualNeedsPermission'));
-                        return;
-                      }
-                      setLockedNote(null);
-                      feed.command({ kind: 'setMode', mode: m });
-                    }}
-                  >
-                    {t(`mode.${m}`)}
-                  </button>
-                );
-              })}
-            </div>
-            {lockedNote && (
-              <p className="text-[12px] text-faint" role="status">
-                {lockedNote}
-              </p>
-            )}
-            <div className="flex items-center justify-between gap-3">
-              <span className="lbl">{t('phase')}</span>
-              <button
-                type="button"
-                className="btn solid"
-                disabled={!canCommand}
-                onClick={() => feed.command({ kind: 'advancePhase' })}
-              >
-                {t('advance')}
-              </button>
-            </div>
-            <div className="border-t-2 border-rule-2 pt-2.5">
-              {!controllable && <div className="lbl">{t('viewOnly')}</div>}
-              {controllable && !lock && (
-                <button type="button" className="btn" onClick={feed.takeControl}>
-                  {t('takeControl')}
-                </button>
-              )}
-              {controllable && lock && holdsLock && (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="lbl text-accent">{t('youHoldControl')}</span>
-                  <button type="button" className="btn" onClick={feed.releaseControl}>
-                    {t('release')}
-                  </button>
-                </div>
-              )}
-              {controllable && lock && !holdsLock && (
-                <div className="lbl">{t('heldBy', { name: lock.username })}</div>
-              )}
-            </div>
-            <div className="border-t-2 border-rule-2 pt-2.5">
-              <button
-                type="button"
-                className="btn ghost"
-                aria-expanded={simOpen}
-                onClick={() => setSimOpen((v) => !v)}
-              >
-                {simOpen ? t('hideSimulation') : t('showSimulation')}
-              </button>
-              {simOpen && (
-                <div className="mt-3 grid gap-2">
-                  <div className="lbl">{t('demand')}</div>
-                  {geometry.legs.map((leg) => (
-                    <label key={leg.i} className="flex items-center gap-3 text-[12px] text-ink-2">
-                      <span className="w-8 shrink-0">{leg.name}</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={120}
-                        value={demand[leg.i] ?? DEFAULT_APPROACH_DEMAND}
-                        disabled={!canCommand}
-                        onChange={(e) => {
-                          const next = geometry.legs.map(
-                            (_, i) => demand[i] ?? DEFAULT_APPROACH_DEMAND
-                          );
-                          next[leg.i] = Number(e.target.value);
-                          setDemand(next);
-                          feed.command({ kind: 'setDemand', demand: next });
-                        }}
-                        className="h-1 flex-1 accent-[var(--mint-2)]"
-                      />
-                    </label>
-                  ))}
-                  <div className="mt-2 flex items-center gap-2">
-                    <select
-                      value={preemptLeg}
-                      onChange={(e) => setPreemptLeg(Number(e.target.value))}
-                      aria-label={t('preemptApproach')}
-                      className="h-7 border-b-2 border-rule bg-transparent text-[12px] outline-none"
-                    >
-                      {geometry.legs.map((leg) => (
-                        <option key={leg.i} value={leg.i} className="bg-surface">
-                          {leg.name}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={!canCommand}
-                      onClick={() => feed.command({ kind: 'preempt', leg: preemptLeg })}
-                    >
-                      {t('preempt')}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
+        <ControlModeCard
+          mode={snapshot?.mode as Mode | undefined}
+          connected={feed.connected}
+          command={feed.command}
+          takeControl={feed.takeControl}
+          releaseControl={feed.releaseControl}
+          controllable={controllable}
+          canCommand={canCommand}
+          mayManual={mayManual}
+          lock={lock}
+          holdsLock={holdsLock}
+          legs={geometry.legs}
+        />
 
         <TimingPlanCard
           junctionId={junctionId}

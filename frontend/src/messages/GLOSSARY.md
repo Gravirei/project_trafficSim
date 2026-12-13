@@ -54,6 +54,7 @@ check it before it ships.
 | Est. wait       | Est. wait       | 推定待ち           | 预计等待     | 예상 대기           | `timing.list.estWait`              |
 | Near capacity   | Near capacity   | 容量間近           | 接近通行能力 | 용량 근접           | `timing.list.flagNear`             |
 | Over capacity   | Over capacity   | 容量超過           | 超出通行能力 | 용량 초과           | `timing.list.flagOver`             |
+| Discard         | Discard         | 破棄               | 放弃         | 버리기              | `timing.page.discard`              |
 
 ## Rules that go with it
 
