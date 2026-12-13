@@ -1762,6 +1762,7 @@
       "acknowledge": "Acknowledge",
       "openJunction": "Open junction",
       "seeHistory": "See history",
+      "openTiming": "Open timing plan",
       "replay": "Replay with current model",
       "copy": "Copy",
       "copied": "Copied",
@@ -2272,7 +2273,8 @@
         "junctionDesk": "Junction desk · {code} {name}",
         "historyJunction": "History · {code}",
         "rounded": "History has no {asked, plural, one {# minute} other {# minutes}} window, so it shows the nearest one it has, {window, plural, one {# minute} other {# minutes}}.",
-        "timingPlan": "Timing plan · {code} {name}"
+        "timingPlan": "Timing plan · {code} {name}",
+        "timingPlans": "Timing plans"
       }
     },
     "cards": {

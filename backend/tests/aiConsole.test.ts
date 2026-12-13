@@ -179,6 +179,46 @@ describe('opening a page', () => {
     });
   });
 
+  it('opens a junction timing plan with the editor, for an account that may change it', async () => {
+    const plan = await tool('navigate', { page: 'timing', params: { junction: 'T14' } });
+    expect(plan.ok).toBe(true);
+    const { navigate } = JSON.parse(plan.content);
+    expect(navigate.href).toBe(`/app/timing/${t14}?edit=1`);
+    expect(navigate.title).toMatchObject({
+      key: 'server.assistant.nav.timingPlan',
+      params: { code: 'T14' },
+    });
+  });
+
+  it('opens the same plan for a maintainer who holds timing', async () => {
+    const ctx = { ...maintainerCtx, permissions: ['timing'] };
+    const result = await callTool(
+      'navigate',
+      ctx,
+      JSON.stringify({ page: 'timing', params: { junction: 'T01' } })
+    );
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(result.content).navigate.href).toBe(`/app/timing/${t01}?edit=1`);
+  });
+
+  it('leaves the editor closed for an account that may not change the plan', async () => {
+    const result = await callTool(
+      'navigate',
+      maintainerCtx,
+      JSON.stringify({ page: 'timing', params: { junction: 'T01' } })
+    );
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(result.content).navigate.href).toBe(`/app/timing/${t01}`);
+  });
+
+  it('opens the list of every junction timing plan', async () => {
+    const result = await tool('navigate', { page: 'timing-plans' });
+    expect(result.ok).toBe(true);
+    const { navigate } = JSON.parse(result.content);
+    expect(navigate.href).toBe('/app/timing');
+    expect(navigate.title).toMatchObject({ key: 'server.assistant.nav.timingPlans' });
+  });
+
   it('opens the last N hours from a window with no from', async () => {
     const cases: Array<[string, number]> = [
       ['2h', 120],

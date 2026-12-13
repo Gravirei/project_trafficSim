@@ -55,21 +55,29 @@ function targetOf(href: string): Target | null {
  * added on its own does not matter. `junction` is compared resolved, so a link
  * that carried the code an operator reads still matches the id the page writes
  * back into the URL.
+ *
+ * `edit` is the one parameter a page consumes: the timing page takes it out of
+ * the URL once the editor is open, so a link that asked for it has arrived
+ * when the URL no longer carries it — but only after the card has pushed.
  */
 function onTarget(
   pathname: string,
   search: string,
   target: Target | null,
-  junctions: readonly JunctionRef[]
+  junctions: readonly JunctionRef[],
+  pushed = false
 ): boolean {
   if (!target || target.path !== pathname) return false;
   const here = new URLSearchParams(search);
   return target.params.every(([key, value]) => {
     const current = here.get(key);
-    if (key !== 'junction') return current === value;
-    return (
-      resolveJunctionParam(value, junctions).id === resolveJunctionParam(current, junctions).id
-    );
+    if (key === 'junction') {
+      return (
+        resolveJunctionParam(value, junctions).id === resolveJunctionParam(current, junctions).id
+      );
+    }
+    if (pushed && key === 'edit' && current === null) return true;
+    return current === value;
   });
 }
 
@@ -160,13 +168,18 @@ export function NavCard({
   }, [go, phase]);
 
   const here = search !== null && onTarget(pathname, search, target, junctions);
+  const arrived = search !== null && onTarget(pathname, search, target, junctions, true);
 
   // Arrival, latched: the card describes what happened, so a page the person
   // has since left does not take the line back.
   useEffect(() => {
-    if (!here) return;
+    if (!arrived) return;
     if (phase === 'opening') setPhase('opened');
-    else if (phase === 'waiting') setPhase('already');
+  }, [arrived, phase]);
+
+  useEffect(() => {
+    if (!here) return;
+    if (phase === 'waiting') setPhase('already');
   }, [here, phase]);
 
   // The page never arrived.

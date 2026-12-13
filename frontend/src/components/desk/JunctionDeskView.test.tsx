@@ -10,6 +10,9 @@ import type { ApiTimingPlan, ApiTimingSuggestion } from '@/lib/api/types';
  * A maintainer who may switch modes but not hold phases must not be able to
  * strand a junction in manual, so the button is marked unavailable and says
  * why instead of quietly sending a command the server will refuse.
+ *
+ * The timing editor lives on the junction's timing page now, so the desk only
+ * has to point at it — and to send an old link there.
  */
 
 const feed = vi.hoisted(() => {
@@ -69,12 +72,18 @@ vi.mock('./useJunctionFeed', () => ({ useJunctionFeed: () => feed.value }));
 
 vi.mock('./DeskCanvas', () => ({ DeskCanvas: () => null }));
 vi.mock('./AiPanel', () => ({ AiPanel: () => null }));
-vi.mock('./timing/TimingPlanCard', () => ({ TimingPlanCard: () => null }));
+vi.mock('./timing/TimingPlanCard', () => ({
+  TimingPlanCard: ({ editHref }: { editHref?: string }) =>
+    editHref ? <a href={editHref}>Edit timing plan</a> : null,
+}));
 vi.mock('./timing/TimingHistoryCard', () => ({ TimingHistoryCard: () => null }));
 vi.mock('./timing/CyclePreview', () => ({ CyclePreview: () => null }));
 
+const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
+
 // The timing plan is read from the API; this suite is about the mode buttons
-// and about the link that asks for the timing editor.
+// and about where the desk sends an operator who wants to edit it.
 const timingData = vi.hoisted(() => ({
   plan: null as null | ApiTimingPlan,
   suggest: null as null | ApiTimingSuggestion,
@@ -89,14 +98,6 @@ vi.mock('./timing/useTimingData', () => ({
     historyHidden: true,
     refresh: vi.fn(),
   }),
-}));
-
-const editor = vi.hoisted(() => ({ onClose: null as null | (() => void) }));
-vi.mock('./timing/TimingEditor', () => ({
-  TimingEditor: ({ onClose }: { onClose: () => void }) => {
-    editor.onClose = onClose;
-    return <div data-testid="timing-editor" />;
-  },
 }));
 
 const account = vi.hoisted(() => ({
@@ -142,9 +143,9 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   feed.command.mockReset();
+  router.replace.mockReset();
   timingData.plan = null;
   timingData.suggest = null;
-  editor.onClose = null;
   act(() => {
     root.render(<JunctionDeskView junctionId="j1" onBack={() => {}} backLabel="Back" />);
   });
@@ -213,104 +214,37 @@ describe('the manual mode button', () => {
   });
 });
 
-const plan = (canEdit: boolean): ApiTimingPlan => ({
-  yellow: 3,
-  allred: 2,
-  phases: [
-    {
-      idx: 0,
-      name: 'N · S',
-      kind: 'thru',
-      legs: [0],
-      green: 14,
-      minGreen: 5,
-      maxGreen: 60,
-      aiMinGreen: null,
-      aiMaxGreen: null,
-      aiSetAt: null,
-      effective: { min: 5, max: 60 },
-    },
-  ],
-  limits: {
-    thru: { min: 7, max: 120 },
-    left: { min: 5, max: 60 },
-    yellow: { min: 3, max: 6 },
-    allred: { min: 1, max: 4 },
-    range: { min: 5, max: 60 },
-  },
-  aiBounds: { min: 5, max: 60 },
-  updatedAt: null,
-  updatedBy: null,
-  canEdit,
-  notice: null,
-  widenRequest: null,
-});
-
-const suggest: ApiTimingSuggestion = {
-  greens: [20],
-  cycle: 60,
-  source: 'controller',
-  days: 7,
-  phases: [
-    {
-      idx: 0,
-      name: 'N · S',
-      kind: 'thru',
-      flow: 600,
-      lanes: 2,
-      moves: [{ leg: 0, flow: 600, lanes: 2 }],
-    },
-  ],
-  legs: [600],
-};
-
-describe('a link that asks for the timing editor', () => {
-  const draw = (props: { openTiming: boolean; onTimingClosed: () => void }) => {
+describe('the timing editor, which lives on its own page now', () => {
+  const draw = (openTiming = false) => {
     act(() => {
       root.render(
         <JunctionDeskView
           junctionId="j1"
           onBack={() => {}}
           backLabel="Back"
-          openTiming={props.openTiming}
-          onTimingClosed={props.onTimingClosed}
+          openTiming={openTiming}
         />
       );
     });
   };
 
-  it('opens it once the plan is there and this account may change it', () => {
-    timingData.plan = plan(true);
-    timingData.suggest = suggest;
-    draw({ openTiming: true, onTimingClosed: () => {} });
+  it('sends the plan card there, asking for the editor', () => {
+    draw();
 
-    expect(container.querySelector('[data-testid="timing-editor"]')).not.toBeNull();
+    expect(container.querySelector('a')?.getAttribute('href')).toBe(
+      '/app/timing/j1?from=desk&edit=1'
+    );
   });
 
-  it('leaves it closed for an account that may not change the plan', () => {
-    timingData.plan = plan(false);
-    timingData.suggest = suggest;
-    draw({ openTiming: true, onTimingClosed: () => {} });
+  it('sends an old link that asked for the editor here to that page', () => {
+    draw(true);
 
-    expect(container.querySelector('[data-testid="timing-editor"]')).toBeNull();
+    expect(router.replace).toHaveBeenCalledWith('/app/timing/j1?from=desk&edit=1');
   });
 
-  it('stays closed when nothing asked for it', () => {
-    timingData.plan = plan(true);
-    timingData.suggest = suggest;
-    draw({ openTiming: false, onTimingClosed: () => {} });
+  it('stays on the desk when nothing asked for the editor', () => {
+    draw();
 
-    expect(container.querySelector('[data-testid="timing-editor"]')).toBeNull();
-  });
-
-  it('tells the page when the editor closes, so the link stops asking', () => {
-    const onTimingClosed = vi.fn();
-    timingData.plan = plan(true);
-    timingData.suggest = suggest;
-    draw({ openTiming: true, onTimingClosed });
-
-    act(() => editor.onClose?.());
-    expect(onTimingClosed).toHaveBeenCalled();
-    expect(container.querySelector('[data-testid="timing-editor"]')).toBeNull();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });

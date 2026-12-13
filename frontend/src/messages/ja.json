@@ -1762,6 +1762,7 @@
       "acknowledge": "確認",
       "openJunction": "交差点を開く",
       "seeHistory": "履歴を見る",
+      "openTiming": "タイミング計画を開く",
       "replay": "現在のモデルで再実行",
       "copy": "コピー",
       "copied": "コピーしました",
@@ -2272,7 +2273,8 @@
         "junctionDesk": "交差点デスク · {code} {name}",
         "historyJunction": "履歴 · {code}",
         "rounded": "履歴には{asked, plural, other {#分}}の時間枠がないため、最も近い{window, plural, other {#分}}の時間枠を表示します。",
-        "timingPlan": "タイミングプラン · {code} {name}"
+        "timingPlan": "タイミングプラン · {code} {name}",
+        "timingPlans": "タイミング計画"
       }
     },
     "cards": {

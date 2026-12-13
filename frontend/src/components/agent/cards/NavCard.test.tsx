@@ -220,6 +220,40 @@ describe('the card', () => {
     expect(status()).toBe(en.agent.nav.opened);
   });
 
+  it('counts a page that consumed the parameter it asked for as arrived', async () => {
+    const href = '/app/timing/osm-14?edit=1';
+    draw({ path: '/app/timing/osm-14', href });
+    await settle();
+
+    // The timing page takes `edit` out of the URL once the editor is open, so
+    // the card must not wait for a parameter that is never going to be there.
+    act(() => {
+      vi.advanceTimersByTime(OPEN_AFTER_MS);
+    });
+    expect(nav.push).toHaveBeenCalledWith(href);
+
+    nav.pathname = '/app/timing/osm-14';
+    nav.search = '';
+    draw({ path: '/app/timing/osm-14', href });
+
+    expect(status()).toBe(en.agent.nav.opened);
+  });
+
+  it('still opens the editor for a person already on that junction', async () => {
+    const href = '/app/timing/osm-14?edit=1';
+    nav.pathname = '/app/timing/osm-14';
+    nav.search = '';
+    draw({ path: '/app/timing/osm-14', href });
+    await settle();
+
+    expect(status()).toBe(en.agent.nav.opensSoon);
+
+    act(() => {
+      vi.advanceTimersByTime(OPEN_AFTER_MS);
+    });
+    expect(nav.push).toHaveBeenCalledWith(href);
+  });
+
   it('gives each card its own title id', () => {
     act(() => {
       root.render(

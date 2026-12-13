@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useJunctionFeed } from './useJunctionFeed';
@@ -8,13 +9,12 @@ import { ControlModeCard } from './ControlModeCard';
 import { DeskCanvas } from './DeskCanvas';
 import { AiPanel } from './AiPanel';
 import { CyclePreview } from './timing/CyclePreview';
-import { TimingEditor } from './timing/TimingEditor';
 import { TimingHistoryCard } from './timing/TimingHistoryCard';
 import { TimingPlanCard } from './timing/TimingPlanCard';
 import { useTimingData } from './timing/useTimingData';
 import { buildJunctionGeometry } from '@/lib/sim/junctionGeometry';
 import type { Mode } from '@/lib/sim/types';
-import { valuesFromApi, valuesFromPlan, type TimingValues } from '@/lib/timing/plan';
+import { valuesFromPlan } from '@/lib/timing/plan';
 
 /** Vehicle classes the feed counts; the label of each comes from `desk.fleet`. */
 const FLEET = ['car', 'cng', 'bus', 'truck', 'bike'] as const;
@@ -38,10 +38,8 @@ interface JunctionDeskViewProps {
   onBack: () => void;
   /** Translated label for the back control, e.g. "Back to map". */
   backLabel: string;
-  /** The link that opened the desk asked for the timing editor to be open. */
+  /** An old link asked for the timing editor, which now lives on its own page. */
   openTiming?: boolean;
-  /** The editor was closed, so the link no longer needs to ask for it. */
-  onTimingClosed?: () => void;
 }
 
 export function JunctionDeskView({
@@ -49,11 +47,11 @@ export function JunctionDeskView({
   onBack,
   backLabel,
   openTiming = false,
-  onTimingClosed,
 }: JunctionDeskViewProps) {
   const t = useTranslations('desk');
   const tTiming = useTranslations('timing');
   const format = useFormatter();
+  const router = useRouter();
   const { session, status } = useSession();
   const feed = useJunctionFeed(junctionId);
   const timing = useTimingData(junctionId);
@@ -62,14 +60,6 @@ export function JunctionDeskView({
   const [paths, setPaths] = useState(false);
   /** The window shows the live junction or the fixed-mode cycle. */
   const [view, setView] = useState<'live' | 'preview'>('live');
-  /** The view to go back to when the editor closes. */
-  const viewBefore = useRef<'live' | 'preview' | null>(null);
-  const [editor, setEditor] = useState<{ open: boolean; initial: TimingValues | null }>({
-    open: false,
-    initial: null,
-  });
-  /** The draft the editor is playing, for the cycle preview. */
-  const [draft, setDraft] = useState<TimingValues | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const def = feed.def;
@@ -109,45 +99,13 @@ export function JunctionDeskView({
   }, [toast]);
 
   const notify = useCallback((message: string) => setToast(message), []);
-  const onDraft = useCallback((next: TimingValues | null) => setDraft(next), []);
 
-  const openEditor = useCallback(
-    (initial: TimingValues | null = null) => {
-      viewBefore.current = view;
-      setEditor({ open: true, initial });
-      // The draft is played on the cycle preview while the editor is open.
-      setView('preview');
-    },
-    [view]
-  );
-
-  const closeEditor = useCallback(() => {
-    setEditor({ open: false, initial: null });
-    setDraft(null);
-    if (viewBefore.current) setView(viewBefore.current);
-    viewBefore.current = null;
-    onTimingClosed?.();
-  }, [onTimingClosed]);
-
-  // A link that asked for the timing editor opens it as soon as the plan is
-  // there, and only for an account that may change it.
-  const openedFor = useRef(false);
+  // The editor moved to the junction's timing page, so a link that still asks
+  // for it here is sent there instead.
   useEffect(() => {
-    if (!openTiming) {
-      openedFor.current = false;
-      return;
-    }
-    if (openedFor.current || editor.open) return;
-    if (!timing.plan?.canEdit || !timing.suggest) return;
-    openedFor.current = true;
-    openEditor();
-  }, [editor.open, openEditor, openTiming, timing.plan, timing.suggest]);
-
-  const chooseView = (next: 'live' | 'preview') => {
-    // A view picked by hand stands, also when the editor closes.
-    viewBefore.current = null;
-    setView(next);
-  };
+    if (!openTiming) return;
+    router.replace(`/app/timing/${encodeURIComponent(junctionId)}?from=desk&edit=1`);
+  }, [junctionId, openTiming, router]);
 
   if (!def || !geometry) {
     return (
@@ -193,7 +151,7 @@ export function JunctionDeskView({
                   type="button"
                   className="toggle"
                   aria-pressed={view === 'live'}
-                  onClick={() => chooseView('live')}
+                  onClick={() => setView('live')}
                 >
                   {tTiming('preview.live')}
                 </button>
@@ -202,7 +160,7 @@ export function JunctionDeskView({
                   className="toggle"
                   aria-pressed={view === 'preview'}
                   disabled={!planValues}
-                  onClick={() => chooseView('preview')}
+                  onClick={() => setView('preview')}
                 >
                   {tTiming('preview.title')}
                 </button>
@@ -242,7 +200,7 @@ export function JunctionDeskView({
               <CyclePreview
                 def={def}
                 current={planValues}
-                draft={draft}
+                draft={null}
                 legs={timing.suggest?.legs ?? []}
               />
             </div>
@@ -425,7 +383,7 @@ export function JunctionDeskView({
           suggest={timing.suggest}
           loading={timing.loading}
           error={timing.error}
-          onEdit={() => openEditor()}
+          editHref={`/app/timing/${encodeURIComponent(junctionId)}?from=desk&edit=1`}
           onChanged={() => void timing.refresh()}
           notify={notify}
         />
@@ -436,33 +394,11 @@ export function JunctionDeskView({
             canEdit={timing.plan?.canEdit ?? false}
             mode={mode}
             phaseNames={timing.plan?.phases.map((phase) => phase.name) ?? []}
-            onUndo={(row) => openEditor(row.plan?.before ? valuesFromApi(row.plan.before) : null)}
           />
         )}
 
         <AiPanel junctionId={junctionId} canCommand={canCommand} />
       </aside>
-
-      {editor.open && timing.plan && timing.suggest && (
-        <TimingEditor
-          junctionId={junctionId}
-          code={def.code}
-          def={def}
-          mode={mode}
-          plan={timing.plan}
-          suggest={timing.suggest}
-          isAdmin={session?.user.role === 'ADMIN'}
-          initial={editor.initial}
-          onDraft={onDraft}
-          onClose={closeEditor}
-          onApplied={(message) => {
-            void timing.refresh();
-            closeEditor();
-            notify(message);
-          }}
-          notify={notify}
-        />
-      )}
 
       {toast && (
         <div className="tm-toast" role="status">

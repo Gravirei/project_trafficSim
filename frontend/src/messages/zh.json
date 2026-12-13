@@ -1762,6 +1762,7 @@
       "acknowledge": "确认",
       "openJunction": "打开路口",
       "seeHistory": "查看历史",
+      "openTiming": "打开配时方案",
       "replay": "用当前模型重放",
       "copy": "复制",
       "copied": "已复制",
@@ -2272,7 +2273,8 @@
         "junctionDesk": "路口工作台 · {code} {name}",
         "historyJunction": "历史 · {code}",
         "rounded": "历史页面没有{asked, plural, other {#分钟}}的窗口，因此显示最接近的{window, plural, other {#分钟}}窗口。",
-        "timingPlan": "配时方案 · {code} {name}"
+        "timingPlan": "配时方案 · {code} {name}",
+        "timingPlans": "配时方案"
       }
     },
     "cards": {

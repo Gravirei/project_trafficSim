@@ -50,6 +50,7 @@ export const KEYS = {
     audit: 'server.assistant.nav.audit',
     junctionDesk: 'server.assistant.nav.junctionDesk',
     timingPlan: 'server.assistant.nav.timingPlan',
+    timingPlans: 'server.assistant.nav.timingPlans',
     historyJunction: 'server.assistant.nav.historyJunction',
     rounded: 'server.assistant.nav.rounded',
   },

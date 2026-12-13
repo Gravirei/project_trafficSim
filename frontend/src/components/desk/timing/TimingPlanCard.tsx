@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useSession } from '@/components/auth/SessionProvider';
 import { useServerText } from '@/lib/i18n/serverText';
@@ -19,7 +20,10 @@ interface TimingPlanCardProps {
   suggest: ApiTimingSuggestion | null;
   loading: boolean;
   error: string | null;
-  onEdit: () => void;
+  /** Opens the editor that sits beside this card. */
+  onEdit?: () => void;
+  /** Where the editor lives, when it is on a page of its own. */
+  editHref?: string;
   /** Re-reads the plan after one of this card's own actions changed it. */
   onChanged: () => void;
   notify: (message: string) => void;
@@ -39,6 +43,7 @@ export function TimingPlanCard({
   loading,
   error,
   onEdit,
+  editHref,
   onChanged,
   notify,
 }: TimingPlanCardProps) {
@@ -320,9 +325,15 @@ export function TimingPlanCard({
         <div className="tm-editrow">
           {plan.canEdit ? (
             <>
-              <button type="button" className="btn solid" onClick={onEdit}>
-                {t('plan.edit')}
-              </button>
+              {editHref ? (
+                <Link className="btn solid" href={editHref}>
+                  {t('plan.edit')}
+                </Link>
+              ) : (
+                <button type="button" className="btn solid" onClick={onEdit}>
+                  {t('plan.edit')}
+                </button>
+              )}
               <span className="tm-hint">
                 {isAdmin ? t('plan.editHintAdmin') : t('plan.editHintMaintainer')}
               </span>

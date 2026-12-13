@@ -59,7 +59,7 @@ let container: HTMLDivElement;
 let root: Root;
 const onUndo = vi.fn();
 
-function draw(history: ApiTimingHistoryRow[], canEdit = true) {
+function draw(history: ApiTimingHistoryRow[], canEdit = true, withUndo = true) {
   act(() => {
     root.render(
       <TimingHistoryCard
@@ -67,7 +67,7 @@ function draw(history: ApiTimingHistoryRow[], canEdit = true) {
         canEdit={canEdit}
         mode="fixed"
         phaseNames={PHASE_NAMES}
-        onUndo={onUndo}
+        onUndo={withUndo ? onUndo : undefined}
       />
     );
   });
@@ -124,6 +124,11 @@ describe('the history of the plan', () => {
 
   it('shows nothing to undo to an account that may not edit', () => {
     draw([newest, modeChange, older], false);
+    expect(undoButtons().length).toBe(0);
+  });
+
+  it('shows nothing to undo where there is no editor to review the old plan in', () => {
+    draw([newest, modeChange, older], true, false);
     expect(undoButtons().length).toBe(0);
   });
 

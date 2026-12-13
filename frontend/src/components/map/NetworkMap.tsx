@@ -47,7 +47,7 @@ export function NetworkMap() {
     [junctionParam, junctions]
   );
   const deskId = desk.id;
-  /** A link such as the assistant's asks for the desk with its timing editor open. */
+  /** An older link asked for the desk with its timing editor open. */
   const timingOpen = params.get('timing') === 'open';
   const pushed = useRef(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -112,13 +112,6 @@ export function NetworkMap() {
     },
     [router]
   );
-
-  const dropTiming = useCallback(() => {
-    const next = new URLSearchParams(search);
-    if (!next.has('timing')) return;
-    next.delete('timing');
-    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
-  }, [pathname, router, search]);
 
   const goBack = useCallback(() => {
     if (pushed.current) {
@@ -532,7 +525,6 @@ export function NetworkMap() {
             onBack={goBack}
             backLabel={t('backToMap')}
             openTiming={timingOpen}
-            onTimingClosed={dropTiming}
           />
         </div>
       )}

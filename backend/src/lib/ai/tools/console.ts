@@ -530,6 +530,7 @@ const PAGES = [
   'map',
   'junction',
   'timing',
+  'timing-plans',
   'analytics',
   'history',
   'experiments',
@@ -627,14 +628,20 @@ async function buildHref(
       if (!junction || (ctx.junctionIds !== null && !ctx.junctionIds.includes(junction.id))) {
         throw new ToolError(`No junction "${code}" is available to you.`);
       }
-      // The desk opens the editor itself when the link asks for it.
-      path = '/app/map';
+      path = `/app/timing/${junction.id}`;
       title = text(KEYS.nav.timingPlan, `Timing plan · ${junction.code} ${junction.name}`, {
         code: junction.code,
         name: junction.name,
       });
-      put('junction', junction.id);
-      put('timing', 'open');
+      // The page opens the editor itself when the link asks for it, and only
+      // an account that may change the plan is shown one.
+      const mayEdit = ctx.role === 'ADMIN' || (ctx.permissions ?? []).includes('timing');
+      if (mayEdit) put('edit', '1');
+      break;
+    }
+    case 'timing-plans': {
+      path = '/app/timing';
+      title = text(KEYS.nav.timingPlans, 'Timing plans');
       break;
     }
     case 'analytics': {
@@ -768,7 +775,7 @@ const NAV_PARAMS: Record<string, string> = {
 const navigateTool: ToolDefinition = {
   name: 'navigate',
   description:
-    'Opens a console page with the right filters. Pages: dashboard, map, junction (junction), timing (junction — the junction desk with its timing editor open), analytics (range, metric, junction), history (junction, from, window), experiments (id), inbox (folder, item), maintainers (tab, person), zones, ai-control (tab), audit. ' +
+    "Opens a console page with the right filters. Pages: dashboard, map, junction (junction), timing (junction — that junction's timing plan, with the editor open for an account that may change it), timing-plans (every junction's plan), analytics (range, metric, junction), history (junction, from, window), experiments (id), inbox (folder, item), maintainers (tab, person), zones, ai-control (tab), audit. " +
     'Settings is not a page: it opens the language and theme menu in the sidebar, which is the only settings there are. ' +
     `For History, "the last N hours" is window — or last — with no from: the page then opens from now minus the window to now. ` +
     `History windows are ${WINDOW_LABELS.join(', ')}; any other duration, such as "120", "90 minutes" or "half an hour", opens the nearest of those and the card says so. ` +

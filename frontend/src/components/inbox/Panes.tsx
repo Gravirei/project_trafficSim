@@ -231,6 +231,20 @@ function Section({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
+/** The timing page of the junction an item is about, for the items that are. */
+function TimingLink({ detail }: { detail: InboxDetail }) {
+  const t = useTranslations('inbox');
+  const code = detail.junctions[0];
+  if (!code) return null;
+  return (
+    <div className="acts">
+      <Link className="btn ghost" href={`/app/timing/${encodeURIComponent(code)}`}>
+        {t('action.openTiming')}
+      </Link>
+    </div>
+  );
+}
+
 /* ---------------------------------------------------------------- suggestion */
 
 interface WavePlan {
@@ -368,6 +382,8 @@ export function SuggestionPane({ detail, actions, act, busy, error }: PaneProps)
           <span>{safety.text ?? t('suggestion.nothingToCheck')}</span>
         </div>
       </Section>
+
+      {String(data.suggestionKind) === 'timing' ? <TimingLink detail={detail} /> : null}
 
       {waiting && !mayDecide ? (
         <div className="acts">
@@ -528,6 +544,8 @@ export function IncidentPane({ detail, actions, act, busy, error }: PaneProps) {
           ))}
         </div>
       )}
+
+      {String(data.incidentKind) === 'timing_changed' ? <TimingLink detail={detail} /> : null}
 
       {series.labels.length > 0 && (
         <Section label={t('incident.alertsPer', { bucket })}>

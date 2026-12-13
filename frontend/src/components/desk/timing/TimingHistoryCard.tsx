@@ -14,7 +14,7 @@ interface TimingHistoryCardProps {
   /** The phases' names, so a row can say which phase moved. */
   phaseNames: string[];
   /** Opens the editor with the plan a change replaced, for review. */
-  onUndo: (row: ApiTimingHistoryRow) => void;
+  onUndo?: (row: ApiTimingHistoryRow) => void;
 }
 
 /**
@@ -73,7 +73,7 @@ export function TimingHistoryCard({
                   {row.reason && <span className="tm-hint"> — “{row.reason}”</span>}
                   {row.actor && <span className="tm-hint"> · {row.actor}</span>}
                 </span>
-                {canEdit && row === undoable ? (
+                {canEdit && onUndo && row === undoable ? (
                   <button type="button" className="tm-linkbtn" onClick={() => onUndo(row)}>
                     {t('history.undo')}
                   </button>

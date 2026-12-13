@@ -1762,6 +1762,7 @@
       "acknowledge": "확인",
       "openJunction": "교차로 열기",
       "seeHistory": "이력 보기",
+      "openTiming": "타이밍 계획 열기",
       "replay": "현재 모델로 다시 실행",
       "copy": "복사",
       "copied": "복사됨",
@@ -2272,7 +2273,8 @@
         "junctionDesk": "교차로 데스크 · {code} {name}",
         "historyJunction": "이력 · {code}",
         "rounded": "이력에는 {asked, plural, other {#분}} 창이 없어 가장 가까운 {window, plural, other {#분}} 창을 표시합니다.",
-        "timingPlan": "배차 계획 · {code} {name}"
+        "timingPlan": "배차 계획 · {code} {name}",
+        "timingPlans": "타이밍 계획"
       }
     },
     "cards": {

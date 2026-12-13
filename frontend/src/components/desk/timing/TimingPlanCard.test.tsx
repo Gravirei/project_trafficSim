@@ -1,4 +1,5 @@
 import { act } from 'react';
+import type { ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TimingPlanCard } from './TimingPlanCard';
@@ -22,6 +23,16 @@ vi.mock('@/components/auth/SessionProvider', () => ({
 }));
 
 vi.mock('next-intl', async () => (await import('./testIntl')).nextIntlMock());
+
+// The workspace hoists a second copy of React to the root, which `next/link`
+// resolves to; a link from there cannot share a renderer with this tree.
+vi.mock('next/link', async () => {
+  const { createElement } = await import('react');
+  return {
+    default: ({ href, children, ...rest }: { href: string; children: ReactNode }) =>
+      createElement('a', { href, ...rest }, children),
+  };
+});
 
 const limits = {
   thru: { min: 7, max: 120 },
@@ -139,7 +150,11 @@ const onEdit = vi.fn();
 const onChanged = vi.fn();
 const notify = vi.fn();
 
-function draw(current: ApiTimingPlan, mode: 'fixed' | 'actuated' | 'ai' = 'fixed') {
+function draw(
+  current: ApiTimingPlan,
+  mode: 'fixed' | 'actuated' | 'ai' = 'fixed',
+  editHref?: string
+) {
   act(() => {
     root.render(
       <TimingPlanCard
@@ -151,6 +166,7 @@ function draw(current: ApiTimingPlan, mode: 'fixed' | 'actuated' | 'ai' = 'fixed
         loading={false}
         error={null}
         onEdit={onEdit}
+        editHref={editHref}
         onChanged={onChanged}
         notify={notify}
       />
@@ -210,6 +226,15 @@ describe('the plan card', () => {
     draw(plan({ canEdit: false }));
     expect(button('Edit timing plan')).toBeUndefined();
     expect(container.querySelector('.tm-readonly')!.textContent).toContain('Edit timing plans');
+  });
+
+  it('goes to the page that owns the editor when it is not beside this card', () => {
+    draw(plan({ canEdit: true }), 'fixed', '/app/timing/j1?from=desk&edit=1');
+
+    const link = container.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('/app/timing/j1?from=desk&edit=1');
+    expect(link?.textContent).toBe('Edit timing plan');
+    expect(button('Edit timing plan')).toBeUndefined();
   });
 });
 
