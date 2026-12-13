@@ -37,6 +37,7 @@ function fill(raw: string, params: Params | undefined): string {
 
 export function nextIntlMock() {
   return {
+    useLocale: () => 'en',
     useTranslations: (namespace?: string) => {
       const path = (key: string) => (namespace ? `${namespace}.${key}` : key);
       const translate = (key: string, params?: Params): string =>

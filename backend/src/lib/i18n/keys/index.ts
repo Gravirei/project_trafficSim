@@ -4,6 +4,7 @@ import { KEYS as ASSISTANT } from './assistant';
 import { KEYS as CARDS } from './cards';
 import { KEYS as INBOX } from './inbox';
 import { KEYS as MAINTAINERS } from './maintainers';
+import { KEYS as PHASE } from './phase';
 
 /**
  * Every key the backend can emit.
@@ -18,4 +19,5 @@ export const SERVER_KEYS: string[] = flattenKeys({
   CARDS,
   INBOX,
   MAINTAINERS,
+  PHASE,
 });

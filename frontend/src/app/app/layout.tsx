@@ -20,6 +20,7 @@ const CONSOLE_NAMESPACES = [
   'admin',
   'desk',
   'timing',
+  'junction',
   'map',
   'ai',
   'alerts',

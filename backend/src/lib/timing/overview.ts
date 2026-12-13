@@ -30,6 +30,8 @@ export interface TimingOverviewPhase {
   kind: PhaseKind;
   /** The legs this phase serves. */
   legs: number[];
+  /** Which approach each movement uses, so the console can name the phase. */
+  moves: Array<[number, string]>;
   green: number;
   /** Vehicles arriving divided by what the green can serve, busiest movement. */
   load: number;
@@ -232,6 +234,7 @@ export async function timingOverview(user: {
           name: phase.name,
           kind: phase.dur,
           legs: [...new Set(phase.moves.map(([leg]) => leg))],
+          moves: phase.moves,
           green: plan.greens[idx],
           load: figures.phases[idx]?.load ?? 0,
         })),

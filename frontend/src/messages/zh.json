@@ -2340,11 +2340,11 @@
         "junctionMode": "{code} 模式",
         "timing": "{param, select, thru {直行绿灯时长} left {左转绿灯时长} minGreen {最短绿灯时长} maxGreen {最长绿灯时长} other {{param}}}",
         "dayPerson": "{w, select, mon {周一 {n}日} tue {周二 {n}日} wed {周三 {n}日} thu {周四 {n}日} fri {周五 {n}日} sat {周六 {n}日} sun {周日 {n}日} other {}} · {name}",
-        "timingPhase": "{phase} · {approaches} —{field, select, green { 绿灯时长} minGreen { 最短绿灯时长} maxGreen { 最长绿灯时长} other { {field}}}{limit, select, yes { 上限} other {}}",
+        "timingPhase": "{phase} · {label} —{field, select, green { 绿灯时长} minGreen { 最短绿灯时长} maxGreen { 最长绿灯时长} other { {field}}}{limit, select, yes { 上限} other {}}",
         "cycle": "固定周期",
         "wait": "预计等待（定时）",
         "busiestLoad": "最繁忙相位负荷",
-        "limitRequest": "最长上限, {phase} {approaches}",
+        "limitRequest": "最长上限, {phase} {label}",
         "yellow": "黄灯",
         "allred": "全红"
       },
@@ -2441,11 +2441,11 @@
         "zoneCovers": "{zone} 负责 {count, plural, other {# 个路口}}：{codes}。",
         "noPhase": "{code} 没有相位 {phase}。",
         "unknownPhase": "无法确定“{phase}”指哪个相位。{code} 的相位：{phases}。",
-        "shortGreen": "{phase} {approaches}：少于 10 秒时行人难以通过。",
+        "shortGreen": "{phase} {label}：少于 10 秒时行人难以通过。",
         "longCycle": "{seconds} 秒的周期偏长：刚错过绿灯的驾驶员最多要等 {wait} 秒。",
         "modeAi": "{code} 处于 AI 模式：固定绿灯时长只在定时模式下才有意义。",
         "modeAdaptive": "{code} 处于自适应模式：固定绿灯时长只在定时模式下才有意义。",
-        "aiRangePulled": "{phase} {approaches}：AI 当前使用 {from}–{to} 秒；该上限会让它的范围从下一个周期起收进上限之内。",
+        "aiRangePulled": "{phase} {label}：AI 当前使用 {from}–{to} 秒；该上限会让它的范围从下一个周期起收进上限之内。",
         "adminsNotified": "管理员会收到通知，并可以撤销。",
         "nextCycle": "从下一个周期开始生效。",
         "needsMode": "将 {code} 切换到定时模式需要模式权限。",
@@ -2497,7 +2497,7 @@
       },
       "maxOut": {
         "title": "提高 {code} 的最大绿灯时间",
-        "whyShare": "近期有 {percent}% 的绿灯时间达到上限",
+        "whyShare": "P{phase} {label} 近期有 {percent}% 的绿灯时间达到上限",
         "whyCeiling": "该上限在设定的上限值 {seconds} 秒之内"
       },
       "wave": {
@@ -2536,7 +2536,7 @@
       },
       "widen": {
         "title": "将 P{phase} 的最长绿灯上限从 {from} 秒放宽到 {to} 秒",
-        "whyShare": "P{phase} 在最近 {cycles} 个周期中有 {percent}% 达到了最长绿灯",
+        "whyShare": "P{phase} {label} 在最近 {cycles} 个周期中有 {percent}% 达到了最长绿灯",
         "whyQueue": "其进口道上仍有 {queue} 辆车排队，且车辆还在到达",
         "whyAsks": "AI 只能在上限内调整，无法越过，因此提出申请"
       },
@@ -2582,6 +2582,12 @@
         "leave": "{name} 从 {from} 到 {to} 休假。",
         "rest": "{day} 的{kind, select, M {早班} E {晚班} N {夜班} other {}}之后只休息了 {hours} 小时；至少需要 {min} 小时。"
       }
+    },
+    "phase": {
+      "label": "{label}"
+    },
+    "controller": {
+      "phaseLine": "相位 {phase} — {label} · 绿灯 {green} 秒"
     }
   },
   "timing": {
@@ -2847,6 +2853,33 @@
       "keepEditing": "继续编辑",
       "discard": "放弃",
       "crumb": "配时方案"
+    }
+  },
+  "junction": {
+    "compass": {
+      "N": "北",
+      "NE": "东北",
+      "E": "东",
+      "SE": "东南",
+      "S": "南",
+      "SW": "西南",
+      "W": "西",
+      "NW": "西北"
+    },
+    "phase": {
+      "label": "{legs} {movement}",
+      "legJoin": "·",
+      "turnJoin": "+",
+      "movement": {
+        "all": "全部方向",
+        "throughLeft": "直行+左转",
+        "right": "右转"
+      },
+      "turn": {
+        "T": "直行",
+        "L": "左转",
+        "R": "右转"
+      }
     }
   }
 }

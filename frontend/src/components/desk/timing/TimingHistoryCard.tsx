@@ -11,8 +11,8 @@ interface TimingHistoryCardProps {
   history: ApiTimingHistoryRow[];
   canEdit: boolean;
   mode: Mode;
-  /** The phases' names, so a row can say which phase moved. */
-  phaseNames: string[];
+  /** The phases as the reader knows them, so a row can say which phase moved. */
+  phaseLabels: string[];
   /** Opens the editor with the plan a change replaced, for review. */
   onUndo?: (row: ApiTimingHistoryRow) => void;
 }
@@ -26,12 +26,12 @@ export function TimingHistoryCard({
   history,
   canEdit,
   mode,
-  phaseNames,
+  phaseLabels,
   onUndo,
 }: TimingHistoryCardProps) {
   const t = useTranslations('timing');
   const tDesk = useTranslations('desk');
-  const labels = useFieldLabels(phaseNames, mode === 'ai');
+  const labels = useFieldLabels(phaseLabels, mode === 'ai');
   const modeName = (value: string | null) =>
     value ? tDesk(`mode.${value as Mode}`) : t('history.unknown');
 

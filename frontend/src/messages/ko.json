@@ -2340,11 +2340,11 @@
         "junctionMode": "{code} 모드",
         "timing": "{param, select, thru { 직진 녹색 시간} left { 좌회전 녹색 시간} minGreen { 최단 녹색 시간} maxGreen { 최장 녹색 시간} other { {param}}}",
         "dayPerson": "{w, select, mon { 월 {n}일} tue { 화 {n}일} wed { 수 {n}일} thu { 목 {n}일} fri { 금 {n}일} sat { 토 {n}일} sun { 일 {n}일} other {}} · {name}",
-        "timingPhase": "{phase} · {approaches} —{field, select, green { 녹색 시간} minGreen { 최단 녹색 시간} maxGreen { 최장 녹색 시간} other { {field}}}{limit, select, yes { 한도} other {}}",
+        "timingPhase": "{phase} · {label} —{field, select, green { 녹색 시간} minGreen { 최단 녹색 시간} maxGreen { 최장 녹색 시간} other { {field}}}{limit, select, yes { 한도} other {}}",
         "cycle": "고정 주기",
         "wait": "예상 대기(정주기)",
         "busiestLoad": "가장 붐비는 현시 부하",
-        "limitRequest": "최장 한도, {phase} {approaches}",
+        "limitRequest": "최장 한도, {phase} {label}",
         "yellow": "황색",
         "allred": "전적색"
       },
@@ -2441,11 +2441,11 @@
         "zoneCovers": "{zone}은(는) {count, plural, other {#개 교차로}}를 담당합니다: {codes}.",
         "noPhase": "{code}에 {phase}번 신호가 없습니다.",
         "unknownPhase": "“{phase}”이(가) 어느 현시인지 알 수 없습니다. {code}의 현시: {phases}.",
-        "shortGreen": "{phase} {approaches}: 10초 미만은 보행자가 건너기에 짧습니다.",
+        "shortGreen": "{phase} {label}: 10초 미만은 보행자가 건너기에 짧습니다.",
         "longCycle": "{seconds}초 주기는 깁니다. 녹색을 막 놓친 운전자는 최대 {wait}초를 기다립니다.",
         "modeAi": "{code}은(는) AI 모드입니다. 고정 녹색 시간은 정주기 모드에서만 쓰입니다.",
         "modeAdaptive": "{code}은(는) 적응형 모드입니다. 고정 녹색 시간은 정주기 모드에서만 쓰입니다.",
-        "aiRangePulled": "{phase} {approaches}: AI는 지금 {from}–{to}초를 사용합니다. 이 한도 때문에 다음 주기부터 범위가 안으로 들어옵니다.",
+        "aiRangePulled": "{phase} {label}: AI는 지금 {from}–{to}초를 사용합니다. 이 한도 때문에 다음 주기부터 범위가 안으로 들어옵니다.",
         "adminsNotified": "관리자에게 알림이 가며 되돌릴 수 있습니다.",
         "nextCycle": "다음 주기 시작 시 반영됩니다.",
         "needsMode": "{code}을(를) 정주기 모드로 전환하려면 모드 권한이 필요합니다.",
@@ -2497,7 +2497,7 @@
       },
       "maxOut": {
         "title": "{code} 최대 녹색시간 상향",
-        "whyShare": "최근 녹색시간의 {percent}%가 최대값에 도달",
+        "whyShare": "P{phase} {label}는 최근 녹색시간의 {percent}%가 최대값에 도달",
         "whyCeiling": "상한은 설정된 상한값 {seconds}초 이내"
       },
       "wave": {
@@ -2536,7 +2536,7 @@
       },
       "widen": {
         "title": "P{phase}의 최대 녹색 시간 한도를 {from}초에서 {to}초로 확대",
-        "whyShare": "P{phase}는 최근 {cycles}주기 중 {percent}%에서 최대 녹색 시간에 도달했습니다",
+        "whyShare": "P{phase} {label}는 최근 {cycles}주기 중 {percent}%에서 최대 녹색 시간에 도달했습니다",
         "whyQueue": "해당 접근로에 {queue}대가 대기 중이며 계속 유입되고 있습니다",
         "whyAsks": "AI는 한도 안에서만 조정할 수 있어 허가를 요청합니다"
       },
@@ -2582,6 +2582,12 @@
         "leave": "{name}은(는) {from}부터 {to}까지 휴가 중입니다.",
         "rest": "{day}{kind, select, M { 오전} E { 오후} N { 야간} other {}} 근무 이후 휴식이 {hours}시간뿐입니다. 최소 {min}시간이 필요합니다."
       }
+    },
+    "phase": {
+      "label": "{label}"
+    },
+    "controller": {
+      "phaseLine": "현시 {phase} — {label} · 녹색 {green}초"
     }
   },
   "timing": {
@@ -2847,6 +2853,33 @@
       "keepEditing": "계속 편집",
       "discard": "버리기",
       "crumb": "타이밍 계획"
+    }
+  },
+  "junction": {
+    "compass": {
+      "N": "북",
+      "NE": "북동",
+      "E": "동",
+      "SE": "남동",
+      "S": "남",
+      "SW": "남서",
+      "W": "서",
+      "NW": "북서"
+    },
+    "phase": {
+      "label": "{legs} · {movement}",
+      "legJoin": " · ",
+      "turnJoin": "+",
+      "movement": {
+        "all": "전 방향",
+        "throughLeft": "직진+좌회전",
+        "right": "우회전"
+      },
+      "turn": {
+        "T": "직진",
+        "L": "좌회전",
+        "R": "우회전"
+      }
     }
   }
 }

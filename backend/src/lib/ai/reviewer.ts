@@ -26,6 +26,7 @@ import {
 import { logger } from '../../config/logger';
 import { text } from '../i18n/text';
 import { KEYS } from '../i18n/keys/inbox';
+import { phaseLabel, phaseParts } from '../i18n/phase';
 import { detectLanguage } from '../i18n/language';
 import { modeIsAdaptive, queueForPhase } from '../../engine/sim/controller';
 import { TIMING_LIMITS } from '../../engine/sim/constants';
@@ -399,7 +400,7 @@ async function askToWiden(
     const action = { phases: [{ idx, maxGreen: to }] };
     const title = `Widen P${idx + 1}'s longest-green limit ${from} → ${to} s`;
     const why = [
-      `P${idx + 1} ${S.J.phases[idx].name} reached its longest green in ${Math.round(share * 100)}% of the last ${greens} cycles`,
+      `P${idx + 1} ${phaseLabel(S.J.phases[idx], S.J.legNames)} reached its longest green in ${Math.round(share * 100)}% of the last ${greens} cycles`,
       `${queue} vehicles are queued on its approaches, and they are still arriving`,
       `The AI can tune inside the limit but never past it, so it is asking`,
     ];
@@ -419,6 +420,7 @@ async function askToWiden(
           phase: idx + 1,
           percent: Math.round(share * 100),
           cycles: greens,
+          ...phaseParts(S.J.phases[idx], S.J.legNames),
         }),
         text(KEYS.widen.whyQueue, why[1], { queue }),
         text(KEYS.widen.whyAsks, why[2]),

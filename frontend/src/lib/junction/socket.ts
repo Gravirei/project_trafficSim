@@ -25,7 +25,13 @@ export interface WireSnapshot {
 
 export interface WireLog {
   id: string;
-  entries: { t: string; tag: string; msg: string }[];
+  entries: {
+    t: string;
+    tag: string;
+    msg: string;
+    /** What `msg` says, as a key and its parts, for the console to render. */
+    i18n?: { key: string; params?: Record<string, string | number>; text?: string | null };
+  }[];
 }
 
 export interface Presence {

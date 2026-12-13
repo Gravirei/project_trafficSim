@@ -11,6 +11,9 @@
  * plan can be read, drawn and challenged.
  */
 
+import type { I18nText } from '../../i18n/text';
+import { phaseText } from '../../i18n/phase';
+
 export interface CorridorLink {
   aId: string;
   bId: string;
@@ -42,7 +45,10 @@ export interface WaveJunction {
   code: string;
   /** The phase that serves the corridor's through movement. */
   phaseIndex: number;
+  /** The stored English name, for the model and the audit log. */
   phaseName: string;
+  /** The phase as the console renders it, with the parts the label is built from. */
+  phaseI18n: I18nText;
   /** Seconds after the first junction's green that this one should start. */
   offsetS: number;
   /** How long that phase's green runs. */
@@ -164,6 +170,8 @@ export function planWave(
     junctionId: string;
     code: string;
     phases: JunctionPhase[];
+    /** The leg codes, so a phase can be named by the approaches it serves. */
+    legNames: string[];
     /** Fixed-mode green per phase, in phase order. */
     greens: number[];
   }>,
@@ -194,6 +202,7 @@ export function planWave(
       code: junction.code,
       phaseIndex: found.index,
       phaseName: found.phase.name,
+      phaseI18n: phaseText(found.phase, junction.legNames),
       offsetS: round(distance / speedMs, 1),
       greenS: junction.greens[found.index],
       distanceM: distance,
@@ -229,6 +238,7 @@ export function waveAction(plan: WavePlan, corridor: Corridor): Record<string, u
         code: junction.code,
         phaseIndex: junction.phaseIndex,
         phaseName: junction.phaseName,
+        phaseI18n: junction.phaseI18n,
         offsetS: junction.offsetS,
         greenS: junction.greenS,
         distanceM: junction.distanceM,

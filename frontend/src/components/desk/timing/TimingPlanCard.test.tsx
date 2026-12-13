@@ -45,12 +45,17 @@ const limits = {
 const plan = (over: Partial<ApiTimingPlan> = {}): ApiTimingPlan => ({
   yellow: 3,
   allred: 2,
+  legNames: ['N', 'E', 'S', 'W'],
   phases: [
     {
       idx: 0,
       name: 'N · S THROUGH',
       kind: 'thru',
       legs: [0, 2],
+      moves: [
+        [0, 'T'],
+        [2, 'T'],
+      ],
       green: 14,
       minGreen: 5,
       maxGreen: 60,
@@ -64,6 +69,10 @@ const plan = (over: Partial<ApiTimingPlan> = {}): ApiTimingPlan => ({
       name: 'E · W RIGHT',
       kind: 'left',
       legs: [1, 3],
+      moves: [
+        [1, 'R'],
+        [3, 'R'],
+      ],
       green: 7,
       minGreen: 5,
       maxGreen: 60,
@@ -198,12 +207,12 @@ describe('the plan card', () => {
 
     const rows = [...container.querySelectorAll('.tm-table > div')];
     expect(rows).toHaveLength(3);
-    expect(rows[1].textContent).toContain('N · S THROUGH');
+    expect(rows[1].textContent).toContain('N · S · through');
     expect(rows[1].textContent).toContain('14 s');
     expect(rows[1].textContent).toContain('5–60 s');
     // 600 veh/h against what a 14 s green of a 31 s cycle can serve.
     expect(rows[1].textContent).toContain('23%');
-    expect(rows[2].textContent).toContain('E · W RIGHT');
+    expect(rows[2].textContent).toContain('E · W · right turn');
     expect(rows[2].textContent).toContain('15%');
 
     expect(container.querySelector('.tm-plan')!.textContent).toContain('3 · 2 s');
@@ -244,7 +253,7 @@ describe('a maintainer’s change on the card', () => {
 
     expect(container.textContent).toContain('nusrat changed this plan');
     const row = container.querySelector('.tm-notice .tm-drow')!;
-    expect(row.textContent).toContain('Green, P1 N · S THROUGH');
+    expect(row.textContent).toContain('Green, P1 N · S · through');
     expect(row.querySelector('.a')!.textContent).toContain('10 s');
     expect(row.querySelector('.b')!.textContent).toContain('14 s');
     expect(container.textContent).toContain('Queue on the north approach');
@@ -282,7 +291,7 @@ describe('the AI’s request to widen a limit', () => {
 
     expect(container.textContent).toContain('The AI asks to widen a limit');
     const row = container.querySelector('.tm-aireq .tm-drow')!;
-    expect(row.textContent).toContain('Longest limit, P1 N · S THROUGH');
+    expect(row.textContent).toContain('Longest limit, P1 N · S · through');
     expect(row.querySelector('.a')!.textContent).toContain('35 s');
     expect(row.querySelector('.b')!.textContent).toContain('45 s');
     expect(container.textContent).toContain('It keeps maxing out');

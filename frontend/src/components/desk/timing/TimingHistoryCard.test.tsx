@@ -51,7 +51,7 @@ const older: ApiTimingHistoryRow = {
   mode: null,
 };
 
-const PHASE_NAMES = ['N · S THROUGH', 'E · W RIGHT'];
+const PHASE_LABELS = ['N · S THROUGH', 'E · W RIGHT'];
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -66,7 +66,7 @@ function draw(history: ApiTimingHistoryRow[], canEdit = true, withUndo = true) {
         history={history}
         canEdit={canEdit}
         mode="fixed"
-        phaseNames={PHASE_NAMES}
+        phaseLabels={PHASE_LABELS}
         onUndo={withUndo ? onUndo : undefined}
       />
     );

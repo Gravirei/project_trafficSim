@@ -6,6 +6,7 @@ import { JunctionModel, type JunctionDef } from '../../../../models/junction.mod
 import { approveSuggestion, rejectSuggestion } from '../../../inbox/decide';
 import { text } from '../../../i18n/text';
 import { KEYS } from '../../../i18n/keys/cards';
+import { phaseLabel, phaseListParts, phaseParts } from '../../../i18n/phase';
 import { CAPACITY_WAIT, estimate, type Estimate, type PlanValues } from '../../../timing/estimate';
 import {
   applyTiming,
@@ -64,20 +65,10 @@ function loadValue(load: number): string {
   return `${Math.round(load * 100)}%`;
 }
 
-/** "North, South" — the approaches a phase serves, as a person says them. */
-function approachesOf(junction: JunctionDef, idx: number): string {
-  const legs = [...new Set(junction.phases[idx]?.moves.map(([leg]) => leg) ?? [])];
-  return legs
-    .map((leg) => {
-      const full = junction.leg_full[leg] ?? junction.leg_names[leg] ?? String(leg + 1);
-      return full.charAt(0) + full.slice(1).toLowerCase();
-    })
-    .join(', ');
-}
-
+/** "P1 N · all movements, P2 E · W · right turn" — every phase, in English. */
 function phaseList(junction: JunctionDef): string {
   return junction.phases
-    .map((phase, idx) => `P${idx + 1} ${phase.name} (${approachesOf(junction, idx)})`)
+    .map((phase, idx) => `P${idx + 1} ${phaseLabel(phase, junction.leg_names)}`)
     .join(', ');
 }
 
@@ -281,20 +272,30 @@ async function resolveChange(
               text: text(
                 KEYS.check.unknownPhase,
                 `I could not tell which phase "${raw}" means. ${junction.code} has: ${phaseList(def)}.`,
-                { phase: String(raw), code: junction.code, phases: phaseList(def) }
+                {
+                  phase: String(raw),
+                  code: junction.code,
+                  phaseList: phaseListParts(def.phases, def.leg_names),
+                }
               ),
             }
       );
       continue;
     }
     if ('matches' in resolution) {
-      const names = resolution.matches.map((idx) => `P${idx + 1} ${def.phases[idx].name}`);
+      const names = resolution.matches.map(
+        (idx) => `P${idx + 1} ${phaseLabel(def.phases[idx], def.leg_names)}`
+      );
       checks.push({
         level: 'bad',
         text: text(
           KEYS.check.unknownPhase,
           `"${raw}" could be ${names.join(' or ')}. ${junction.code} has: ${phaseList(def)}.`,
-          { phase: String(raw), code: junction.code, phases: phaseList(def) }
+          {
+            phase: String(raw),
+            code: junction.code,
+            phaseList: phaseListParts(def.phases, def.leg_names),
+          }
         ),
       });
       continue;
@@ -332,10 +333,10 @@ async function resolveChange(
       const name = `P${idx + 1} ${field === 'green' ? 'green' : field === 'minGreen' ? 'shortest green' : 'longest green'}`;
       const label = text(
         KEYS.row.timingPhase,
-        `P${idx + 1} · ${approachesOf(def, idx)} — ${name}`,
+        `P${idx + 1} · ${phaseLabel(def.phases[idx], def.leg_names)} — ${name}`,
         {
           phase: `P${idx + 1}`,
-          approaches: approachesOf(def, idx),
+          ...phaseParts(def.phases[idx], def.leg_names),
           field,
           limit: isAi && field !== 'green' ? 'yes' : 'no',
         }
@@ -383,10 +384,10 @@ async function resolveChange(
         level: 'warn',
         text: text(
           KEYS.check.aiRangePulled,
-          `P${idx + 1} ${approachesOf(def, idx)}: the AI now uses ${view.phases[idx].aiMinGreen}–${view.phases[idx].aiMaxGreen} s; this limit pulls its range inside from the next cycle.`,
+          `P${idx + 1} ${phaseLabel(def.phases[idx], def.leg_names)}: the AI now uses ${view.phases[idx].aiMinGreen}–${view.phases[idx].aiMaxGreen} s; this limit pulls its range inside from the next cycle.`,
           {
             phase: `P${idx + 1}`,
-            approaches: approachesOf(def, idx),
+            ...phaseParts(def.phases[idx], def.leg_names),
             from: view.phases[idx].aiMinGreen!,
             to: view.phases[idx].aiMaxGreen!,
           }
@@ -398,8 +399,8 @@ async function resolveChange(
         level: 'warn',
         text: text(
           KEYS.check.shortGreen,
-          `P${idx + 1} ${approachesOf(def, idx)}: under 10 s is short for pedestrians to cross.`,
-          { phase: `P${idx + 1}`, approaches: approachesOf(def, idx) }
+          `P${idx + 1} ${phaseLabel(def.phases[idx], def.leg_names)}: under 10 s is short for pedestrians to cross.`,
+          { phase: `P${idx + 1}`, ...phaseParts(def.phases[idx], def.leg_names) }
         ),
       });
     }
@@ -798,14 +799,16 @@ const respondAction: ActionDefinition<typeof respondSchema> = {
     const idx = typeof phase?.idx === 'number' ? phase.idx : 0;
     const to = typeof phase?.maxGreen === 'number' ? phase.maxGreen : 0;
     const from = simServer.stagedPlan(junctionId)?.maxGreens[idx] ?? 0;
-    const approaches = def ? approachesOf(def, idx) : '';
+    const phaseDef = def?.phases[idx];
+    const parts = phaseDef ? phaseParts(phaseDef, def!.leg_names) : {};
 
     const rows: DiffRow[] = [
       {
-        label: text(KEYS.row.limitRequest, `Longest limit, P${idx + 1} ${approaches}`, {
-          phase: `P${idx + 1}`,
-          approaches,
-        }),
+        label: text(
+          KEYS.row.limitRequest,
+          `Longest limit, P${idx + 1} ${phaseDef ? phaseLabel(phaseDef, def!.leg_names) : ''}`,
+          { phase: `P${idx + 1}`, ...parts }
+        ),
         before: secondsValue(from),
         after: params.answer === 'widen' ? secondsValue(to) : secondsValue(from),
       },
@@ -936,10 +939,10 @@ const undoAction: ActionDefinition<typeof undoSchema> = {
           rows.push({
             label: text(
               KEYS.row.timingPhase,
-              `P${idx + 1} · ${approachesOf(def, idx)} — ${field}`,
+              `P${idx + 1} · ${phaseLabel(def.phases[idx], def.leg_names)} — ${field}`,
               {
                 phase: `P${idx + 1}`,
-                approaches: approachesOf(def, idx),
+                ...phaseParts(def.phases[idx], def.leg_names),
                 field,
                 limit: mode === 'ai' && field !== 'green' ? 'yes' : 'no',
               }

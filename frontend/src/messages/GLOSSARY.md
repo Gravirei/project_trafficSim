@@ -57,6 +57,18 @@ check it before it ships.
 | Discard          | Discard          | 破棄                 | 放弃         | 버리기              | `timing.page.discard`              |
 | Open timing plan | Open timing plan | タイミング計画を開く | 打开配时方案 | 타이밍 계획 열기    | `inbox.action.openTiming`          |
 
+| Compass N | N | 北 | 北 | 북 | `junction.compass.N` |
+| Compass NE | NE | 北東 | 东北 | 북동 | `junction.compass.NE` |
+| Compass E | E | 東 | 东 | 동 | `junction.compass.E` |
+| Compass SE | SE | 南東 | 东南 | 남동 | `junction.compass.SE` |
+| Compass S | S | 南 | 南 | 남 | `junction.compass.S` |
+| Compass SW | SW | 南西 | 西南 | 남서 | `junction.compass.SW` |
+| Compass W | W | 西 | 西 | 서 | `junction.compass.W` |
+| Compass NW | NW | 北西 | 西北 | 북서 | `junction.compass.NW` |
+| All movements | all movements | 全方向 | 全部方向 | 전 방향 | `junction.phase.movement.all` |
+| Through + left | through + left | 直進+左折 | 直行+左转 | 직진+좌회전 | `junction.phase.movement.throughLeft` |
+| Right turn | right turn | 右折 | 右转 | 우회전 | `junction.phase.movement.right` |
+
 ## Rules that go with it
 
 - Proper names stay as they are: junction and road names, people's names and

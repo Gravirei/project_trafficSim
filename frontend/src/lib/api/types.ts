@@ -991,9 +991,12 @@ export interface ApiInviteResult {
 /** One phase of a timing plan, as the console shows it. */
 export interface ApiTimingPhase {
   idx: number;
+  /** The stored English name, for the audit log; a reader never sees it. */
   name: string;
   kind: 'thru' | 'left';
   legs: number[];
+  /** Which approach each movement uses, so the console can name the phase. */
+  moves: Array<[number, string]>;
   green: number;
   minGreen: number;
   maxGreen: number;
@@ -1053,6 +1056,8 @@ export interface ApiTimingWidenRequest {
 export interface ApiTimingPlan {
   yellow: number;
   allred: number;
+  /** The leg codes, so a phase can be named by the approaches it serves. */
+  legNames: string[];
   phases: ApiTimingPhase[];
   limits: ApiTimingLimits;
   /** The AI's own bounds, from AI control. */
@@ -1114,9 +1119,12 @@ export interface ApiTimingHistoryRow {
 /** One phase on a Timing plans card: what it serves, its green and its load. */
 export interface ApiTimingOverviewPhase {
   idx: number;
+  /** The stored English name, for the audit log; a reader never sees it. */
   name: string;
   kind: 'thru' | 'left';
   legs: number[];
+  /** Which approach each movement uses, so the console can name the phase. */
+  moves: Array<[number, string]>;
   green: number;
   load: number;
 }

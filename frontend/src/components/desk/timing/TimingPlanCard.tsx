@@ -10,6 +10,7 @@ import type { ApiTimingPlan, ApiTimingSuggestion } from '@/lib/api/types';
 import type { Mode } from '@/lib/sim/types';
 import { estimate, waitText } from '@/lib/timing/estimate';
 import { changedFields, readField, valuesFromApi, valuesFromPlan } from '@/lib/timing/plan';
+import { usePhaseLabels } from '@/lib/junction/usePhaseLabels';
 import { useFieldLabels } from './labels';
 
 interface TimingPlanCardProps {
@@ -55,7 +56,8 @@ export function TimingPlanCard({
   const [actionError, setActionError] = useState<string | null>(null);
 
   const ai = mode === 'ai';
-  const labels = useFieldLabels(plan?.phases.map((phase) => phase.name) ?? [], ai);
+  const phaseLabels = usePhaseLabels(plan);
+  const labels = useFieldLabels(phaseLabels, ai);
   const values = useMemo(() => (plan ? valuesFromPlan(plan) : null), [plan]);
   const moves = useMemo(() => suggest?.phases.map((phase) => phase.moves) ?? [], [suggest]);
   const est = useMemo(() => (values ? estimate(values, moves) : null), [values, moves]);
@@ -137,7 +139,7 @@ export function TimingPlanCard({
             return (
               <div key={phase.idx}>
                 <span className="pn">{t('phase', { phase: phase.idx + 1 })}</span>
-                <span>{phase.name}</span>
+                <span>{phaseLabels[idx]}</span>
                 <b className={mode === 'fixed' ? undefined : 'dim'}>{seconds(phase.green)}</b>
                 <span className="rng">
                   <b className={mode === 'fixed' ? 'dim' : undefined}>

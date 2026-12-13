@@ -9,6 +9,7 @@ import { alertEngine } from '../../../engine/alertEngine';
 import { simServer } from '../../../engine/simServer';
 import { CAPACITY_WAIT, estimate, type Estimate, type PlanValues } from '../../timing/estimate';
 import { timingHistory, timingView } from '../../timing/service';
+import { phaseLabel } from '../../i18n/phase';
 import { suggestFor, type Suggestion } from '../../timing/suggest';
 import { requireJunction } from './lookup';
 import {
@@ -623,7 +624,8 @@ const getTiming: ToolDefinition = {
       },
       phases: view.phases.map((phase, idx) => ({
         phase: `P${phase.idx + 1}`,
-        name: phase.name,
+        // The reader's own words for the phase, so the answer names it as they do.
+        name: phaseLabel(def.phases[phase.idx], def.leg_names, ctx.locale),
         kind: phase.kind === 'left' ? 'right turn' : 'through',
         approaches: approachNames(def, phase.legs),
         greenS: phase.green,
@@ -690,7 +692,7 @@ const suggestTiming: ToolDefinition = {
       cycleS: flows.cycle,
       phases: view.phases.map((phase, idx) => ({
         phase: `P${phase.idx + 1}`,
-        name: phase.name,
+        name: phaseLabel(def.phases[phase.idx], def.leg_names, ctx.locale),
         fromS: phase.green,
         toS: flows.greens[idx],
       })),

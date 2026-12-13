@@ -70,10 +70,29 @@ describe('finding corridors', () => {
 
 describe('planning a wave', () => {
   const corridor = findCorridors([link('A', 'B', 420), link('B', 'C', 380)])[0];
+  const LEG_NAMES = ['NE', 'SW', 'W'];
   const junctions = [
-    { junctionId: 'A', code: 'T01', phases: PHASES, greens: PHASES.map(() => 14) },
-    { junctionId: 'B', code: 'T15', phases: PHASES, greens: PHASES.map(() => 14) },
-    { junctionId: 'C', code: 'T20', phases: PHASES, greens: PHASES.map(() => 14) },
+    {
+      junctionId: 'A',
+      code: 'T01',
+      phases: PHASES,
+      legNames: LEG_NAMES,
+      greens: PHASES.map(() => 14),
+    },
+    {
+      junctionId: 'B',
+      code: 'T15',
+      phases: PHASES,
+      legNames: LEG_NAMES,
+      greens: PHASES.map(() => 14),
+    },
+    {
+      junctionId: 'C',
+      code: 'T20',
+      phases: PHASES,
+      legNames: LEG_NAMES,
+      greens: PHASES.map(() => 14),
+    },
   ];
 
   it('starts each junction as the vehicle reaches it', () => {

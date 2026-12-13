@@ -381,7 +381,7 @@ describe('naming a phase', () => {
       expect(badChecks(card as never)).toEqual([]);
       const row = card.body.data.preview.rows[0];
       expect(row.label.text).toContain(`P${idx + 1}`);
-      expect(row.label.text).toContain(['North', 'East', 'South', 'West'][idx]);
+      expect(row.label.text).toContain(`${['N', 'E', 'S', 'W'][idx]} · all movements`);
       expect(row.after.text).toBe('22 s');
       // A conversation holds three cards at a time, so each one is closed.
       await cancel(proposed.action!.id, 'admin');
@@ -398,8 +398,8 @@ describe('naming a phase', () => {
     const card = await read(proposed.action!.id, 'admin');
     const bad = badChecks(card as never).join(' ');
     expect(bad).toContain('banana');
-    expect(bad).toContain('P1 N ALL MOVEMENTS');
-    expect(bad).toContain('P4 W ALL MOVEMENTS');
+    expect(bad).toContain('P1 N · all movements');
+    expect(bad).toContain('P4 W · all movements');
     expect((await approve(proposed.action!.id, 'admin')).status).toBe(409);
   });
 

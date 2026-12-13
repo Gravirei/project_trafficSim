@@ -39,6 +39,7 @@ function junction(overrides: Partial<JunctionSample> = {}): JunctionSample {
     cycles: 40,
     maxOuts: 4,
     watchdogTrips: 0,
+    legNames: ['N', 'E', 'S', 'W'],
     phases: [],
     ...overrides,
   };
@@ -259,8 +260,18 @@ describe('mode mismatch', () => {
 
 describe('max-out timing', () => {
   /** One phase that maxed out `maxOuts` times in `greens` greens. */
-  const phases = (greens: number, maxOuts: number, maxGreen = 60) => [
-    { name: 'N all movements', greens, maxOuts, maxGreen },
+  const phases = (greens: number, maxOuts: number, maxGreen = 60): JunctionSample['phases'] => [
+    {
+      name: 'N all movements',
+      moves: [
+        [0, 'T'],
+        [0, 'L'],
+        [0, 'R'],
+      ],
+      greens,
+      maxOuts,
+      maxGreen,
+    },
   ];
 
   it('proposes a longer limit when half a phase’s greens max out', () => {
@@ -284,8 +295,28 @@ describe('max-out timing', () => {
         junction({
           mode: 'ai',
           phases: [
-            { name: 'N all movements', greens: 40, maxOuts: 30, maxGreen: 60 },
-            { name: 'E all movements', greens: 40, maxOuts: 20, maxGreen: 60 },
+            {
+              name: 'N all movements',
+              moves: [
+                [0, 'T'],
+                [0, 'L'],
+                [0, 'R'],
+              ],
+              greens: 40,
+              maxOuts: 30,
+              maxGreen: 60,
+            },
+            {
+              name: 'E all movements',
+              moves: [
+                [1, 'T'],
+                [1, 'L'],
+                [1, 'R'],
+              ],
+              greens: 40,
+              maxOuts: 20,
+              maxGreen: 60,
+            },
           ],
         }),
       ],

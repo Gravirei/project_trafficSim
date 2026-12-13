@@ -38,6 +38,9 @@ import { clamp, fmtClock } from './helpers';
 import { CONTROL } from './constants';
 import { makeVeh } from './vehicles';
 import type { LogEntry, LogTag, Mode, Move, Phase, SimState } from './types';
+import { text } from '../../lib/i18n/text';
+import { KEYS } from '../../lib/i18n/keys/phase';
+import { phaseLabel, phaseParts } from '../../lib/i18n/phase';
 
 /** The fixed plan for a phase: the "thru" or "left" timing from the database. */
 export function planDur(S: SimState, pIdx: number = S.ctl.phase): number {
@@ -232,8 +235,13 @@ export function maxWait(S: SimState): number {
   return S.J.phases.length * perPhase + S.ctl.pedDur + 5;
 }
 
-function pushLog(S: SimState, tag: 'phase' | 'ev' | 'ped' | 'mode' | 'sys', msg: string): void {
-  const entry: LogEntry = { t: fmtClock(7 * 3600 + S.simT), tag, msg };
+function pushLog(
+  S: SimState,
+  tag: 'phase' | 'ev' | 'ped' | 'mode' | 'sys',
+  msg: string,
+  i18n?: LogEntry['i18n']
+): void {
+  const entry: LogEntry = { t: fmtClock(7 * 3600 + S.simT), tag, msg, ...(i18n ? { i18n } : {}) };
   S.logs.push(entry);
   if (S.logs.length > 70) S.logs.shift();
   S.onLog?.({ simT: S.simT, tag, msg });
@@ -319,10 +327,21 @@ export function nextPhase(S: SimState): void {
   }
   ctl.resting = isAdaptive(S) && !ctl.preempt && !demandForPhase(S, p);
   if (ctl.resting) pushLog(S, 'phase', 'REST IN GREEN — NO DEMAND');
+  // The line names the phase by what it serves, never by the stored English
+  // name: the console builds the same label in the reader's language.
+  const phase = S.J.phases[p];
+  const green = Math.round(ctl.plan);
+  const english =
+    'PHASE ' + (p + 1) + ' — ' + phaseLabel(phase, S.J.legNames) + ' · GREEN ' + green + 'S';
   pushLog(
     S,
     'phase',
-    'PHASE ' + (p + 1) + ' — ' + S.J.phases[p].name + ' · GREEN ' + Math.round(ctl.plan) + 'S'
+    english,
+    text(KEYS.controller.phaseLine, english, {
+      phase: p + 1,
+      green,
+      ...phaseParts(phase, S.J.legNames),
+    })
   );
 }
 

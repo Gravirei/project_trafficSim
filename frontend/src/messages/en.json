@@ -2340,11 +2340,11 @@
         "junctionMode": "{code} mode",
         "timing": "{param, select, thru { Through green} left { Left-turn green} minGreen { Shortest green} maxGreen { Longest green} other { {param}}}",
         "dayPerson": "{w, select, mon { Mon {n}} tue { Tue {n}} wed { Wed {n}} thu { Thu {n}} fri { Fri {n}} sat { Sat {n}} sun { Sun {n}} other {}} · {name}",
-        "timingPhase": "{phase} · {approaches} —{field, select, green { green} minGreen { shortest green} maxGreen { longest green} other { {field}}}{limit, select, yes { limit} other {}}",
+        "timingPhase": "{phase} · {label} —{field, select, green { green} minGreen { shortest green} maxGreen { longest green} other { {field}}}{limit, select, yes { limit} other {}}",
         "cycle": "Fixed cycle",
         "wait": "Estimated wait, fixed mode",
         "busiestLoad": "Busiest phase load",
-        "limitRequest": "Longest limit, {phase} {approaches}",
+        "limitRequest": "Longest limit, {phase} {label}",
         "yellow": "Yellow",
         "allred": "All-red"
       },
@@ -2441,11 +2441,11 @@
         "zoneCovers": "{zone} covers {count, plural, one {# junction} other {# junctions}}: {codes}.",
         "noPhase": "{code} has no phase {phase}.",
         "unknownPhase": "I could not tell which phase “{phase}” means. {code} has: {phases}.",
-        "shortGreen": "{phase} {approaches}: under 10 s is short for pedestrians to cross.",
+        "shortGreen": "{phase} {label}: under 10 s is short for pedestrians to cross.",
         "longCycle": "A {seconds} s cycle is long: a driver who just missed a green waits up to {wait} s.",
         "modeAi": "{code} is in AI mode: the fixed greens only matter in fixed mode.",
         "modeAdaptive": "{code} is in adaptive mode: the fixed greens only matter in fixed mode.",
-        "aiRangePulled": "{phase} {approaches}: the AI now uses {from}–{to} s; this limit pulls its range inside from the next cycle.",
+        "aiRangePulled": "{phase} {label}: the AI now uses {from}–{to} s; this limit pulls its range inside from the next cycle.",
         "adminsNotified": "The admins will be notified and can undo this.",
         "nextCycle": "Takes effect from the start of the next cycle.",
         "needsMode": "Switching {code} to fixed mode needs the mode permission.",
@@ -2497,7 +2497,7 @@
       },
       "maxOut": {
         "title": "Raise the maximum green at {code}",
-        "whyShare": "{percent}% of recent greens reached the maximum",
+        "whyShare": "P{phase} {label} reached its longest green in {percent}% of recent greens",
         "whyCeiling": "The cap is inside the configured ceiling of {seconds} s"
       },
       "wave": {
@@ -2536,7 +2536,7 @@
       },
       "widen": {
         "title": "Widen P{phase}’s longest-green limit {from} → {to} s",
-        "whyShare": "P{phase} reached its longest green in {percent}% of the last {cycles} cycles",
+        "whyShare": "P{phase} {label} reached its longest green in {percent}% of the last {cycles} cycles",
         "whyQueue": "{queue} vehicles are queued on its approaches, and they are still arriving",
         "whyAsks": "The AI can tune inside the limit but never past it, so it is asking"
       },
@@ -2582,6 +2582,12 @@
         "leave": "{name} is on leave {from} to {to}.",
         "rest": "Only {hours} h rest after the{kind, select, M { morning} E { evening} N { night} other {}} shift on {day}; at least {min} h is required."
       }
+    },
+    "phase": {
+      "label": "{label}"
+    },
+    "controller": {
+      "phaseLine": "PHASE {phase} — {label} · GREEN {green}S"
     }
   },
   "timing": {
@@ -2847,6 +2853,33 @@
       "keepEditing": "Keep editing",
       "discard": "Discard",
       "crumb": "Timing plans"
+    }
+  },
+  "junction": {
+    "compass": {
+      "N": "N",
+      "NE": "NE",
+      "E": "E",
+      "SE": "SE",
+      "S": "S",
+      "SW": "SW",
+      "W": "W",
+      "NW": "NW"
+    },
+    "phase": {
+      "label": "{legs} · {movement}",
+      "legJoin": " · ",
+      "turnJoin": " + ",
+      "movement": {
+        "all": "all movements",
+        "throughLeft": "through + left",
+        "right": "right turn"
+      },
+      "turn": {
+        "T": "through",
+        "L": "left",
+        "R": "right"
+      }
     }
   }
 }

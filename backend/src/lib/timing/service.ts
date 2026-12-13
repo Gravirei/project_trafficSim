@@ -69,11 +69,15 @@ export interface WidenRequest {
 export interface TimingView {
   yellow: number;
   allred: number;
+  /** The leg codes, so the console can name a phase by what it serves. */
+  legNames: string[];
   phases: Array<{
     idx: number;
     name: string;
     kind: 'thru' | 'left';
     legs: number[];
+    /** Which approach each movement uses. */
+    moves: Array<[number, string]>;
     green: number;
     minGreen: number;
     maxGreen: number;
@@ -183,11 +187,13 @@ export async function timingView(
   return {
     yellow: current?.yellow ?? 3,
     allred: current?.allred ?? 2,
+    legNames: junction?.leg_names ?? [],
     phases: (junction?.phases ?? []).map((phase, idx) => ({
       idx,
       name: phase.name,
       kind: phase.dur,
       legs: [...new Set(phase.moves.map(([leg]) => leg))],
+      moves: phase.moves,
       green: current?.greens[idx] ?? rows[idx]?.green ?? 0,
       minGreen: current?.minGreens[idx] ?? rows[idx]?.min_green ?? 5,
       maxGreen: current?.maxGreens[idx] ?? rows[idx]?.max_green ?? 60,

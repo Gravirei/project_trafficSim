@@ -143,12 +143,17 @@ const limits = {
 const plan = (over: Partial<ApiTimingPlan> = {}): ApiTimingPlan => ({
   yellow: 3,
   allred: 2,
+  legNames: ['N', 'E', 'S', 'W'],
   phases: [
     {
       idx: 0,
       name: 'N · S THROUGH',
       kind: 'thru',
       legs: [0, 2],
+      moves: [
+        [0, 'T'],
+        [2, 'T'],
+      ],
       green: 14,
       minGreen: 5,
       maxGreen: 60,
@@ -162,6 +167,10 @@ const plan = (over: Partial<ApiTimingPlan> = {}): ApiTimingPlan => ({
       name: 'E · W RIGHT',
       kind: 'left',
       legs: [1, 3],
+      moves: [
+        [1, 'R'],
+        [3, 'R'],
+      ],
       green: 7,
       minGreen: 5,
       maxGreen: 60,
@@ -221,8 +230,30 @@ const row = (over: Partial<ApiTimingOverviewRow> = {}): ApiTimingOverviewRow => 
     { name: 'W', angle: 270 },
   ],
   phases: [
-    { idx: 0, name: 'N · S THROUGH', kind: 'thru', legs: [0, 2], green: 14, load: 0.5 },
-    { idx: 1, name: 'E · W RIGHT', kind: 'left', legs: [1, 3], green: 7, load: 0.3 },
+    {
+      idx: 0,
+      name: 'N · S THROUGH',
+      kind: 'thru',
+      legs: [0, 2],
+      moves: [
+        [0, 'T'],
+        [2, 'T'],
+      ],
+      green: 14,
+      load: 0.5,
+    },
+    {
+      idx: 1,
+      name: 'E · W RIGHT',
+      kind: 'left',
+      legs: [1, 3],
+      moves: [
+        [1, 'R'],
+        [3, 'R'],
+      ],
+      green: 7,
+      load: 0.3,
+    },
   ],
   yellow: 3,
   allred: 2,
@@ -346,7 +377,7 @@ describe('the editor panel', () => {
     await draw();
 
     const green = container.querySelector<HTMLInputElement>(
-      'input[type="number"][aria-label="Green, P1 N · S THROUGH in seconds"]'
+      'input[type="number"][aria-label="Green, P1 N · S · through in seconds"]'
     );
     if (!green) throw new Error('no green field');
     type(green, '30');

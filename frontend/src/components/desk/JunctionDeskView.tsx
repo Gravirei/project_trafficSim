@@ -15,6 +15,8 @@ import { useTimingData } from './timing/useTimingData';
 import { buildJunctionGeometry } from '@/lib/sim/junctionGeometry';
 import type { Mode } from '@/lib/sim/types';
 import { valuesFromPlan } from '@/lib/timing/plan';
+import { usePhaseLabels } from '@/lib/junction/usePhaseLabels';
+import { useServerText } from '@/lib/i18n/serverText';
 
 /** Vehicle classes the feed counts; the label of each comes from `desk.fleet`. */
 const FLEET = ['car', 'cng', 'bus', 'truck', 'bike'] as const;
@@ -87,6 +89,8 @@ export function JunctionDeskView({
     () => (def ? buildJunctionGeometry(def.legs, (def.hw as number) ?? 34) : null),
     [def]
   );
+  const phaseLabels = usePhaseLabels(timing.plan);
+  const serverText = useServerText();
   const planValues = useMemo(
     () => (timing.plan ? valuesFromPlan(timing.plan) : null),
     [timing.plan]
@@ -287,7 +291,7 @@ export function JunctionDeskView({
                 .reverse()
                 .map((entry, i) => (
                   <div key={`${entry.t}-${i}`} className="truncate">
-                    <b>{entry.t}</b> {entry.msg}
+                    <b>{entry.t}</b> {serverText(entry.i18n ?? entry.msg)}
                   </div>
                 ))}
             </div>
@@ -393,7 +397,7 @@ export function JunctionDeskView({
             history={timing.history}
             canEdit={timing.plan?.canEdit ?? false}
             mode={mode}
-            phaseNames={timing.plan?.phases.map((phase) => phase.name) ?? []}
+            phaseLabels={phaseLabels}
           />
         )}
 

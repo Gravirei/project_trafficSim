@@ -6,6 +6,7 @@ import { buildJunctionGeometry } from '@/lib/sim/junctionGeometry';
 import type { JunctionDef } from '@/lib/sim/types';
 import { cycleLength, segments, type Segment } from '@/lib/timing/estimate';
 import { isPlayable, type TimingValues } from '@/lib/timing/plan';
+import { phaseLabel } from '@/lib/junction/phaseLabel';
 
 interface CyclePreviewProps {
   def: JunctionDef;
@@ -50,6 +51,11 @@ function lampOf(segment: Segment): Lamp {
  */
 export function CyclePreview({ def, current, draft, legs }: CyclePreviewProps) {
   const t = useTranslations('timing');
+  const tJunction = useTranslations('junction');
+  const phaseLabels = useMemo(
+    () => def.phases.map((phase) => phaseLabel(phase, def.legNames, tJunction)),
+    [def, tJunction]
+  );
   const geometry = useMemo(() => buildJunctionGeometry(def.legs, def.hw ?? 34), [def]);
   const served = useMemo(
     () =>
@@ -261,7 +267,7 @@ export function CyclePreview({ def, current, draft, legs }: CyclePreviewProps) {
               item.kind === 'green'
                 ? t('preview.segmentGreen', {
                     phase: item.phase + 1,
-                    name: def.phases[item.phase]?.name ?? '',
+                    name: phaseLabels[item.phase] ?? '',
                     seconds: item.seconds,
                   })
                 : item.kind === 'yellow'
@@ -302,7 +308,7 @@ export function CyclePreview({ def, current, draft, legs }: CyclePreviewProps) {
           {t('preview.now', {
             seconds: Math.floor(at),
             phase: segment.phase + 1,
-            name: def.phases[segment.phase]?.name ?? '',
+            name: phaseLabels[segment.phase] ?? '',
             interval: t(`preview.interval.${segment.kind}`),
           })}
         </span>

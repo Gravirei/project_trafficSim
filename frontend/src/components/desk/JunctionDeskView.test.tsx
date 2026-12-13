@@ -116,6 +116,7 @@ vi.mock('next-intl', async () => {
   const { default: messages } = await import('@/messages/en.json');
   const table: Record<string, unknown> = messages;
   return {
+    useLocale: () => 'en',
     useTranslations:
       (namespace?: string) =>
       (key: string): string => {

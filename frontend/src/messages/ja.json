@@ -2340,11 +2340,11 @@
         "junctionMode": "{code} のモード",
         "timing": "{param, select, thru {直進の青時間} left {左折の青時間} minGreen {最短の青時間} maxGreen {最長の青時間} other {{param}}}",
         "dayPerson": "{w, select, mon {月 {n}日} tue {火 {n}日} wed {水 {n}日} thu {木 {n}日} fri {金 {n}日} sat {土 {n}日} sun {日 {n}日} other {}}・{name}",
-        "timingPhase": "{phase} · {approaches} —{field, select, green { 青時間} minGreen { 最短の青時間} maxGreen { 最長の青時間} other { {field}}}{limit, select, yes { の上限} other {}}",
+        "timingPhase": "{phase} · {label} —{field, select, green { 青時間} minGreen { 最短の青時間} maxGreen { 最長の青時間} other { {field}}}{limit, select, yes { の上限} other {}}",
         "cycle": "固定サイクル",
         "wait": "推定待ち時間（定周期）",
         "busiestLoad": "最も混雑する現示の負荷",
-        "limitRequest": "最長の上限, {phase} {approaches}",
+        "limitRequest": "最長の上限, {phase} {label}",
         "yellow": "黄",
         "allred": "全赤"
       },
@@ -2441,11 +2441,11 @@
         "zoneCovers": "{zone} は {count, plural, other {# 箇所の交差点}}を担当します：{codes}。",
         "noPhase": "{code} にフェーズ {phase} はありません。",
         "unknownPhase": "「{phase}」がどの現示か特定できません。{code} の現示: {phases}。",
-        "shortGreen": "{phase} {approaches}: 10秒未満は歩行者が渡るには短すぎます。",
+        "shortGreen": "{phase} {label}: 10秒未満は歩行者が渡るには短すぎます。",
         "longCycle": "{seconds} 秒のサイクルは長すぎます。青を逃した車は最大 {wait} 秒待ちます。",
         "modeAi": "{code} はAIモードです。固定の青時間は定周期モードでのみ使われます。",
         "modeAdaptive": "{code} は適応モードです。固定の青時間は定周期モードでのみ使われます。",
-        "aiRangePulled": "{phase} {approaches}: AIは現在 {from}–{to} 秒を使っています。この上限により、次のサイクルから範囲が内側に収まります。",
+        "aiRangePulled": "{phase} {label}: AIは現在 {from}–{to} 秒を使っています。この上限により、次のサイクルから範囲が内側に収まります。",
         "adminsNotified": "管理者に通知され、取り消せます。",
         "nextCycle": "次のサイクルの開始時に反映されます。",
         "needsMode": "{code} を定周期モードに切り替えるにはモード権限が必要です。",
@@ -2497,7 +2497,7 @@
       },
       "maxOut": {
         "title": "{code} の最大青時間を延長",
-        "whyShare": "直近の青時間の {percent}% が上限に達しました",
+        "whyShare": "P{phase} {label} は直近の青時間の {percent}% が上限に達しました",
         "whyCeiling": "上限は設定された上限値 {seconds} 秒の範囲内です"
       },
       "wave": {
@@ -2536,7 +2536,7 @@
       },
       "widen": {
         "title": "P{phase} の最長青時間の上限を {from} → {to} 秒に広げる",
-        "whyShare": "P{phase} は直近 {cycles} サイクルのうち {percent}% で最長青時間に達しました",
+        "whyShare": "P{phase} {label} は直近 {cycles} サイクルのうち {percent}% で最長青時間に達しました",
         "whyQueue": "その流入路に {queue} 台が待機中で、流入は続いています",
         "whyAsks": "AI は上限の内側しか調整できないため、許可を求めています"
       },
@@ -2582,6 +2582,12 @@
         "leave": "{name} は {from} から {to} まで休暇中です。",
         "rest": "{day} の{kind, select, M {朝勤} E {夕勤} N {夜勤} other {}}の後の休憩は {hours} 時間しかありません。最低 {min} 時間が必要です。"
       }
+    },
+    "phase": {
+      "label": "{label}"
+    },
+    "controller": {
+      "phaseLine": "現示 {phase} — {label} · 青 {green} 秒"
     }
   },
   "timing": {
@@ -2847,6 +2853,33 @@
       "keepEditing": "編集を続ける",
       "discard": "破棄",
       "crumb": "タイミング計画"
+    }
+  },
+  "junction": {
+    "compass": {
+      "N": "北",
+      "NE": "北東",
+      "E": "東",
+      "SE": "南東",
+      "S": "南",
+      "SW": "南西",
+      "W": "西",
+      "NW": "北西"
+    },
+    "phase": {
+      "label": "{legs} · {movement}",
+      "legJoin": " · ",
+      "turnJoin": "+",
+      "movement": {
+        "all": "全方向",
+        "throughLeft": "直進+左折",
+        "right": "右折"
+      },
+      "turn": {
+        "T": "直進",
+        "L": "左折",
+        "R": "右折"
+      }
     }
   }
 }

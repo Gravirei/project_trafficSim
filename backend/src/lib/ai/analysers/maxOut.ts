@@ -1,5 +1,6 @@
-import { text } from '../../i18n/text';
+import { text, type I18nText } from '../../i18n/text';
 import { KEYS } from '../../i18n/keys/inbox';
+import { phaseText } from '../../i18n/phase';
 import { round, type Finding, type JunctionSample } from './types';
 
 /**
@@ -22,6 +23,8 @@ export interface MaxOutFinding extends Finding {
   name: string;
   phaseIndex: number;
   phaseName: string;
+  /** The phase as the console renders it, with the parts the label is built from. */
+  phaseI18n: I18nText;
   maxOutShare: number;
   currentMaxGreen: number;
   proposedMaxGreen: number;
@@ -57,6 +60,7 @@ export function findMaxOuts(input: MaxOutInput): MaxOutFinding[] {
         name: junction.name,
         phaseIndex: idx,
         phaseName: phase.name,
+        phaseI18n: phaseText(phase, junction.legNames),
         maxOutShare: round(share, 2),
         currentMaxGreen: phase.maxGreen,
         proposedMaxGreen: proposed,

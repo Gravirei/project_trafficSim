@@ -106,6 +106,8 @@ export interface LogEntry {
   t: string;
   tag: LogTag;
   msg: string;
+  /** What `msg` says, as a key and its parts, for the console to render. */
+  i18n?: { key: string; params?: Record<string, string | number>; text?: string };
 }
 
 export interface PreemptState {

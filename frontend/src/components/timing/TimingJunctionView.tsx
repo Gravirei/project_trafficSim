@@ -17,6 +17,7 @@ import { resolveJunctionParam } from '@/lib/network/junctionParam';
 import { buildJunctionGeometry } from '@/lib/sim/junctionGeometry';
 import type { Mode } from '@/lib/sim/types';
 import { changedFields, valuesFromApi, valuesFromPlan, type TimingValues } from '@/lib/timing/plan';
+import { usePhaseLabels } from '@/lib/junction/usePhaseLabels';
 import { junctionHref, listHref } from './links';
 import { useTimingOverview } from './useTimingOverview';
 
@@ -145,6 +146,7 @@ function JunctionBody({
     () => (timing.plan ? valuesFromPlan(timing.plan) : null),
     [timing.plan]
   );
+  const phaseLabels = usePhaseLabels(timing.plan);
 
   // Fails closed: while the session is still loading there is no evidence the
   // operator may command this junction, so the controls stay disabled.
@@ -303,7 +305,7 @@ function JunctionBody({
                 history={timing.history}
                 canEdit={timing.plan?.canEdit ?? false}
                 mode={mode}
-                phaseNames={timing.plan?.phases.map((phase) => phase.name) ?? []}
+                phaseLabels={phaseLabels}
                 onUndo={(entry) =>
                   open(entry.plan?.before ? valuesFromApi(entry.plan.before) : null)
                 }

@@ -58,8 +58,30 @@ const row = (over: Partial<ApiTimingOverviewRow> = {}): ApiTimingOverviewRow => 
     { name: 'W', angle: 270 },
   ],
   phases: [
-    { idx: 0, name: 'N · S THROUGH', kind: 'thru', legs: [0, 2], green: 14, load: 0.5 },
-    { idx: 1, name: 'E · W THROUGH', kind: 'thru', legs: [1, 3], green: 14, load: 0.4 },
+    {
+      idx: 0,
+      name: 'N · S THROUGH',
+      kind: 'thru',
+      legs: [0, 2],
+      moves: [
+        [0, 'T'],
+        [2, 'T'],
+      ],
+      green: 14,
+      load: 0.5,
+    },
+    {
+      idx: 1,
+      name: 'E · W THROUGH',
+      kind: 'thru',
+      legs: [1, 3],
+      moves: [
+        [1, 'T'],
+        [3, 'T'],
+      ],
+      green: 14,
+      load: 0.4,
+    },
   ],
   yellow: 3,
   allred: 2,
@@ -296,8 +318,30 @@ describe('how a junction is drawn', () => {
     account.rows = [
       row({
         phases: [
-          { idx: 0, name: 'N · S THROUGH', kind: 'thru', legs: [0, 2], green: 14, load: 0.5 },
-          { idx: 1, name: 'E · W THROUGH', kind: 'thru', legs: [1, 3], green: 20, load: 1.05 },
+          {
+            idx: 0,
+            name: 'N · S THROUGH',
+            kind: 'thru',
+            legs: [0, 2],
+            moves: [
+              [0, 'T'],
+              [2, 'T'],
+            ],
+            green: 14,
+            load: 0.5,
+          },
+          {
+            idx: 1,
+            name: 'E · W THROUGH',
+            kind: 'thru',
+            legs: [1, 3],
+            moves: [
+              [1, 'T'],
+              [3, 'T'],
+            ],
+            green: 20,
+            load: 1.05,
+          },
         ],
         busiest: { idx: 1, load: 1.05 },
       }),
@@ -314,8 +358,30 @@ describe('how a junction is drawn', () => {
     account.rows = [
       row({
         phases: [
-          { idx: 0, name: 'N · S THROUGH', kind: 'thru', legs: [0, 2], green: 14, load: 0.95 },
-          { idx: 1, name: 'E · W THROUGH', kind: 'thru', legs: [1, 3], green: 14, load: 0.4 },
+          {
+            idx: 0,
+            name: 'N · S THROUGH',
+            kind: 'thru',
+            legs: [0, 2],
+            moves: [
+              [0, 'T'],
+              [2, 'T'],
+            ],
+            green: 14,
+            load: 0.95,
+          },
+          {
+            idx: 1,
+            name: 'E · W THROUGH',
+            kind: 'thru',
+            legs: [1, 3],
+            moves: [
+              [1, 'T'],
+              [3, 'T'],
+            ],
+            green: 14,
+            load: 0.4,
+          },
         ],
         busiest: { idx: 0, load: 0.95 },
       }),
@@ -331,8 +397,30 @@ describe('how a junction is drawn', () => {
     account.rows = [
       row({
         phases: [
-          { idx: 0, name: 'N · S THROUGH', kind: 'thru', legs: [0, 2], green: 14, load: 0.5 },
-          { idx: 1, name: 'E · W THROUGH', kind: 'thru', legs: [1, 3], green: 20, load: 0.4 },
+          {
+            idx: 0,
+            name: 'N · S THROUGH',
+            kind: 'thru',
+            legs: [0, 2],
+            moves: [
+              [0, 'T'],
+              [2, 'T'],
+            ],
+            green: 14,
+            load: 0.5,
+          },
+          {
+            idx: 1,
+            name: 'E · W THROUGH',
+            kind: 'thru',
+            legs: [1, 3],
+            moves: [
+              [1, 'T'],
+              [3, 'T'],
+            ],
+            green: 20,
+            load: 0.4,
+          },
         ],
         busiest: { idx: 0, load: 0.5 },
       }),

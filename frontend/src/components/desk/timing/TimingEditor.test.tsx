@@ -37,12 +37,17 @@ const limits = {
 const plan = (over: Partial<ApiTimingPlan> = {}): ApiTimingPlan => ({
   yellow: 3,
   allred: 2,
+  legNames: ['N', 'E', 'S', 'W'],
   phases: [
     {
       idx: 0,
       name: 'N · S THROUGH',
       kind: 'thru',
       legs: [0, 2],
+      moves: [
+        [0, 'T'],
+        [2, 'T'],
+      ],
       green: 14,
       minGreen: 5,
       maxGreen: 60,
@@ -56,6 +61,10 @@ const plan = (over: Partial<ApiTimingPlan> = {}): ApiTimingPlan => ({
       name: 'E · W RIGHT',
       kind: 'left',
       legs: [1, 3],
+      moves: [
+        [1, 'R'],
+        [3, 'R'],
+      ],
       green: 7,
       minGreen: 5,
       maxGreen: 60,
@@ -188,7 +197,7 @@ function type(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
   });
 }
 
-const GREEN_ONE = 'Green, P1 N · S THROUGH in seconds';
+const GREEN_ONE = 'Green, P1 N · S · through in seconds';
 
 beforeEach(() => {
   container = document.createElement('div');
@@ -215,7 +224,7 @@ describe('editing a draft', () => {
 
   it('keeps a slider and its number box in step, and tells the preview', () => {
     draw();
-    type(slider('Green, P1 N · S THROUGH'), '30');
+    type(slider('Green, P1 N · S · through'), '30');
     expect(numberBox(GREEN_ONE).value).toBe('30');
     expect(onDraft).toHaveBeenLastCalledWith(expect.objectContaining({ greens: [30, 7] }));
   });
@@ -257,7 +266,7 @@ describe('editing a draft', () => {
 
   it('refuses a range whose longest is not above its shortest', () => {
     draw();
-    type(numberBox('Shortest green, P1 N · S THROUGH'), '60');
+    type(numberBox('Shortest green, P1 N · S · through'), '60');
 
     expect(container.querySelector('.tm-rg .tm-msg.bad')!.textContent).toContain(
       'Longest must be more than the shortest'
@@ -279,13 +288,13 @@ describe('the suggestion from traffic', () => {
     act(() => button('Suggest from traffic').click());
 
     expect(numberBox(GREEN_ONE).value).toBe('20');
-    expect(numberBox('Green, P2 E · W RIGHT in seconds').value).toBe('12');
+    expect(numberBox('Green, P2 E · W · right turn in seconds').value).toBe('12');
     expect(container.querySelector('.tm-sugg')!.textContent).toContain('last 7 days');
     expect(notify).toHaveBeenCalled();
 
     act(() => button('Undo suggestion').click());
     expect(numberBox(GREEN_ONE).value).toBe('14');
-    expect(numberBox('Green, P2 E · W RIGHT in seconds').value).toBe('7');
+    expect(numberBox('Green, P2 E · W · right turn in seconds').value).toBe('7');
   });
 });
 
@@ -303,7 +312,7 @@ describe('the AI’s range on an AI junction', () => {
 
   it('warns when a new limit would cut the range the AI uses', () => {
     draw(aiPlan, 'ai');
-    type(numberBox('Longest limit, P1 N · S THROUGH'), '30');
+    type(numberBox('Longest limit, P1 N · S · through'), '30');
 
     const warning = container.querySelector('.tm-rg .tm-msg.warn')!;
     expect(warning.textContent).toContain('6–35');
@@ -344,7 +353,7 @@ describe('the review step', () => {
 
     expect(container.textContent).toContain('What changes at T01');
     const row = container.querySelector('.tm-diff .tm-drow')!;
-    expect(row.textContent).toContain('Green, P1 N · S THROUGH');
+    expect(row.textContent).toContain('Green, P1 N · S · through');
     expect(row.querySelector('.a')!.textContent).toContain('14 s');
     expect(row.querySelector('.b')!.textContent).toContain('20 s');
     expect(container.textContent).toContain('Every value is inside the safety limits');

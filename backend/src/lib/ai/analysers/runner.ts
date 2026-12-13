@@ -143,6 +143,7 @@ async function fetchJunctions(from: Date): Promise<JunctionSample[]> {
     const junctionId = String(row.junction_id);
     const stats = simServer.controllerStats(junctionId);
     const plan = simServer.plan(junctionId);
+    const def = simServer.def(junctionId);
     return {
       junctionId,
       code: String(row.code),
@@ -154,8 +155,10 @@ async function fetchJunctions(from: Date): Promise<JunctionSample[]> {
       cycles: stats?.cycles ?? 0,
       maxOuts: stats?.maxOuts ?? 0,
       watchdogTrips: stats?.watchdogTrips ?? 0,
+      legNames: def?.legNames ?? [],
       phases: (plan?.maxGreens ?? []).map((maxGreen, idx) => ({
         name: simServer.phaseName(junctionId, idx) ?? `Phase ${idx + 1}`,
+        moves: def?.phases[idx]?.moves ?? [],
         greens: stats?.greensByPhase[idx] ?? 0,
         maxOuts: stats?.maxOutsByPhase[idx] ?? 0,
         maxGreen,
@@ -396,7 +399,7 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
     : []) {
     const action = { phases: [{ idx: finding.phaseIndex, maxGreen: finding.proposedMaxGreen }] };
     const why = [
-      `P${finding.phaseIndex + 1} ${finding.phaseName} reached its longest green in ${Math.round(finding.maxOutShare * 100)}% of recent greens`,
+      `P${finding.phaseIndex + 1} ${finding.phaseI18n.text} reached its longest green in ${Math.round(finding.maxOutShare * 100)}% of recent greens`,
       `The new limit stays inside the configured ceiling of ${config.limits.maxCeil} s`,
     ];
     await InboxModel.upsertSuggestion({
@@ -407,7 +410,11 @@ export async function runAnalysers(now: Date = new Date()): Promise<AnalyserRunR
       titleI18n: finding.titleI18n,
       why,
       whyI18n: [
-        text(KEYS.maxOut.whyShare, why[0], { percent: Math.round(finding.maxOutShare * 100) }),
+        text(KEYS.maxOut.whyShare, why[0], {
+          phase: finding.phaseIndex + 1,
+          percent: Math.round(finding.maxOutShare * 100),
+          ...(finding.phaseI18n.params ?? {}),
+        }),
         text(KEYS.maxOut.whyCeiling, why[1], { seconds: config.limits.maxCeil }),
       ],
       action,
@@ -474,10 +481,11 @@ async function findWaveSuggestions(config: AgentConfigLike, expiresAt: Date): Pr
       id: string;
       code: string;
       phases: JunctionPhase[];
+      leg_names: string[];
       phase_idx: number;
       green: string;
     }>(
-      `SELECT j.id, j.code, j.phases, t.phase_idx, t.green
+      `SELECT j.id, j.code, j.phases, j.leg_names, t.phase_idx, t.green
          FROM junction_def j
          LEFT JOIN phase_timing t ON t.junction_id = j.id
         WHERE j.id = ANY($1::text[])
@@ -487,12 +495,13 @@ async function findWaveSuggestions(config: AgentConfigLike, expiresAt: Date): Pr
 
     const byJunction = new Map<
       string,
-      { code: string; phases: JunctionPhase[]; greens: number[] }
+      { code: string; phases: JunctionPhase[]; legNames: string[]; greens: number[] }
     >();
     for (const row of junctions.rows) {
       const entry = byJunction.get(row.id) ?? {
         code: row.code,
         phases: row.phases ?? [],
+        legNames: row.leg_names ?? [],
         greens: [],
       };
       entry.greens[row.phase_idx] = Number(row.green ?? 14);
@@ -505,6 +514,7 @@ async function findWaveSuggestions(config: AgentConfigLike, expiresAt: Date): Pr
         junctionId,
         code: entry.code,
         phases: entry.phases,
+        legNames: entry.legNames,
         greens: entry.greens,
       }))
     );

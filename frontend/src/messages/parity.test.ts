@@ -60,6 +60,11 @@ const ALLOWED_SAME = [
   // The phase badge: "P1", the same label the API's own messages already use
   // in every language.
   /^timing\.phase$/,
+  // What a phase label is made of: the words inside are translated, the marks
+  // that join them are the same, and a message that is nothing but the label
+  // has nothing to translate.
+  /^junction\.phase\.(label|legJoin)$/,
+  /^server\.phase\.label$/,
 ];
 
 const allowedSame = (key: string): boolean => ALLOWED_SAME.some((pattern) => pattern.test(key));

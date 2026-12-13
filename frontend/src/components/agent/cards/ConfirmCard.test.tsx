@@ -35,6 +35,7 @@ vi.mock('next-intl', async () => {
   return {
     // The namespace is left out for the text the API sends, which is keyed
     // from the root; `has` and `raw` are what `useServerText` reads.
+    useLocale: () => 'en',
     useTranslations: (namespace?: string) => {
       const path = (key: string): string => (namespace ? `${namespace}.${key}` : key);
       const translate = (key: string, params?: Record<string, string | number>): string =>

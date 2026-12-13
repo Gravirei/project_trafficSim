@@ -9,21 +9,47 @@ import { describe, expect, it, vi } from 'vitest';
 const messages: Record<string, string> = {
   'server.alerts.longWait.title': 'Long wait at {code}',
   'server.coverage.backupOnly': 'Covered by the backup only: {names}',
+  'server.controller.phaseLine': 'PHASE {phase} — {label} · GREEN {green}S',
+  'server.cards.check.unknownPhase':
+    'I could not tell which phase “{phase}” means. {code} has: {phases}.',
+  'junction.phase.label': '{legs} · {movement}',
+  'junction.phase.legJoin': ' · ',
+  'junction.phase.turnJoin': ' + ',
+  'junction.phase.movement.all': 'all movements',
+  'junction.phase.movement.throughLeft': 'through + left',
+  'junction.phase.movement.right': 'right turn',
+  'junction.phase.turn.T': 'through',
+  'junction.phase.turn.L': 'left',
+  'junction.phase.turn.R': 'right',
+  'junction.compass.N': 'N',
+  'junction.compass.NE': 'NE',
+  'junction.compass.E': 'E',
+  'junction.compass.SE': 'SE',
+  'junction.compass.S': 'S',
+  'junction.compass.SW': 'SW',
+  'junction.compass.W': 'W',
+  'junction.compass.NW': 'NW',
 };
 
-const t = Object.assign(
-  (key: string, params?: Record<string, string | number>): string => {
-    const raw = messages[key];
-    if (raw === undefined) throw new Error(`missing ${key}`);
-    return raw.replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''));
-  },
-  {
-    has: (key: string) => messages[key] !== undefined,
-    raw: (key: string) => messages[key],
-  }
-);
+const makeT = (namespace?: string) => {
+  const path = (key: string): string => (namespace ? `${namespace}.${key}` : key);
+  return Object.assign(
+    (key: string, params?: Record<string, string | number>): string => {
+      const raw = messages[path(key)];
+      if (raw === undefined) throw new Error(`missing ${path(key)}`);
+      return raw.replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''));
+    },
+    {
+      has: (key: string) => messages[path(key)] !== undefined,
+      raw: (key: string) => messages[path(key)],
+    }
+  );
+};
 
-vi.mock('next-intl', () => ({ useTranslations: () => t }));
+vi.mock('next-intl', () => ({
+  useTranslations: (namespace?: string) => makeT(namespace),
+  useLocale: () => 'en',
+}));
 
 const { useServerText } = await import('./serverText');
 // `useTranslations` is mocked as a plain function, so this is not a hook call.
@@ -53,5 +79,47 @@ describe('text the API sent', () => {
   it('shows nothing for nothing', () => {
     expect(render(null)).toBe('');
     expect(render(undefined)).toBe('');
+  });
+});
+
+describe('text that names a phase', () => {
+  it('builds the label from the parts the message carries', () => {
+    expect(
+      render({
+        key: 'server.controller.phaseLine',
+        params: { phase: 1, green: 14, legs: 'NE', turns: 'T' },
+        text: 'PHASE 1 — NE THROUGH · GREEN 14S',
+      })
+    ).toBe('PHASE 1 — NE · through · GREEN 14S');
+  });
+
+  it('names every movement the phase serves', () => {
+    expect(
+      render({
+        key: 'server.controller.phaseLine',
+        params: { phase: 2, green: 7, legs: 'E,W', turns: 'TLR' },
+      })
+    ).toBe('PHASE 2 — E · W · all movements · GREEN 7S');
+  });
+
+  it('lists the phases a junction has, each by what it serves', () => {
+    expect(
+      render({
+        key: 'server.cards.check.unknownPhase',
+        params: { phase: 'north', code: 'T07', phaseList: 'N:TL;NE:TR;SW:T' },
+      })
+    ).toBe(
+      'I could not tell which phase “north” means. T07 has: N · through + left, NE · through + right, and SW · through.'
+    );
+  });
+
+  it('still falls back to the English text when the parts are missing', () => {
+    expect(
+      render({
+        key: 'server.controller.phaseLine',
+        params: { phase: 1, green: 14 },
+        text: 'PHASE 1 — NE THROUGH · GREEN 14S',
+      })
+    ).toBe('PHASE 1 — NE THROUGH · GREEN 14S');
   });
 });

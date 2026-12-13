@@ -57,6 +57,7 @@ vi.mock('next-intl', async () => {
     return typeof value === 'string' ? value : key;
   };
   return {
+    useLocale: () => 'en',
     useTranslations: (namespace?: string) => {
       const path = (key: string): string => (namespace ? `${namespace}.${key}` : key);
       const translate = (key: string, params?: Record<string, string | number>): string =>

@@ -31,8 +31,17 @@ export interface JunctionSample {
   cycles: number;
   maxOuts: number;
   watchdogTrips: number;
+  /** The leg codes, so a phase can be named by the approaches it serves. */
+  legNames: string[];
   /** Per phase, over the controller's window: greens served, greens that maxed out, and the limit. */
-  phases: Array<{ name: string; greens: number; maxOuts: number; maxGreen: number }>;
+  phases: Array<{
+    name: string;
+    /** Which approach each movement uses, so a message can name the phase. */
+    moves: ReadonlyArray<readonly [number, string]>;
+    greens: number;
+    maxOuts: number;
+    maxGreen: number;
+  }>;
 }
 
 export interface CommandSample {

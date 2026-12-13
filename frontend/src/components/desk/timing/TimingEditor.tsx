@@ -25,6 +25,7 @@ import {
   type TimingValues,
 } from '@/lib/timing/plan';
 import { fieldLimits, isBlocked, problems, type Problem } from '@/lib/timing/validate';
+import { usePhaseLabels } from '@/lib/junction/usePhaseLabels';
 import { useFieldLabels } from './labels';
 
 interface TimingEditorProps {
@@ -189,10 +190,8 @@ export function TimingEditor({
   const [error, setError] = useState<string | null>(null);
 
   const ai = mode === 'ai';
-  const labels = useFieldLabels(
-    plan.phases.map((phase) => phase.name),
-    ai
-  );
+  const phaseLabels = usePhaseLabels(plan);
+  const labels = useFieldLabels(phaseLabels, ai);
   const kinds = useMemo(() => plan.phases.map((phase) => phase.kind), [plan]);
   const rightTurnOnly = useMemo(
     () =>
@@ -553,7 +552,7 @@ export function TimingEditor({
                   return slider(
                     `g.${idx}` as FieldKey,
                     <>
-                      {t('phase', { phase: idx + 1 })} · {phase.name}
+                      {t('phase', { phase: idx + 1 })} · {phaseLabels[idx]}
                     </>,
                     <span style={{ color: load >= 1 ? 'var(--hot-ink)' : undefined }}>
                       {t('editor.phaseLine', { legs: traffic, load: percent(load) })}
@@ -599,7 +598,7 @@ export function TimingEditor({
                   return (
                     <div className={`tm-rg ${ai ? 'ai' : ''}`} key={phase.idx}>
                       <span>
-                        {t('phase', { phase: idx + 1 })} · {phase.name}
+                        {t('phase', { phase: idx + 1 })} · {phaseLabels[idx]}
                       </span>
                       <NumberBox
                         label={labels.full(lo)}
