@@ -506,6 +506,11 @@ export class SimServer {
     return this.states.get(id)?.G.preferredPhase ?? null;
   }
 
+  /** The mode the junction is running in, for a reader that is off the feed. */
+  mode(id: string): Mode | null {
+    return this.states.get(id)?.ctl.mode ?? null;
+  }
+
   /**
    * Clears what the AI layer set — every phase's AI range and the phase it
    * favours — and leaves the limits people set alone. The emergency stop is
