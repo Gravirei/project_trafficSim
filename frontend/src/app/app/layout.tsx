@@ -18,6 +18,7 @@ const CONSOLE_NAMESPACES = [
   'dashboard',
   'admin',
   'desk',
+  'timing',
   'map',
   'ai',
   'alerts',
